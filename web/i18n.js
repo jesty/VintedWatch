@@ -50,16 +50,23 @@ function picker(){
 }
 function init(){
  translateDOM();
- // Keep the language control visible in the header, even when Settings is closed.
- const header=document.querySelector('.headtools')||document.querySelector('.nav');
- if(header){
-  const container=picker();
-  container.classList.add('sw-language-header');
-  if(header.classList.contains('headtools'))header.insertBefore(container,header.firstChild);
-  else header.insertBefore(container,header.firstChild);
- }
+ // In the authenticated app, keep language selection in Settings directly after Sound.
+ // The public landing page has no Settings menu, so retain its header selector.
  const settings=document.querySelector('.settings-panel');
- if(settings)settings.append(picker());
+ if(settings){
+  const container=picker();
+  container.querySelector('.sw-language-label').textContent=translate('Language');
+  const sound=document.getElementById('sound');
+  if(sound)sound.insertAdjacentElement('afterend',container);
+  else settings.append(container);
+ }else{
+  const header=document.querySelector('.nav');
+  if(header){
+   const container=picker();
+   container.classList.add('sw-language-header');
+   header.insertBefore(container,header.firstChild);
+  }
+ }
  if(document.getElementById('story')){
   translateDOM();
   const typed=document.querySelector('.story-typed');
