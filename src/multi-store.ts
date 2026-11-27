@@ -4,6 +4,7 @@ import {DATA_DIR} from './store.js';
 import type {Item,Watch,ScanSettings} from './model.js';
 import {DEFAULT_SETTINGS,MAX_LATEST,MAX_SEEN} from './model.js';
 import {canonicalSearchUrl,queryLabel} from './urls.js';
+import {compareByPublication} from './publication.js';
 export const ROOT=process.env.VINTED_WATCH_DATA_DIR||process.env.RAILWAY_VOLUME_MOUNT_PATH||DATA_DIR;
 export const SHARED_DIR=join(ROOT,'shared');
 const USERS_DIR=join(ROOT,'users');
@@ -29,9 +30,11 @@ export async function loadShared():Promise<Shared>{
    // Preserve the earliest discovery timestamp and any successfully cached photo.
    items.set(item.id,{...prior,...item,firstSeen:prior.firstSeen<item.firstSeen?prior.firstSeen:item.firstSeen,
     imageUrl:item.imageUrl||prior.imageUrl,imagePath:item.imagePath||prior.imagePath,
-    price:item.price||prior.price,title:item.title||prior.title});
+    price:item.price||prior.price,title:item.title||prior.title,
+    publishedAt:item.publishedAt||prior.publishedAt,publicationPrecision:item.publicationPrecision||prior.publicationPrecision,
+    publicationCheckedAt:item.publicationCheckedAt||prior.publicationCheckedAt});
   }
-  existing.latest=[...items.values()].sort((a,b)=>b.firstSeen.localeCompare(a.firstSeen)).slice(0,MAX_LATEST);
+  existing.latest=[...items.values()].sort(compareByPublication).slice(0,MAX_LATEST);
   existing.seenIds=[...new Set([...existing.seenIds,...watch.seenIds])].slice(-MAX_SEEN);
   existing.initialized=existing.initialized||watch.initialized;
   if((watch.lastChecked||'')>(existing.lastChecked||''))existing.lastChecked=watch.lastChecked;
@@ -43,4 +46,4 @@ export async function loadUser(id:string):Promise<UserData>{return readOr(join(u
 export async function saveUser(id:string,data:UserData){await atomic(join(userFolder(id),'state.json'),data)}
 export async function listUserIds(){const {readdir}=await import('node:fs/promises');try{return (await readdir(USERS_DIR)).filter(validId)}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return [];throw e}}
 export function userWatches(user:UserData,shared:Shared):Watch[]{return user.subscriptions.map(sub=>{const sharedWatch=shared.watches.find(w=>w.url===canonicalSearchUrl(sub.url));return sharedWatch?{...sharedWatch,id:sub.id,name:sub.name,url:sub.url}:null}).filter((w):w is Watch=>!!w)}
-export function entriesFor(user:UserData,shared:Shared,ids:Set<string>|null){const seen=new Map<string,{item:Item;watchId:string;watchName:string}>();for(const watch of userWatches(user,shared)){if(ids&&!ids.has(watch.id))continue;for(const item of watch.latest){const prev=seen.get(item.id);if(!prev||item.firstSeen>prev.item.firstSeen)seen.set(item.id,{item,watchId:watch.id,watchName:watch.name})}}return [...seen.values()].sort((a,b)=>b.item.firstSeen.localeCompare(a.item.firstSeen)||b.item.id.localeCompare(a.item.id))}
+export function entriesFor(user:UserData,shared:Shared,ids:Set<string>|null){const seen=new Map<string,{item:Item;watchId:string;watchName:string}>();for(const watch of userWatches(user,shared)){if(ids&&!ids.has(watch.id))continue;for(const item of watch.latest){const prev=seen.get(item.id);if(!prev||(item.publishedAt&&!prev.item.publishedAt)||(item.publishedAt&&prev.item.publishedAt&&item.publishedAt>prev.item.publishedAt))seen.set(item.id,{item,watchId:watch.id,watchName:watch.name})}}return [...seen.values()].sort((a,b)=>compareByPublication(a.item,b.item))}
