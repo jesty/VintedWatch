@@ -14,7 +14,9 @@
  .search-accordion[open]>.filters{padding:14px 0 4px}
 }
 /* Search filters: independent selection and original Vinted link targets. */
-.search-pill-group{display:inline-flex;align-items:stretch;max-width:100%;min-height:44px;border:1px solid #ded4ee;border-radius:100px;background:#fff;color:#5f4c77;overflow:hidden}
+.search-pill-group{display:inline-flex;align-items:stretch;max-width:100%;min-height:44px;border:1px solid #ded4ee;border-radius:100px;background:#fff;color:#5f4c77;position:relative}
+.search-pill-group::after{content:attr(data-fetch-tooltip);position:absolute;bottom:calc(100% + 9px);left:0;max-width:min(310px,calc(100vw - 36px));width:max-content;box-sizing:border-box;padding:10px 12px;border:1px solid #ded0ef;border-radius:10px;background:#fff;color:#4b3568;box-shadow:0 6px 22px #29143e23;font-size:12px;line-height:1.55;font-weight:600;white-space:pre-line;pointer-events:none;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .15s,transform .15s;z-index:20}
+.search-pill-group:hover::after,.search-pill-group:focus-within::after{opacity:1;visibility:visible;transform:none}
 .search-pill-group.selected{border-color:#7446d9;color:#6236b8;background:#eee5ff}
 .search-pill-label{border:0;background:transparent;color:inherit;font-weight:650;padding:10px 12px 10px 15px;min-width:0;max-width:min(260px,55vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;cursor:pointer}
 .search-pill-open{display:flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;border-left:1px solid #d4c6e8;color:inherit;text-decoration:none;font-size:20px;font-weight:700}
@@ -62,6 +64,18 @@ el('sound').onclick=toggleSound;updateSoundButton();
 function notify(msg){el('toast').textContent=msg;el('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el('toast').classList.add('hidden'),4000)}
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=s=>s?new Date(s).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}):'Never';
+function fetchTooltip(w,index){
+ const last='Last fetch: '+(w.lastChecked?when(w.lastChecked):'Not checked yet');
+ // nextCheck is the server's estimate for the beginning of the next cycle.
+ // The gap between searches provides a lower-bound estimate, not a promise.
+ let next='Estimated next fetch: ';
+ if(state.scanning)next+='During the current scan (time varies)';
+ else if(state.nextCheck){
+  const nextAt=Date.parse(state.nextCheck)+index*(state.betweenSearchMs||5000);
+  next+=Number.isFinite(nextAt)?when(new Date(nextAt).toISOString()):'Not scheduled yet';
+ }else next+='Not scheduled yet';
+ return last+'\n'+next;
+}
 const listingDate=item=>item.publishedAt||item.firstSeen;
 const localDay=s=>{const d=new Date(s);return Number.isFinite(d.getTime())?[d.getFullYear(),d.getMonth(),d.getDate()].join('-'):''};
 function selectWatch(id){if(chosen===null){chosen=new Set([id])}else if(chosen.has(id)){chosen.delete(id)}else chosen.add(id);persistSelection();void reloadFeed()}
@@ -74,7 +88,8 @@ function render(){const watches=state.watches||[];el('emptySearchIntro').classLi
  const filters=el('filters');filters.replaceChildren();
  for(const w of watches){
   const group=document.createElement('span');group.className='search-pill-group'+(chosen===null||chosen.has(w.id)?' selected':'');
-  const b=document.createElement('button');b.type='button';b.className='search-pill-label';b.textContent=w.name;b.title='Filter by '+w.name;b.setAttribute('aria-pressed',String(chosen===null||chosen.has(w.id)));b.onclick=()=>selectWatch(w.id);
+  const tooltip=fetchTooltip(w,watches.indexOf(w));group.dataset.fetchTooltip=tooltip;
+  const b=document.createElement('button');b.type='button';b.className='search-pill-label';b.textContent=w.name;b.title=tooltip;b.setAttribute('aria-pressed',String(chosen===null||chosen.has(w.id)));b.onclick=()=>selectWatch(w.id);
   const link=document.createElement('a');link.className='search-pill-open';link.href=w.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='↗';link.title='Open '+w.name+' on Vinted in a new tab';link.setAttribute('aria-label','Open '+w.name+' on Vinted in a new tab');
   group.append(b,link);filters.append(group)
  }
