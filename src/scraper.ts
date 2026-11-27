@@ -1,6 +1,7 @@
 import {chromium, type Browser, type APIRequestContext} from 'playwright';
 import type {Item} from './model.js';
 import {itemIdFromUrl, catalogUrlForScan} from './urls.js';
+import {publicationFromText} from './publication.js';
 import type {Page, BrowserContext} from 'playwright';
 
 type ScrapedAnchor = {url:string; title:string; imageUrl?:string; price?:string};
@@ -96,6 +97,42 @@ export class VintedBrowser {
   } catch (error) { await context.close(); throw error; }
  }
  private pendingContexts = new Map<APIRequestContext, {requestContext:BrowserContext;pageContext:BrowserContext;page:Page}>();
+
+ // Vinted's catalog does not reliably include upload dates. Fetch bounded item
+ // details sequentially; do not treat scan time or item ID as a publication date.
+ async publicationTime(request:APIRequestContext,itemUrl:string):Promise<{publishedAt:string;publicationPrecision:'exact'|'approximate'}|null>{
+  const entry=this.pendingContexts.get(request);if(!entry)return null;
+  let page:Page|undefined;
+  try {
+   const url=new URL(itemUrl);
+   if(!/^www\\.vinted\\.(it|fr|com|co\\.uk|de|es|nl|be|pt|pl|at|cz|lt|se|dk|fi|ro|hu|sk)$/.test(url.hostname)||!/^\\/items\\/\\d+/.test(url.pathname))return null;
+   page=await entry.pageContext.newPage();
+   const response=await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:15000});
+   if(!response?.ok())return null;
+   const data=await page.evaluate(`(() => {
+    let exact = null;
+    // Use explicitly publication-labeled machine-readable fields only.
+    for(const node of document.querySelectorAll('script[type="application/ld+json"]')){
+     try{
+      const data=JSON.parse(node.textContent||'null');
+      const nodes=Array.isArray(data)?data:[data];
+      for(const row of nodes){if(row && typeof row.datePublished==='string'){exact=row.datePublished;break}}
+     }catch{}
+     if(exact)break;
+    }
+    const meta=document.querySelector('meta[property="article:published_time"]');
+    if(!exact && meta)exact=meta.getAttribute('content');
+    const text=(document.body?.innerText||'').slice(0,50000);
+    const lines=text.split(/\\n+/).map(s=>s.trim()).filter(Boolean);
+    const targets=lines.filter(line=>/uploaded|published|listed|posted|caricat|pubblicat|inserit|mis en ligne|ajout|publication|il y a /i.test(line));
+    return {exact, text:targets.slice(0,25).join(' | ')};
+   })()`) as {exact:string|null;text:string};
+   if(data.exact){const parsed=Date.parse(data.exact);if(Number.isFinite(parsed)&&parsed<=Date.now()+60_000&&parsed>=Date.UTC(2010,0,1))return {publishedAt:new Date(parsed).toISOString(),publicationPrecision:'exact'};}
+   const estimated=publicationFromText(data.text);
+   return estimated?{publishedAt:estimated,publicationPrecision:'approximate'}:null;
+  }catch{return null}finally{await page?.close().catch(()=>{})}
+ }
+
  /** Image CDN requests sometimes return 403. Capture the actual loaded image as PNG from the browser. */
  async screenshotImage(request:APIRequestContext, itemId:string):Promise<Buffer|undefined> {
   const entry=this.pendingContexts.get(request);
