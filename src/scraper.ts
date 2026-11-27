@@ -105,7 +105,7 @@ export class VintedBrowser {
   let page:Page|undefined;
   try {
    const url=new URL(itemUrl);
-   if(!/^www\\.vinted\\.(it|fr|com|co\\.uk|de|es|nl|be|pt|pl|at|cz|lt|se|dk|fi|ro|hu|sk)$/.test(url.hostname)||!/^\\/items\\/\\d+/.test(url.pathname))return null;
+   if(!/^(?:www\.)?vinted\.(it|fr|com|co\.uk|de|es|nl|be|pt|pl|at|cz|lt|se|dk|fi|ro|hu|sk)$/.test(url.hostname)||!/^\/items\/\d+/.test(url.pathname))return null;
    page=await entry.pageContext.newPage();
    const response=await page.goto(url.href,{waitUntil:'domcontentloaded',timeout:15000});
    if(!response?.ok())return null;
