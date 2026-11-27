@@ -100,8 +100,9 @@ el('add').onclick=()=>{el('addDialog').classList.remove('hidden');el('url').focu
 el('form').onsubmit=async e=>{e.preventDefault();try{await request('/api/watches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:el('url').value})});el('addDialog').classList.add('hidden');el('url').value='';reset();await sync();notify('Search saved!')}catch(err){notify(err.message)}};
 el('restoreButton').onclick=async()=>{
  const btn=el('restoreButton');btn.disabled=true;let restored=0;
+ const candidates=[...cachedRecoveryWatches];
  try{
-  for(const watch of cachedRecoveryWatches){
+  for(const watch of candidates){
    try{
     const result=await request('/api/watches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:watch.url})});
     if(watch.name&&result.watch?.id&&watch.name!==result.watch.name)await request('/api/watches/'+encodeURIComponent(result.watch.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:watch.name})});
