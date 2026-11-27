@@ -150,7 +150,7 @@ async function addIncomingLink(){
  let incoming=params.get('add');
  if(!incoming){try{incoming=sessionStorage.getItem('vinted-watch-pending-share')}catch{}}
  if(error||incoming)history.replaceState(null,'',location.pathname);
- if(error){notify(error);return}
+ if(error){notify(t(error));return}
  if(!incoming)return;
  try{sessionStorage.removeItem('vinted-watch-pending-share')}catch{}
  try{await request('/api/watches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:incoming})});notify(t('Vinted search added'));reset();await sync()}
