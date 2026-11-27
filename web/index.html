@@ -71,10 +71,20 @@ function fetchTooltip(w,index){
  let next='Estimated next fetch: ';
  if(state.scanning)next+='During the current scan (time varies)';
  else if(state.nextCheck){
-  const nextAt=Date.parse(state.nextCheck)+index*(state.betweenSearchMs||5000);
+  const nextAt=Date.parse(state.nextCheck)+index*(state.betweenSearchMs??5000);
   next+=Number.isFinite(nextAt)?when(new Date(nextAt).toISOString()):'Not scheduled yet';
  }else next+='Not scheduled yet';
  return last+'\n'+next;
+}
+function refreshFetchTooltips(){
+ const watches=state.watches||[];
+ for(const group of document.querySelectorAll('.search-pill-group[data-watch-id]')){
+  const index=watches.findIndex(w=>w.id===group.dataset.watchId);
+  if(index<0)continue;
+  const tooltip=fetchTooltip(watches[index],index);
+  group.dataset.fetchTooltip=tooltip;
+  const button=group.querySelector('.search-pill-label');if(button)button.title=tooltip;
+ }
 }
 const listingDate=item=>item.publishedAt||item.firstSeen;
 const localDay=s=>{const d=new Date(s);return Number.isFinite(d.getTime())?[d.getFullYear(),d.getMonth(),d.getDate()].join('-'):''};
@@ -88,7 +98,7 @@ function render(){const watches=state.watches||[];el('emptySearchIntro').classLi
  const filters=el('filters');filters.replaceChildren();
  for(const w of watches){
   const group=document.createElement('span');group.className='search-pill-group'+(chosen===null||chosen.has(w.id)?' selected':'');
-  const tooltip=fetchTooltip(w,watches.indexOf(w));group.dataset.fetchTooltip=tooltip;
+  const tooltip=fetchTooltip(w,watches.indexOf(w));group.dataset.watchId=w.id;group.dataset.fetchTooltip=tooltip;
   const b=document.createElement('button');b.type='button';b.className='search-pill-label';b.textContent=w.name;b.title=tooltip;b.setAttribute('aria-pressed',String(chosen===null||chosen.has(w.id)));b.onclick=()=>selectWatch(w.id);
   const link=document.createElement('a');link.className='search-pill-open';link.href=w.url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='↗';link.title='Open '+w.name+' on Vinted in a new tab';link.setAttribute('aria-label','Open '+w.name+' on Vinted in a new tab');
   group.append(b,link);filters.append(group)
@@ -116,7 +126,7 @@ const observer=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.i
 async function request(path,opts){const res=await fetch(path,opts);const body=await res.json();if(!res.ok)throw Error(body.error||'Request failed');return body}
 async function sync(){try{const next=await request('/api/state');const fresh=(next.notices||[]).filter(n=>!lastNoticeIds.has(n.id)&&(hadFirstResponse||Date.parse(n.at)>=openedAt));if(fresh.length){notify(fresh.length===1?`New listing: ${fresh[0].item.title}`:`${fresh.length} new listings found`);beep()}lastNoticeIds=new Set((next.notices||[]).map(x=>x.id));hadFirstResponse=true;serverReady=true;
  const signature=JSON.stringify(next.watches.map(w=>[w.id,w.name,w.lastChecked,w.cachedCount]));const changed=signature!==feedSignature;feedSignature=signature;state=next;
- if(changed){await reloadFeed()}saveBrowserPreview()
+ if(changed){await reloadFeed()}else{refreshFetchTooltips()}saveBrowserPreview()
  }catch(e){notify(e.message||'Unable to update feed')}}
 document.addEventListener('pointerdown',event=>{const menu=el('settingsMenu');if(menu.open&&!menu.contains(event.target))menu.open=false});
 function showManage(){const list=el('watchlist');list.replaceChildren();for(const w of state.watches){const row=document.createElement('div');row.className='watchrow';const a=document.createElement('a');a.href=w.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=w.name;a.title='Open the search on Vinted';const tools=document.createElement('div');tools.className='tools';const rename=document.createElement('button');rename.className='btn rename';rename.textContent='Rename';rename.onclick=async()=>{const name=prompt('New search name:',w.name);if(name===null)return;const trimmed=name.trim();if(!trimmed||trimmed.length>80){notify('Names must be between 1 and 80 characters');return;}try{await request('/api/watches/'+encodeURIComponent(w.id),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:trimmed})});await sync();showManage();notify('Search renamed')}catch(e){notify(e.message)}};const del=document.createElement('button');del.className='btn delete';del.textContent='Delete';del.onclick=async()=>{if(!confirm(`Delete the search "${w.name}"?`))return;try{await request('/api/watches/'+encodeURIComponent(w.id),{method:'DELETE'});await sync();showManage()}catch(e){notify(e.message)}};tools.append(rename,del);row.append(a,tools);list.append(row)}if(!state.watches.length)list.textContent='No saved searches';el('manageDialog').classList.remove('hidden')}
