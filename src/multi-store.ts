@@ -4,7 +4,7 @@ import {DATA_DIR} from './store.js';
 import type {Item,Watch,ScanSettings} from './model.js';
 import {DEFAULT_SETTINGS,MAX_LATEST,MAX_SEEN} from './model.js';
 import {canonicalSearchUrl,queryLabel} from './urls.js';
-export const ROOT=process.env.VINTED_WATCH_DATA_DIR||DATA_DIR;
+export const ROOT=process.env.VINTED_WATCH_DATA_DIR||process.env.RAILWAY_VOLUME_MOUNT_PATH||DATA_DIR;
 export const SHARED_DIR=join(ROOT,'shared');
 const USERS_DIR=join(ROOT,'users');
 export type Shared={version:2;watches:Watch[];settings:ScanSettings};
