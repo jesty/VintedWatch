@@ -59,16 +59,21 @@ async function inventoryCachedImages(){
 async function cleanupCachedImages(){
  if(cachedBytes<IMAGE_CACHE_LIMIT_BYTES||!cachedImages)return;
  const ordered=[...cachedImages.values()].sort((a,b)=>a.mtimeMs-b.mtimeMs||a.name.localeCompare(b.name));
- let removed=0;
- for(const file of ordered){
-  if(removed>=IMAGE_CACHE_CLEANUP_BYTES)break;
-  try{await unlink(join(IMAGE_DIR,file.name))}
-  catch(err){if((err as NodeJS.ErrnoException).code!=='ENOENT')throw err}
-  cachedImages.delete(file.name);
-  cachedBytes-=file.size;
-  removed+=file.size;
+ let offset=0;
+ // An existing cache may already exceed the threshold by more than 100 MB.
+ // Repeated FIFO batches bring it back below 4 GB without touching other data.
+ while(cachedBytes>=IMAGE_CACHE_LIMIT_BYTES&&offset<ordered.length){
+  let removed=0;
+  while(removed<IMAGE_CACHE_CLEANUP_BYTES&&offset<ordered.length){
+   const file=ordered[offset++];
+   try{await unlink(join(IMAGE_DIR,file.name))}
+   catch(err){if((err as NodeJS.ErrnoException).code!=='ENOENT')throw err}
+   cachedImages.delete(file.name);
+   cachedBytes-=file.size;
+   removed+=file.size;
+  }
+  console.info(`Image cache FIFO cleanup: removed ${(removed/1_000_000).toFixed(1)} MB; ${(cachedBytes/1_000_000_000).toFixed(2)} GB remaining`);
  }
- console.info(`Image cache FIFO cleanup: removed ${(removed/1_000_000).toFixed(1)} MB; ${(cachedBytes/1_000_000_000).toFixed(2)} GB remaining`);
 }
 function queueCacheTask(task:()=>Promise<void>):Promise<void>{
  const run=cacheQueue.catch(()=>{}).then(task);
