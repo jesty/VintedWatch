@@ -48,10 +48,11 @@ async function scan(){if(scanning){pending=true;return}if(clearing||stopped||SCA
     const {items,request}=await browser.fetch(url,watch.seenIds);
     try{
      const old=new Map(watch.latest.map(item=>[item.id,item]));const fresh=new Set(items.map(item=>item.id));const queue=[...items,...watch.latest.filter(item=>!fresh.has(item.id))];
-     for(const item of queue){const prior=old.get(item.id);item.imageUrl ||=prior?.imageUrl;item.imagePath ||=prior?.imagePath;if(item.imagePath&&!await fileExists(item.imagePath))item.imagePath=undefined}
+     for(const item of queue){const prior=old.get(item.id);item.imageUrl ||=prior?.imageUrl;item.imagePath ||=prior?.imagePath;item.publishedAt ||=prior?.publishedAt;item.publicationPrecision ||=prior?.publicationPrecision;item.publicationCheckedAt ||=prior?.publicationCheckedAt;if(item.imagePath&&!await fileExists(item.imagePath))item.imagePath=undefined}
      // Only fetch a few detail pages per scan to avoid flooding Vinted.
      // Existing saved entries are backfilled over successive cycles.
-     for(const item of queue.filter(item=>!item.publishedAt).slice(0,6)){
+     for(const item of queue.filter(item=>!item.publishedAt).sort((a,b)=>(a.publicationCheckedAt||'').localeCompare(b.publicationCheckedAt||'')).slice(0,6)){
+      item.publicationCheckedAt=new Date().toISOString();
       const publication=await browser.publicationTime(request,item.url);
       if(publication){item.publishedAt=publication.publishedAt;item.publicationPrecision=publication.publicationPrecision}
      }
