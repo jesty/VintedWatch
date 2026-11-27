@@ -48,7 +48,7 @@
 .story-sheet-grip{width:28px;height:4px;background:#cec4d9;border-radius:5px;margin:0 auto 8px}
 .story-share-sheet>strong{font-size:12px}.story-linkbox{margin:8px 0;padding:8px;background:#fff;border-radius:6px;font-size:9px;color:#887994;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .story-share-target{display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #9a6be6;border-radius:10px;padding:7px;font-size:12px;color:#40255f}
-.story-share-target img{border-radius:7px}.story-check{margin-left:auto;color:#6f37c8;font-size:17px}
+.story-share-target img{border-radius:7px}.story-target-finger{margin-left:auto;font-size:22px;line-height:1;transform-origin:center bottom;filter:drop-shadow(0 2px 2px #3c245033)}
 .story-caption{display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:9px;min-height:44px;text-align:center}
 .story-caption strong{font-size:13px;color:#432a62}.story-caption span{font-size:10px;color:#8b7b99}.story-caption b{color:#5d2aad}
 .story-later{background:#291640;color:#fff;text-align:center}
@@ -77,6 +77,7 @@
 .story-shell.story-playing .story-dots-active{animation:sw-dots 24s ease-in-out infinite}
 .story-shell.story-playing .story-share-action{animation:sw-share-button 24s ease-in-out infinite}
 .story-shell.story-playing .story-share-target{animation:sw-target 24s ease-in-out infinite}
+.story-shell.story-playing .story-target-finger{animation:sw-tap-target 24s ease-in-out infinite}
 .story-shell.story-playing .story-progress span{animation:sw-progress 24s linear infinite}
 @keyframes sw-type{0%,4%{width:0}15%,100%{width:119px}}
 @keyframes sw-caret{0%,3%,16%,100%{opacity:0}4%,7%,10%,13%{opacity:1}6%,9%,12%,15%{opacity:0}}
@@ -89,9 +90,10 @@
 @keyframes sw-dots{0%,24%,30%,100%{box-shadow:0 0 0 0 #b19bde}26%,28%{box-shadow:0 0 0 7px #b19bde}}
 @keyframes sw-share-button{0%,28%,34%,100%{background:#e8ddff}30%,32%{background:#cbb3ff}}
 @keyframes sw-target{0%,41%,58%,100%{box-shadow:0 0 0 0 #a88bd6}45%,52%{box-shadow:0 0 0 5px #bba4ef}}
+@keyframes sw-tap-target{0%,43%,55%,100%{transform:translateY(0) scale(1)}46%,49%{transform:translateY(-5px) scale(1.13)}51%{transform:translateY(3px) scale(.91)}}
 @keyframes sw-progress{0%{width:0}100%{width:100%}}
 @media(max-width:520px){.story-stage{height:360px}.story-shell{padding:12px}.story-phone{height:295px}.story-caption{margin-top:5px}}
-@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
+@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-target-finger,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
 </style></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><!--NAV_ACTION--></nav></div></header>
 <main><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
@@ -118,7 +120,7 @@
   <div class="story-scene story-share" aria-hidden="true">
    <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots">⋮</span></div>
     <div class="story-page"><div class="story-market-header"><span class="story-evay"><span class="ev-e">e</span><span class="ev-v">V</span><span class="ev-a">a</span><span class="ev-y">y</span></span></div><div class="story-query"><span>⌕</span><strong>blue running shoes</strong></div><div class="story-shoe-grid story-dim-results"><div class="story-shoe-card"><div class="story-shoe-photo red"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo black"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo gray"><svg><use href="#story-sneaker"/></svg></div></div></div></div>
-    <div class="story-screen-shade"></div><div class="story-share-sheet"><div class="story-sheet-grip"></div><strong>Share this search</strong><div class="story-linkbox">https://www.evay.example/catalog?search=blue...</div><div class="story-share-target"><img src="/icon.svg" width="34" height="34" alt=""><b>SecondWatch</b><span class="story-check">✓</span></div></div>
+    <div class="story-screen-shade"></div><div class="story-share-sheet"><div class="story-sheet-grip"></div><strong>Share this search</strong><div class="story-linkbox">https://www.evay.example/catalog?search=blue...</div><div class="story-share-target"><img src="/icon.svg" width="34" height="34" alt=""><b>SecondWatch</b><span class="story-target-finger" aria-hidden="true">👆</span></div></div>
    </div>
    <div class="story-caption"><strong>Choose SecondWatch</strong><span>Save the search, not an individual listing.</span></div>
   </div>
