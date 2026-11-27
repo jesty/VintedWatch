@@ -40,7 +40,7 @@ function translateDOM(root=document.body){
 function picker(){
  const wrap=document.createElement('label');
  wrap.className='sw-language-picker';
- const text=document.createElement('span');text.className='sw-language-label';text.textContent=translate('Language');
+ const text=document.createElement('span');text.className='sw-language-label';text.textContent='🌐';text.setAttribute('aria-hidden','true');
  const select=document.createElement('select');select.className='sw-lang-select';
  for(const id of languages){const option=document.createElement('option');option.value=id;option.textContent=names[id];select.append(option)}
  select.value=lang;select.setAttribute('aria-label',translate('Language'));
@@ -50,12 +50,16 @@ function picker(){
 }
 function init(){
  translateDOM();
- const target=document.querySelector('.settings-panel')||document.querySelector('.nav');
- if(target){
+ // Keep the language control visible in the header, even when Settings is closed.
+ const header=document.querySelector('.headtools')||document.querySelector('.nav');
+ if(header){
   const container=picker();
-  if(target.classList.contains('settings-panel'))target.append(container);
-  else target.insertBefore(container,target.firstChild);
+  container.classList.add('sw-language-header');
+  if(header.classList.contains('headtools'))header.insertBefore(container,header.firstChild);
+  else header.insertBefore(container,header.firstChild);
  }
+ const settings=document.querySelector('.settings-panel');
+ if(settings)settings.append(picker());
  if(document.getElementById('story')){
   translateDOM();
   const typed=document.querySelector('.story-typed');
