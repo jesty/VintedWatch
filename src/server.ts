@@ -27,6 +27,8 @@ const notices=new Map<string,any[]>();
 const users=new Map<string,UserData>();
 let shared:Shared;let scanning=false,clearing=false,stopped=false,pending=false,nextCheck:string|null=null,message='Ready';
 let timer:NodeJS.Timeout|undefined;let persistQueue=Promise.resolve();let pendingUserSave=Promise.resolve();
+// Priority is temporary: newly added searches jump ahead exactly once, then return to normal order.
+const priorityScans=new Set<string>();
 const knownUsers=async()=>{for(const id of await listUserIds())if(!users.has(id))users.set(id,await loadUser(id))};
 function saveSharedOrdered(){const snap=structuredClone(shared);persistQueue=persistQueue.catch(()=>{}).then(()=>saveShared(snap));return persistQueue}
 async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>saveUser(id,snap));await pendingUserSave}
@@ -34,12 +36,17 @@ function watchedUrls(){const set=new Set<string>();for(const user of users.value
 function schedule(){if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;if(scanning||clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;nextCheck=new Date(Date.now()+shared.settings.pollMs).toISOString();timer=setTimeout(()=>{timer=undefined;void scan()},shared.settings.pollMs)}
 function sleep(ms:number){return new Promise<void>(resolve=>setTimeout(resolve,ms))}
 async function fileExists(path:string){const m=/^\/api\/images\/([a-f0-9]{64})$/.exec(path);return !!m&&!!await readCachedImage(m[1])}
-async function scan(){if(scanning){pending=true;return}if(clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;scanning=true;
- try{do{pending=false;let index=0;
-  for(const url of watchedUrls()){
+async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trigger==='regular')pending=true;return}if(clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;scanning=true;
+ try{do{pending=false;let index=0;const regular=[...watchedUrls()];const processed=new Set<string>();let scanned=0;
+  while(index<regular.length||priorityScans.size){
    if(stopped||clearing||SCAN_PAUSED)break;
-   if(!watchedUrls().has(url))continue;
-   if(index++>0&&shared.settings.betweenSearchMs)await sleep(shared.settings.betweenSearchMs);
+   // A priority URL is taken before the next regular URL, never interrupting an active fetch.
+   const priority=priorityScans.values().next().value as string|undefined;
+   const url=priority!==undefined?priority:regular[index++];
+   if(priority!==undefined)priorityScans.delete(priority);
+   if(processed.has(url)||!watchedUrls().has(url))continue;
+   processed.add(url);
+   if(scanned++>0&&shared.settings.betweenSearchMs)await sleep(shared.settings.betweenSearchMs);
    if(stopped||SCAN_PAUSED||!watchedUrls().has(url))continue;
    let watch=shared.watches.find(w=>w.url===url);
    if(!watch){watch={id:randomUUID(),url,name:queryLabel(url),latest:[],seenIds:[],initialized:false};shared.watches.push(watch)}
@@ -155,7 +162,7 @@ async function main(){ensureAuthConfig();
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
    if(!shared.watches.some(w=>w.url===key)){shared.watches.push({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});await saveSharedOrdered()}
-   json(res,201,{watch:subscription});void scan();return;
+   json(res,201,{watch:subscription});priorityScans.add(key);void scan('priority');return;
   }
   if(req.method==='PATCH'&&/^\/api\/watches\/[^/]+$/.test(url.pathname)){
    const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>80){json(res,400,{error:'Name must be 1–80 characters'});return}
