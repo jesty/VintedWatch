@@ -5,6 +5,15 @@
 .settings-menu{position:relative}.settings-menu>summary{list-style:none;display:flex;align-items:center;gap:7px;min-height:44px}.settings-menu>summary::-webkit-details-marker{display:none}.settings-menu[open]>summary{background:#e2f5f3}.settings-panel{position:absolute;right:0;top:calc(100% + 10px);width:min(390px,calc(100vw - 28px));max-height:min(80vh,720px);overflow-y:auto;padding:18px;background:#fff;border:1px solid #dce8e9;border-radius:15px;box-shadow:0 20px 60px #173a3d36;z-index:30}.settings-panel h2{font-size:18px;margin:0 0 5px}.settings-panel p{font-size:12px;line-height:1.45;color:#6c8288;margin:3px 0 12px}.settings-panel label{display:block;margin:11px 0 6px;font-size:13px;font-weight:750}.settings-panel input{display:block;width:100%;min-height:44px;padding:10px 12px;border:1px solid #bfcfd1;border-radius:10px}.settings-panel .btn{min-height:44px;text-align:left}.settings-panel .menu-actions{display:grid;gap:8px;margin-top:12px}.settings-panel .menu-divider{border:0;border-top:1px solid #e3edef;margin:15px 0}.settings-panel .danger{color:#b33232;border-color:#e8b7b7;background:#fff9f9}.settings-panel .tip{font-size:12px;color:#6c8288}.headtools #scanToggle{white-space:nowrap}.headtools #scanToggle.paused{background:#087f86;border-color:#087f86;color:#fff}.headtools .status{max-width:240px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 @media(max-width:1050px){.grid{grid-template-columns:repeat(4,1fr)}}@media(max-width:720px){.wrap{padding:0 17px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.intro{padding-top:26px}.intro h1{font-size:27px}.bar{flex-wrap:wrap;padding-top:12px;padding-bottom:12px}.headtools{width:100%;justify-content:flex-end}.headtools .status{margin-right:auto;max-width:40vw}.settings-panel{position:fixed;top:110px;left:12px;right:12px;width:auto;max-height:calc(100dvh - 126px)}.btn{padding:10px 12px;min-height:44px}.section-title{align-items:start;flex-direction:column}}
 
+/* Desktop filters stay visible; mobile starts collapsed and can be expanded by touch. */
+.search-accordion>summary{display:none}
+.search-accordion:not([open])>.filters{display:flex}
+@media(max-width:720px){
+ .search-accordion{margin:12px 0}
+ .search-accordion>summary{display:list-item;cursor:pointer;background:#fff;border:1px solid #d9e5e7;border-radius:12px;padding:14px 18px;font-weight:700;color:#176c73;min-height:48px}
+ .search-accordion:not([open])>.filters{display:none}
+ .search-accordion[open]>.filters{padding:14px 0 4px}
+}
 /* Search filters: independent selection and original Vinted link targets. */
 .search-pill-group{display:inline-flex;align-items:stretch;max-width:100%;min-height:44px;border:1px solid #d9e5e7;border-radius:100px;background:#fff;color:#45666c;overflow:hidden}
 .search-pill-group.selected{border-color:#087f86;color:#076f76;background:#dff4f3}
@@ -13,9 +22,9 @@
 .search-pill-open:hover,.search-pill-open:focus-visible{background:#c9eae7}
 .search-pill-label:focus-visible{outline:2px solid #087f86;outline-offset:-3px}
 </style></head><body>
-<header class="top"><div class="wrap bar"><div class="brand"><span class="mark">V</span> Vinted Watch <small class="muted" style="font-size:11px;letter-spacing:0">PERSONAL FEED · pwa-share-target-v1</small></div><div class="headtools"><span id="status" class="status">Starting…</span><details id="settingsMenu" class="settings-menu"><summary class="btn" aria-label="Open settings">⚙ Settings ▾</summary><div class="settings-panel" role="group" aria-label="Settings and actions"><h2>Settings</h2><p>Personal preferences and actions.</p><div class="menu-actions"><button class="btn sound" id="sound" type="button" aria-pressed="false">🔇 Enable sound</button><button class="btn" id="refresh" type="button">↻ Refresh now</button><button class="btn" id="guide" type="button">🔖 Bookmarklet guide</button></div><hr class="menu-divider"><div class="menu-actions"><button class="btn danger" id="clearCache" type="button">🗑 Clear cache &amp; refetch</button></div><p class="tip">Refreshes your saved searches and clears your local browser preview. Shared images and listings remain available to other users.</p></div></details><button class="btn primary" id="add">+ Add search</button><button class="btn" id="logout" type="button">Sign out</button></div></div></header>
+<header class="top"><div class="wrap bar"><div class="brand"><span class="mark">V</span> Vinted Watch</div><div class="headtools"><span id="status" class="status">Starting…</span><details id="settingsMenu" class="settings-menu"><summary class="btn" aria-label="Open settings">⚙ Settings ▾</summary><div class="settings-panel" role="group" aria-label="Settings and actions"><h2>Settings</h2><p>Personal preferences and actions.</p><div class="menu-actions"><button class="btn sound" id="sound" type="button" aria-pressed="false">🔇 Enable sound</button><button class="btn" id="refresh" type="button">↻ Refresh now</button><button class="btn" id="guide" type="button">🔖 Bookmarklet guide</button></div></div></details><button class="btn primary" id="add">+ Add search</button><button class="btn" id="logout" type="button">Sign out</button></div></div></header>
 <main class="wrap"><div class="intro"><h1>Your latest finds.</h1><p>A personal feed of the searches you love.</p></div>
-<nav aria-label="Filter searches" id="filters" class="filters"></nav>
+<details id="searchAccordion" class="search-accordion"><summary id="searchSummary">0 searches</summary><nav aria-label="Filter searches" id="filters" class="filters"></nav></details>
 <div class="section-title"><h2>Latest listings <span class="muted" id="count"></span></h2><span class="status" id="update"></span></div>
 <section id="grid" class="grid"></section><div id="feedSentinel" class="status" style="text-align:center;min-height:45px;padding:12px" aria-live="polite"></div><div id="empty" class="empty hidden"><h3>No listings to show</h3><p>Add a Vinted search link to get started, or select a search.</p></div></main>
 <div id="addDialog" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="addTitle"><form id="form" class="dialog"><h2 id="addTitle">Add a search</h2><p>Paste a Vinted catalog or brand URL. We keep your filters and brand selection.</p><input id="url" type="url" required placeholder="https://www.vinted.it/brand/15357386-graphzero" autocomplete="off"><div class="actions"><button class="btn" id="cancel" type="button">Cancel</button><button class="btn primary" type="submit">Save search</button></div></form></div>
@@ -38,6 +47,7 @@ function persistSelection(){try{if(chosen===null)localStorage.removeItem(scopedK
 function selectedWatches(){return (state.watches||[]).filter(w=>chosen===null||chosen.has(w.id))}
 function filterKey(){return chosen===null?'*':[...chosen].sort().join(',')}
 function render(){const watches=state.watches||[];if(chosen!==null){const ids=new Set(watches.map(w=>w.id));chosen=new Set([...chosen].filter(x=>ids.has(x)))}
+ el('searchSummary').textContent=watches.length+' '+(watches.length===1?'search':'searches');
  const filters=el('filters');filters.replaceChildren();
  for(const w of watches){
   const group=document.createElement('span');group.className='search-pill-group'+(chosen===null||chosen.has(w.id)?' selected':'');
@@ -85,19 +95,6 @@ async function addIncomingLink(){
 el('add').onclick=()=>{el('addDialog').classList.remove('hidden');el('url').focus()};el('cancel').onclick=()=>el('addDialog').classList.add('hidden');el('closeManage').onclick=()=>el('manageDialog').classList.add('hidden');document.addEventListener('keydown',e=>{if(e.key==='Escape'){el('addDialog').classList.add('hidden');el('manageDialog').classList.add('hidden');el('guideDialog').classList.add('hidden');el('settingsMenu').open=false}});
 el('form').onsubmit=async e=>{e.preventDefault();try{await request('/api/watches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:el('url').value})});el('addDialog').classList.add('hidden');el('url').value='';reset();await sync();notify('Search saved!')}catch(err){notify(err.message)}};
 el('refresh').onclick=async()=>{el('settingsMenu').open=false;try{await request('/api/scan',{method:'POST'});notify('Scan started');await sync()}catch(e){notify(e.message)}};
-el('clearCache').onclick=async()=>{
-  if(!confirm('Refresh your saved searches?\n\nShared cache is retained to protect other users.'))return;
-  const btn=el('clearCache');btn.disabled=true;
-  try{
-    await request('/api/cache/clear',{method:'POST'});
-    localStorage.removeItem(LS_KEY);
-    // Keep sound preference and selected searches: only remove cached feed.
-    feedItems=[];feedTotal=0;feedHasMore=false;feedGeneration++;
-    feedSignature='';lastNoticeIds=new Set();hadFirstResponse=false;
-    el('settingsMenu').open=false;
-    render();notify('Cache cleared — scanning searches from scratch');await sync();
-  }catch(e){notify(e.message)}finally{btn.disabled=false}
-};
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('PWA service worker:',e));
 sync().then(addIncomingLink);setInterval(sync,2500);
 </script></body></html>
