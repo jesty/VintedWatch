@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {mkdir, readFile, writeFile, rename, rm} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, rename, rm, readdir, stat, unlink} from 'node:fs/promises';
 import sharp from 'sharp';
 import {join} from 'node:path';
 import type {APIRequestContext} from 'playwright';
@@ -10,6 +10,12 @@ const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 export const THUMBNAIL_WIDTH = 360;
 export const THUMBNAIL_HEIGHT = 480;
 const THUMBNAIL_QUALITY = 68;
+// Binary gigabytes: the 4 GiB threshold is below the available 4.5 GB volume.
+export const IMAGE_CACHE_LIMIT_BYTES = 4 * 1024 ** 3;
+export const IMAGE_CACHE_CLEANUP_BYTES = 100 * 1024 ** 2;
+const IMAGE_FILE_NAME = /^[a-f0-9]{64}$/;
+let cleanupQueue: Promise<void> = Promise.resolve();
+let cacheWriters = 0;
 export function imageKey(url: string): string {return createHash('sha256').update(url).digest('hex');}
 function allowed(url: string): boolean {
  try {const u=new URL(url); return u.protocol==='https:' && (u.hostname==='vinted.net' || u.hostname.endsWith('.vinted.net') || u.hostname==='vinted.com' || u.hostname.endsWith('.vinted.com'));} catch {return false;}
@@ -25,16 +31,60 @@ export async function makeThumbnail(input: Buffer): Promise<Buffer> {
   .webp({quality:THUMBNAIL_QUALITY,effort:4})
   .toBuffer();
 }
+/**
+ * FIFO photo cache: evict oldest stored thumbnails first, never listing/user JSON.
+ * mtime is the insertion time because cached images are never rewritten on reads.
+ * A single cleanup queue prevents overlapping evictions within this process.
+ */
+export function enforceImageCacheLimit():Promise<void>{
+ const run=cleanupQueue.catch(()=>{}).then(async()=>{
+  // Save operations are short and finish before a follow-up check. Do not sweep
+  // a half-written batch of thumbnails or race with atomic file renames.
+  if(cacheWriters>0)return;
+  let names:string[];
+  try{names=await readdir(IMAGE_DIR)}catch(err){if((err as NodeJS.ErrnoException).code==='ENOENT')return;throw err}
+  const files:{name:string;size:number;mtimeMs:number}[]=[];
+  let total=0;
+  for(const name of names){
+   if(!IMAGE_FILE_NAME.test(name))continue;
+   try{
+    const info=await stat(join(IMAGE_DIR,name));
+    if(!info.isFile())continue;
+    total+=info.size;
+    files.push({name,size:info.size,mtimeMs:info.mtimeMs});
+   }catch(err){if((err as NodeJS.ErrnoException).code!=='ENOENT')throw err}
+  }
+  if(total<IMAGE_CACHE_LIMIT_BYTES)return;
+  // Files with equal timestamps use their name as a deterministic tie breaker.
+  files.sort((a,b)=>a.mtimeMs-b.mtimeMs||a.name.localeCompare(b.name));
+  let removed=0;
+  for(const file of files){
+   if(removed>=IMAGE_CACHE_CLEANUP_BYTES)break;
+   try{await unlink(join(IMAGE_DIR,file.name));removed+=file.size}
+   catch(err){if((err as NodeJS.ErrnoException).code!=='ENOENT')throw err}
+  }
+  console.info(`Image cache FIFO cleanup: removed ${(removed/1024**2).toFixed(1)} MiB; ${((total-removed)/1024**3).toFixed(2)} GiB remaining`);
+ });
+ cleanupQueue=run;
+ return run;
+}
 async function saveThumbnail(path:string,input:Buffer): Promise<boolean>{
  let thumbnail:Buffer;
  try{thumbnail=await makeThumbnail(input)}catch(e){console.warn('Skipping unreadable listing image:',e);return false}
- await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});
- const tmp=`${path}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
+ // Never evict a file while a thumbnail is being committed to the directory.
+ await cleanupQueue.catch(()=>{});
+ cacheWriters++;
  try{
-  await writeFile(tmp,thumbnail,{mode:0o600,flag:'wx'});
-  await rename(tmp,path);
-  return true;
- }finally{await rm(tmp,{force:true}).catch(()=>{})}
+  await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});
+  const tmp=`${path}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
+  try{
+   await writeFile(tmp,thumbnail,{mode:0o600,flag:'wx'});
+   await rename(tmp,path);
+  }finally{await rm(tmp,{force:true}).catch(()=>{})}
+ }finally{cacheWriters--}
+ // If another concurrent writer was active, its own completion checks the limit.
+ await enforceImageCacheLimit().catch(e=>console.warn('Image cache cleanup failed:',e));
+ return true;
 }
 export async function cacheImage(url?: string, request?:APIRequestContext): Promise<string | undefined> {
  if (!url || !allowed(url)) return undefined;
