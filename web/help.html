@@ -94,7 +94,14 @@
 @keyframes sw-progress{0%{width:0}100%{width:100%}}
 @media(max-width:520px){.story-stage{height:360px}.story-shell{padding:12px}.story-phone{height:295px}.story-caption{margin-top:5px}}
 @media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-target-finger,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
-</style></head>
+
+/* Shared language picker: browser locale is used unless the visitor selects another. */
+.sw-language-picker{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 0;color:#685378;font-size:13px;font-weight:700}
+.sw-language-picker select{font:inherit;color:#6236b8;background:#fff;border:1px solid #d5c6e8;border-radius:9px;min-height:40px;padding:8px;cursor:pointer;max-width:170px}
+.sw-language-picker select:focus-visible{outline:2px solid #7446d9;outline-offset:2px}
+.nav .sw-language-picker{margin:0}.nav .sw-language-label{display:none}
+@media(max-width:520px){.nav .sw-language-picker select{max-width:116px;font-size:12px;padding:7px 3px}}
+</style><script src="/i18n.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><!--NAV_ACTION--></nav></div></header>
 <main><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
  <div class="story-topline"><span class="story-kicker"><span class="story-pulse"></span> SEE HOW IT WORKS</span><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
