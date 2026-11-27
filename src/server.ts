@@ -49,6 +49,12 @@ async function scan(){if(scanning){pending=true;return}if(clearing||stopped||SCA
     try{
      const old=new Map(watch.latest.map(item=>[item.id,item]));const fresh=new Set(items.map(item=>item.id));const queue=[...items,...watch.latest.filter(item=>!fresh.has(item.id))];
      for(const item of queue){const prior=old.get(item.id);item.imageUrl ||=prior?.imageUrl;item.imagePath ||=prior?.imagePath;if(item.imagePath&&!await fileExists(item.imagePath))item.imagePath=undefined}
+     // Only fetch a few detail pages per scan to avoid flooding Vinted.
+     // Existing saved entries are backfilled over successive cycles.
+     for(const item of queue.filter(item=>!item.publishedAt).slice(0,6)){
+      const publication=await browser.publicationTime(request,item.url);
+      if(publication){item.publishedAt=publication.publishedAt;item.publicationPrecision=publication.publicationPrecision}
+     }
      for(const item of queue.filter(item=>!item.imagePath).slice(0,12)){
       if(item.imageUrl)item.imagePath=await cacheImage(item.imageUrl,request);
       if(!item.imagePath&&fresh.has(item.id)){const pic=await browser.screenshotImage(request,item.id);if(pic)item.imagePath=await cacheScreenshotImage(item.id,pic)}
