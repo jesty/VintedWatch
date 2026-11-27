@@ -14,7 +14,9 @@ import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type D
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime} from './images.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
-const PORT=Number(process.env.PORT||3000),HOST=process.env.HOST||'127.0.0.1';
+const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
+const PORT=Number(process.env.PORT||3000);
+const HOST=process.env.HOST||process.env.VINTED_WATCH_HOST||(ON_RAILWAY?'0.0.0.0':'127.0.0.1');
 const GUEST=guestMode();
 const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
 const ENV_POLL_MS=Number(process.env.SCAN_INTERVAL_SECONDS??180)*1000;
@@ -141,7 +143,7 @@ async function main(){ensureAuthConfig();
   json(res,404,{error:'Not found'});
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`Vinted Watch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});if(!SCAN_PAUSED)void scan()});
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`Vinted Watch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});if(!SCAN_PAUSED)void scan()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await browser.close().catch(()=>{});await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});
