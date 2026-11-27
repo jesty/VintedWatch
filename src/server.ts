@@ -77,7 +77,20 @@ async function body(req:IncomingMessage){let size=0;const chunks:Buffer[]=[];for
 function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length})),scanning,status:message,nextCheck,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
-function loginPage(){const p=configuredProviders();return `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#7446d9"><title>SecondWatch · Sign in</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><style>body{font-family:system-ui;background:#f8f6fc;color:#2d1f45;min-height:100vh;display:grid;place-items:center;margin:0;padding:16px;box-sizing:border-box}main{background:white;border:1px solid #e6dcf4;border-radius:22px;padding:34px;width:min(410px,100%);box-sizing:border-box;text-align:center;box-shadow:0 12px 40px #5e368c1a}img{width:62px;height:62px;border-radius:16px}a.login{display:block;text-decoration:none;background:#7446d9;color:white;padding:13px;border-radius:12px;margin:12px 0;font-weight:650}p{color:#82718f}.support{display:inline-block;background:#f0e9ff;color:#6236b8;border-radius:100px;padding:7px 12px;font-size:12px;font-weight:700}.legal{font-size:11px;line-height:1.55;border-top:1px solid #e6dcf4;margin-top:22px;padding-top:15px;color:#81738e}</style></head><body><main><img src="/icon.svg" alt="" width="62" height="62"><h1>SecondWatch</h1><p>Your personalized discovery feed</p><div class="support">Currently supports Vinted only</div><div style="margin-top:22px">${p.google?'<a class="login" href="/auth/google">Continue with Google</a>':''}${p.facebook?'<a class="login" href="/auth/facebook">Continue with Facebook</a>':''}</div><p style="font-size:12px">Private saved searches and preferences for every account.</p><div class="legal">SecondWatch is an independent, unofficial service and is not affiliated with or endorsed by Vinted. Vinted may change or restrict access at any time, and this service may stop working without notice. Provided “as is”, without warranties; to the maximum extent permitted by law, its operators disclaim liability for losses arising from reliance on the service.</div></main></body></html>`}
+function helpPage(template:string,identity:Identity|null):string{
+ const signedIn=Boolean(identity)||GUEST;
+ const providers=configuredProviders();
+ const signin=[
+  providers.google?'<a class="button" href="/auth/google">Continue with Google</a>':'',
+  providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':''
+ ].filter(Boolean).join('');
+ const feedButton='<a class="button" href="/">Open my feed</a>';
+ const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
+ const nav=signedIn?'<a href="/" class="button small">My feed</a>':'<a href="#get-started" class="button small">Sign in</a>';
+ return template.replace('<!--NAV_ACTION-->',nav)
+  .replace('<!--HERO_ACTIONS-->',action)
+  .replace('<!--FOOTER_ACTIONS-->',action);
+}
 async function importLegacyGuest(){
  if(!GUEST)return;
  const guest=users.get(LOCAL_USER_ID)!;
@@ -101,7 +114,7 @@ async function importLegacyGuest(){
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
  if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});
- const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
+ const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
@@ -120,11 +133,12 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
   const identity=GUEST?localIdentity():session(req);
+  if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
   if(req.method==='GET'&&url.pathname==='/'){if(!identity){
     // Preserve a validated share across a Google/Facebook OAuth redirect in the same window.
     const pending=url.searchParams.get('add');
     const search=pending?getSharedVintedSearch(new URLSearchParams({url:pending})):null;
-    const login=search?loginPage().replace('</body>',`<script>try{sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')})}catch(e){}</script></body>`):loginPage();
+    const landing=helpPage(helpTemplate,null);const login=search?landing.replace('</body>',`<script>try{sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')})}catch(e){}</script></body>`):landing;
     html(res,login);return
    }const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');html(res,page.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));return}
   if(!identity){json(res,401,{error:'Sign in required'});return}
