@@ -20,10 +20,10 @@ export function publicationFromText(text:string,observedAt=new Date()):string|nu
  return new Date(observedAt.getTime()-seconds*1000).toISOString();
 }
 
-// Unknown upload dates sort last; discovery/scanning time must never influence feed order.
-export function compareByPublication(a:{publishedAt?:string;id:string},b:{publishedAt?:string;id:string}):number {
- if(a.publishedAt&&!b.publishedAt)return -1;
- if(b.publishedAt&&!a.publishedAt)return 1;
- if(a.publishedAt&&b.publishedAt&&a.publishedAt!==b.publishedAt)return b.publishedAt.localeCompare(a.publishedAt);
+// Use the actual publication timestamp when available; otherwise fall back to the first scan detecting the item.
+export function compareByPublication(a:{publishedAt?:string;firstSeen:string;id:string},b:{publishedAt?:string;firstSeen:string;id:string}):number {
+ const aDate=a.publishedAt||a.firstSeen;
+ const bDate=b.publishedAt||b.firstSeen;
+ if(aDate!==bDate)return bDate.localeCompare(aDate);
  return b.id.localeCompare(a.id,undefined,{numeric:true});
 }
