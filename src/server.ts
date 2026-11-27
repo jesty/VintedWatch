@@ -12,7 +12,7 @@ import {integrate} from './merge.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
 import {getSharedVintedSearch} from './share.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
-import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime} from './images.js';
+import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
@@ -113,7 +113,7 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
  const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
