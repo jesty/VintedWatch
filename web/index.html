@@ -75,14 +75,9 @@ const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const when=s=>s?localDate(s):t('Never');
 function fetchTooltip(w,index){
  const last=t('Last fetch')+': '+(w.lastChecked?when(w.lastChecked):t('Not checked yet'))
- // nextCheck is the server's estimate for the beginning of the next cycle.
- // The gap between searches provides a lower-bound estimate, not a promise.
- let next=t('Estimated next fetch')+': ';
- if(state.scanning)next+=t('During the current scan (time varies)');
- else if(state.nextCheck){
-  const nextAt=Date.parse(state.nextCheck)+index*(state.betweenSearchMs??5000);
-  next+=Number.isFinite(nextAt)?when(new Date(nextAt).toISOString()):t('Not scheduled yet');
- }else next+=t('Not scheduled yet');
+ // Server estimates the wait using current queue position, scan durations and pauses.
+ const minutes=w.estimatedNextFetchMinutes;
+ const next=t('Estimated next fetch')+': '+(Number.isFinite(minutes)?t('in')+' '+minutes+' min':t('Not scheduled yet'));
  return last+'\n'+next;
 }
 function refreshFetchTooltips(){
