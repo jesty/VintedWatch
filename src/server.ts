@@ -29,15 +29,47 @@ let shared:Shared;let scanning=false,clearing=false,stopped=false,pending=false,
 let timer:NodeJS.Timeout|undefined;let persistQueue=Promise.resolve();let pendingUserSave=Promise.resolve();
 // Priority is temporary: newly added searches jump ahead exactly once, then return to normal order.
 const priorityScans=new Set<string>();
+// Live scan progress and measured duration provide a rough ETA for each saved search.
+let scanCurrentUrl:string|null=null;
+let scanCurrentStartedAt=0;
+let scanRegularUrls:string[]=[];
+let scanProcessed=new Set<string>();
+let averageFetchMs=30_000;
 const knownUsers=async()=>{for(const id of await listUserIds())if(!users.has(id))users.set(id,await loadUser(id))};
 function saveSharedOrdered(){const snap=structuredClone(shared);persistQueue=persistQueue.catch(()=>{}).then(()=>saveShared(snap));return persistQueue}
 async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>saveUser(id,snap));await pendingUserSave}
 function watchedUrls(){const set=new Set<string>();for(const user of users.values())for(const sub of user.subscriptions)set.add(canonicalSearchUrl(sub.url));return set}
 function schedule(){if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;if(scanning||clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;nextCheck=new Date(Date.now()+shared.settings.pollMs).toISOString();timer=setTimeout(()=>{timer=undefined;void scan()},shared.settings.pollMs)}
+function estimatedFetchMinutes(url:string):number|null{
+ if(SCAN_PAUSED||stopped||clearing)return null;
+ const searches=[...watchedUrls()];
+ const key=canonicalSearchUrl(url);
+ if(!searches.includes(key))return null;
+ const step=averageFetchMs+shared.settings.betweenSearchMs;
+ let waitMs:number;
+ if(scanning){
+  if(scanCurrentUrl===key)return 0;
+  const priority=[...priorityScans].filter(u=>searches.includes(u)&&!scanProcessed.has(u));
+  const remaining=[...priority,...scanRegularUrls.filter(u=>searches.includes(u)&&!scanProcessed.has(u)&&!priority.includes(u))];
+  const elapsed=scanCurrentStartedAt?Math.max(0,Date.now()-scanCurrentStartedAt):0;
+  const currentRemaining=scanCurrentUrl?Math.max(0,averageFetchMs-elapsed):0;
+  const index=remaining.indexOf(key);
+  if(index>=0)waitMs=currentRemaining+shared.settings.betweenSearchMs+index*step;
+  else{
+   // Already checked this cycle: account for the remainder of this pass and the next cycle.
+   const regularIndex=searches.indexOf(key);
+   waitMs=currentRemaining+remaining.length*step+shared.settings.pollMs+regularIndex*step;
+  }
+ }else{
+  if(!nextCheck)return null;
+  waitMs=Math.max(0,Date.parse(nextCheck)-Date.now())+searches.indexOf(key)*step;
+ }
+ return Math.max(0,Math.ceil(waitMs/60_000));
+}
 function sleep(ms:number){return new Promise<void>(resolve=>setTimeout(resolve,ms))}
 async function fileExists(path:string){const m=/^\/api\/images\/([a-f0-9]{64})$/.exec(path);return !!m&&!!await readCachedImage(m[1])}
 async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trigger==='regular')pending=true;return}if(clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;scanning=true;
- try{do{pending=false;let index=0;const regular=[...watchedUrls()];const processed=new Set<string>();let scanned=0;
+ try{do{pending=false;let index=0;const regular=[...watchedUrls()];const processed=new Set<string>();scanRegularUrls=regular;scanProcessed=processed;let scanned=0;
   while(index<regular.length||priorityScans.size){
    if(stopped||clearing||SCAN_PAUSED)break;
    // A priority URL is taken before the next regular URL, never interrupting an active fetch.
@@ -51,6 +83,7 @@ async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trig
    let watch=shared.watches.find(w=>w.url===url);
    if(!watch){watch={id:randomUUID(),url,name:queryLabel(url),latest:[],seenIds:[],initialized:false};shared.watches.push(watch)}
    message=`Checking: ${watch.name}`;
+   scanCurrentUrl=url;scanCurrentStartedAt=Date.now();
    try{
     const {items,request}=await browser.fetch(url,watch.seenIds);
     try{
@@ -76,14 +109,15 @@ async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trig
      message=`${watch.name}: ${items.length} listings, ${result.newItems.length} new`;
     }finally{await browser.release(request)}
    }catch(error){const detail=error instanceof Error?error.message:String(error);watch.error=detail;await saveSharedOrdered();message=`Error: ${watch.name} — ${detail}`;console.error(message)}
+   finally{const duration=Date.now()-scanCurrentStartedAt;if(duration>0&&duration<15*60_000)averageFetchMs=Math.round(averageFetchMs*.75+duration*.25);scanCurrentUrl=null;scanCurrentStartedAt=0}
   }
- }while(pending&&!stopped&&!clearing)}finally{scanning=false;schedule()}
+ }while(pending&&!stopped&&!clearing)}finally{scanning=false;scanCurrentUrl=null;scanCurrentStartedAt=0;scanRegularUrls=[];scanProcessed=new Set();schedule()}
 }
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 async function body(req:IncomingMessage){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>16_384)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
 function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
-function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
+function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
