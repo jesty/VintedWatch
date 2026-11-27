@@ -97,6 +97,10 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 @media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-target-finger,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:var(--sw-type-width,119px)}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
 
 /* Shared language picker: browser locale is used unless the visitor selects another. */
+.sw-language-header{display:flex;align-items:center;gap:5px;margin:0;flex:none}
+.sw-language-header .sw-language-label{display:inline;font-size:16px;line-height:1}
+.sw-language-header select{min-width:94px;max-width:118px;min-height:40px;padding:7px 5px}
+@media(max-width:520px){.sw-language-header{gap:2px}.sw-language-header .sw-language-label{font-size:14px}.sw-language-header select{min-width:76px;max-width:90px;font-size:12px;padding:6px 2px}}
 .sw-language-picker{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 0;color:#685378;font-size:13px;font-weight:700}
 .sw-language-picker select{font:inherit;color:#6236b8;background:#fff;border:1px solid #d5c6e8;border-radius:9px;min-height:40px;padding:8px;cursor:pointer;max-width:170px}
 .sw-language-picker select:focus-visible{outline:2px solid #7446d9;outline-offset:2px}
