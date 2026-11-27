@@ -18,7 +18,7 @@
 .story-phone{width:226px;height:305px;position:relative;border:7px solid #382448;border-radius:28px 28px 16px 16px;background:#fff;box-shadow:0 10px 24px #29143e25;overflow:hidden;flex-shrink:0}
 .story-notch{width:69px;height:9px;background:#382448;border-radius:0 0 10px 10px;margin:0 auto}
 .story-chrome{height:34px;display:flex;align-items:center;gap:5px;padding:0 7px;background:#f1eef5;border-bottom:1px solid #e6deeb;color:#645474}
-.story-browser-name{font-weight:750;font-size:8px;white-space:nowrap}.story-address{min-width:0;flex:1;background:#fff;border:1px solid #e0d9e8;border-radius:9px;padding:7px 5px;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#56456d}
+.story-address{min-width:0;flex:1;background:#fff;border:1px solid #e0d9e8;border-radius:9px;padding:7px 5px;font-size:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#56456d}
 .story-dots{width:24px;min-width:24px;text-align:center;border-radius:7px;font-size:22px;font-weight:900;line-height:24px;color:#392450}
 .story-page{padding:10px 9px;position:relative;height:229px;overflow:hidden}
 .story-market-header{display:flex;align-items:center;justify-content:space-between;height:32px}
@@ -26,7 +26,9 @@
 .ev-e{color:#e2494b}.ev-v{color:#058d91;font-style:italic;display:inline-block;transform:skew(-11deg) translateY(-1px);margin:0 2px}.ev-a{color:#2869cb}.ev-y{color:#e5a528}
 .story-category{font-size:8px;color:#a49baa;letter-spacing:.02em}
 .story-query{display:flex;gap:7px;align-items:center;margin-top:8px;border:1.5px solid #bdabd9;background:#faf8ff;border-radius:8px;padding:9px;font-size:11px;color:#3a2059}
-.story-query>span{font-size:17px;line-height:9px;color:#754ac8}.story-query strong{white-space:nowrap}
+.story-query>span:first-child{font-size:17px;line-height:9px;color:#754ac8}.story-query strong{white-space:nowrap}
+.story-typed{display:inline-block;overflow:hidden;white-space:nowrap;width:0;flex:none;max-width:calc(100% - 35px)}
+.story-caret{display:inline-block;width:2px;height:13px;background:#7446d9;border-radius:1px;flex:none;margin-left:-4px}
 .story-page-label{margin-top:12px;margin-bottom:8px;font-size:9px;color:#71647e;font-weight:750}
 .story-shoe-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}
 .story-shoe-card{min-width:0}.story-shoe-photo{height:65px;background:#eee7f5;border-radius:7px;display:grid;place-items:center;overflow:hidden}
@@ -58,12 +60,15 @@
 .story-app-page{height:237px;padding-top:12px}.story-found-badge{display:inline-block;background:#e7f8ef;color:#257a51;font-size:9px;font-weight:850;border-radius:8px;padding:5px 8px}
 .story-today{font-size:18px;margin:11px 0 9px;color:#34214c;display:flex;gap:8px;align-items:center}.story-today span{height:1px;flex:1;background:#dbc9ed}
 .story-result-card{border:1px solid #e7deee;border-radius:11px;overflow:hidden;background:#fff;box-shadow:0 4px 12px #29143e0d}
-.story-blue-hero{height:105px;border-radius:0}.story-blue-hero svg{width:78%;height:100%;max-height:105px}
+.story-blue-hero{height:105px;border-radius:0}
+.story-original-shoe{font-size:77px;line-height:1;display:block;transform:rotate(-18deg);filter:drop-shadow(3px 8px 6px #4e316036)}
 .story-listing{padding:8px;display:flex;flex-direction:column;gap:3px}.story-listing strong{font-size:11px}.story-listing span{font-size:10px;color:#543879}.story-listing small{font-size:8px;color:#8e7c9c}
 .story-found-note{font-size:9px;color:#8858c9;margin-top:7px;text-align:center;font-weight:750}
 .story-accessible{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .story-progress{height:4px;background:#d9cced;border-radius:9px;overflow:hidden;margin-top:11px}.story-progress span{display:block;background:#7446d9;height:100%;width:0}
 .story-shell.story-playing .story-search{animation:sw-search 24s linear infinite}
+.story-shell.story-playing .story-typed{animation:sw-type 24s steps(18,end) infinite}
+.story-shell.story-playing .story-caret{animation:sw-caret 24s step-end infinite}
 .story-shell.story-playing .story-menu{animation:sw-menu 24s linear infinite}
 .story-shell.story-playing .story-share{animation:sw-share 24s linear infinite}
 .story-shell.story-playing .story-later{animation:sw-later 24s linear infinite}
@@ -72,6 +77,8 @@
 .story-shell.story-playing .story-share-action{animation:sw-share-button 24s ease-in-out infinite}
 .story-shell.story-playing .story-share-target{animation:sw-target 24s ease-in-out infinite}
 .story-shell.story-playing .story-progress span{animation:sw-progress 24s linear infinite}
+@keyframes sw-type{0%,4%{width:0}15%,100%{width:119px}}
+@keyframes sw-caret{0%,3%,16%,100%{opacity:0}4%,7%,10%,13%{opacity:1}6%,9%,12%,15%{opacity:0}}
 @keyframes sw-search{0%,2%{opacity:0;visibility:visible;transform:translateY(12px)}4%,22%{opacity:1;visibility:visible;transform:none}26%,100%{opacity:0;visibility:hidden}}
 @keyframes sw-menu{0%,23%{opacity:0;visibility:hidden}27%,39%{opacity:1;visibility:visible}42%,100%{opacity:0;visibility:hidden}}
 @keyframes sw-share{0%,39%{opacity:0;visibility:hidden;transform:translateY(12px)}43%,59%{opacity:1;visibility:visible;transform:none}63%,100%{opacity:0;visibility:hidden}}
@@ -82,7 +89,7 @@
 @keyframes sw-target{0%,41%,58%,100%{box-shadow:0 0 0 0 #a88bd6}45%,52%{box-shadow:0 0 0 5px #bba4ef}}
 @keyframes sw-progress{0%{width:0}100%{width:100%}}
 @media(max-width:520px){.story-stage{height:360px}.story-shell{padding:12px}.story-phone{height:295px}.story-caption{margin-top:5px}}
-@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
+@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
 </style></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><!--NAV_ACTION--></nav></div></header>
 <main><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
@@ -91,23 +98,23 @@
   <!-- One reusable original vector sneaker; only the shoe colors change. -->
   <svg class="story-shoe-defs" width="0" height="0" aria-hidden="true"><defs><symbol id="story-sneaker" viewBox="0 0 160 90"><path d="M17 53c16 2 29-8 39-27l9-10 14 12 11 11c14 8 25 8 40 14 11 4 15 11 14 18H15C8 67 8 56 17 53Z" fill="currentColor"/><path d="M15 66h130v8c0 5-6 7-13 7H26c-13 0-18-6-11-15Z" fill="#faf8ff"/><path d="M20 68h121" fill="none" stroke="#4b355d" stroke-width="2.5"/><path d="m60 31 16 11m-23-4 16 11m-22-4 15 10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M96 51c9 4 16 6 24 6" fill="none" stroke="#ffffffaa" stroke-width="5" stroke-linecap="round"/><path d="M35 55c10-4 15-10 18-21" fill="none" stroke="#ffffff88" stroke-width="3" stroke-linecap="round"/></symbol></defs></svg>
   <div class="story-scene story-search" aria-hidden="true">
-   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><span class="story-browser-name">Browser</span><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots">⋮</span></div>
+   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots">⋮</span></div>
     <div class="story-page"><div class="story-market-header"><span class="story-evay" aria-label="eVay"><span class="ev-e">e</span><span class="ev-v">V</span><span class="ev-a">a</span><span class="ev-y">y</span></span><span class="story-category">pre-loved finds</span></div>
-     <div class="story-query"><span>⌕</span><strong>blue running shoes</strong></div><div class="story-page-label">Results for your search</div>
+     <div class="story-query"><span>⌕</span><strong class="story-typed">blue running shoes</strong><span class="story-caret"></span></div><div class="story-page-label">Results for your search</div>
      <div class="story-shoe-grid"><div class="story-shoe-card"><div class="story-shoe-photo red"><svg><use href="#story-sneaker"/></svg></div><small>Red runners</small></div><div class="story-shoe-card"><div class="story-shoe-photo black"><svg><use href="#story-sneaker"/></svg></div><small>Black runners</small></div><div class="story-shoe-card"><div class="story-shoe-photo gray"><svg><use href="#story-sneaker"/></svg></div><small>Grey runners</small></div></div>
      <div class="story-no-blue">No blue shoes yet…</div>
     </div><div class="story-browser-nav"><span>‹</span><span>›</span><span>▢</span><span>☰</span></div></div>
    <div class="story-caption"><strong>Searching for blue running shoes</strong><span>Other colors show up — but not blue.</span></div>
   </div>
   <div class="story-scene story-menu" aria-hidden="true">
-   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><span class="story-browser-name">Browser</span><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots story-dots-active">⋮</span></div>
+   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots story-dots-active">⋮</span></div>
     <div class="story-page"><div class="story-market-header"><span class="story-evay"><span class="ev-e">e</span><span class="ev-v">V</span><span class="ev-a">a</span><span class="ev-y">y</span></span><span class="story-category">pre-loved finds</span></div><div class="story-query"><span>⌕</span><strong>blue running shoes</strong></div><div class="story-shoe-grid story-dim-results"><div class="story-shoe-card"><div class="story-shoe-photo red"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo black"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo gray"><svg><use href="#story-sneaker"/></svg></div></div></div></div>
     <div class="story-browser-menu"><div>New tab</div><div>Bookmarks</div><div class="story-share-action">↗ <strong>Share…</strong><span class="story-hand">☝</span></div><div>Settings</div></div>
    </div>
    <div class="story-caption"><strong>Tap the browser's three dots ⋮</strong><span>Choose <b>Share</b> — share the search URL.</span></div>
   </div>
   <div class="story-scene story-share" aria-hidden="true">
-   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><span class="story-browser-name">Browser</span><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots">⋮</span></div>
+   <div class="story-phone"><div class="story-notch"></div><div class="story-chrome"><div class="story-address">🔒 https://www.evay.example/catalog?search=blue...</div><span class="story-dots">⋮</span></div>
     <div class="story-page"><div class="story-market-header"><span class="story-evay"><span class="ev-e">e</span><span class="ev-v">V</span><span class="ev-a">a</span><span class="ev-y">y</span></span></div><div class="story-query"><span>⌕</span><strong>blue running shoes</strong></div><div class="story-shoe-grid story-dim-results"><div class="story-shoe-card"><div class="story-shoe-photo red"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo black"><svg><use href="#story-sneaker"/></svg></div></div><div class="story-shoe-card"><div class="story-shoe-photo gray"><svg><use href="#story-sneaker"/></svg></div></div></div></div>
     <div class="story-screen-shade"></div><div class="story-share-sheet"><div class="story-sheet-grip"></div><strong>Share this search</strong><div class="story-linkbox">https://www.evay.example/catalog?search=blue...</div><div class="story-share-target"><img src="/icon.svg" width="34" height="34" alt=""><b>SecondWatch</b><span class="story-check">✓</span></div></div>
    </div>
@@ -115,7 +122,7 @@
   </div>
   <div class="story-scene story-later" aria-hidden="true"><div class="story-later-inner"><span class="story-later-clock">◷</span><strong>A few days later…</strong><span>Your saved search is still being watched.</span></div></div>
   <div class="story-scene story-found" aria-hidden="true">
-   <div class="story-phone"><div class="story-notch"></div><div class="story-appbar"><img src="/icon.svg" width="22" height="22" alt=""><strong>SecondWatch</strong><span>☰</span></div><div class="story-page story-app-page"><span class="story-found-badge">✓ New match</span><h3 class="story-today">Today <span></span></h3><div class="story-result-card"><div class="story-shoe-photo blue story-blue-hero"><svg><use href="#story-sneaker"/></svg></div><div class="story-listing"><strong>Blue running shoes</strong><span>Size 42 · €35</span><small>Found in your saved search</small></div></div><div class="story-found-note">Exactly the color you wanted!</div></div></div>
+   <div class="story-phone"><div class="story-notch"></div><div class="story-appbar"><img src="/icon.svg" width="22" height="22" alt=""><strong>SecondWatch</strong><span>☰</span></div><div class="story-page story-app-page"><span class="story-found-badge">✓ New match</span><h3 class="story-today">Today <span></span></h3><div class="story-result-card"><div class="story-shoe-photo blue story-blue-hero"><span class="story-original-shoe" role="img" aria-label="Blue running shoe">👟</span></div><div class="story-listing"><strong>Blue running shoes</strong><span>Size 42 · €35</span><small>Found in your saved search</small></div></div><div class="story-found-note">Exactly the color you wanted!</div></div></div>
    <div class="story-caption"><strong>Found in Today! 💜</strong><span>Those blue running shoes finally appeared.</span></div>
   </div>
  </div>
