@@ -19,3 +19,11 @@ export function publicationFromText(text:string,observedAt=new Date()):string|nu
  if(!seconds||seconds>30*365*86400)return null;
  return new Date(observedAt.getTime()-seconds*1000).toISOString();
 }
+
+// Unknown upload dates sort last; discovery/scanning time must never influence feed order.
+export function compareByPublication(a:{publishedAt?:string;id:string},b:{publishedAt?:string;id:string}):number {
+ if(a.publishedAt&&!b.publishedAt)return -1;
+ if(b.publishedAt&&!a.publishedAt)return 1;
+ if(a.publishedAt&&b.publishedAt&&a.publishedAt!==b.publishedAt)return b.publishedAt.localeCompare(a.publishedAt);
+ return b.id.localeCompare(a.id,undefined,{numeric:true});
+}
