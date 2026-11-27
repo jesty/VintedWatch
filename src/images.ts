@@ -6,10 +6,10 @@ import type {APIRequestContext} from 'playwright';
 import {ROOT} from './multi-store.js';
 export const IMAGE_DIR = join(ROOT, 'shared', 'images');
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-// Feed cards are shown at ~200 CSS pixels: keep up to 2x resolution for sharp displays.
-export const THUMBNAIL_WIDTH = 480;
-export const THUMBNAIL_HEIGHT = 640;
-const THUMBNAIL_QUALITY = 72;
+// Feed cards are typically ~150–220 CSS pixels: a 360px thumbnail balances clarity and storage.
+export const THUMBNAIL_WIDTH = 360;
+export const THUMBNAIL_HEIGHT = 480;
+const THUMBNAIL_QUALITY = 68;
 export function imageKey(url: string): string {return createHash('sha256').update(url).digest('hex');}
 function allowed(url: string): boolean {
  try {const u=new URL(url); return u.protocol==='https:' && (u.hostname==='vinted.net' || u.hostname.endsWith('.vinted.net') || u.hostname==='vinted.com' || u.hostname.endsWith('.vinted.com'));} catch {return false;}
