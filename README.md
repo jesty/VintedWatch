@@ -88,3 +88,18 @@ git push -u origin main
 ```
 
 The application is not deployed merely by publishing the source to GitHub.
+
+
+## Railway deployment (Docker + persistent volume)
+
+The repository includes a `Dockerfile` based on the official Playwright image matching the pinned `playwright@1.58.0` package. This includes Chromium and required OS libraries; **do not install Chromium at application startup**. Railway should use the Dockerfile builder.
+
+1. In Railway, add a **persistent volume** to the Vinted Watch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `VINTED_WATCH_DATA_DIR` is absent. Alternatively set `VINTED_WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
+2. Configure Google OAuth for public access and set `PUBLIC_URL=https://YOUR-DOMAIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SESSION_SECRET`. Do not enable public guest access.
+3. Set public networking / target port to match the actual `PORT` environment variable. The app binds to `0.0.0.0` automatically on Railway.
+4. Deploy a **single replica**, because the scanner uses in-memory state and JSON files. Keep the data and the image cache on the mounted volume.
+5. Check the startup log: `Data: /data` (or your chosen mount). If it still shows `/root/.vinted-ink-monitor`, the volume was not configured correctly.
+
+**Important:** Files written to the old ephemeral path `/root/.vinted-ink-monitor` are not copied automatically to the volume. If a previous deployment's filesystem is gone, these files may not be recoverable. If the **same browser and account** still holds the old `localStorage` preview, the home page shows **Restore searches** when server-side subscriptions are empty. This restores search URLs and custom names, not old images or scan history. Switching between guest mode and Google OAuth also changes the identity and does not migrate guest searches into the Google account.
+
+Do not create a new volume expecting Railway to migrate data from an old container. Back up the volume before making potentially destructive changes.
