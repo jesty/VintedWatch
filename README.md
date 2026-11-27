@@ -1,4 +1,8 @@
-# Vinted Watch — multiuser edition
+# SecondWatch
+
+Independent search monitoring with a purple magnifying-glass-and-clock identity. **Currently supports Vinted only.** SecondWatch is not affiliated with, endorsed by, sponsored by or associated with Vinted. External changes may prevent the service from working without notice. The software is provided as-is, without guarantees of accuracy or availability; to the maximum extent permitted by applicable law, its operators disclaim responsibility for losses arising from reliance on it.
+
+## Multiuser edition
 
 A personal feed with optional Google/Facebook sign-in. With neither provider configured, the app automatically starts in local, single-user mode without credentials. With OAuth configured, user-isolated searches share a sequential scanner. UI remains in English and mobile responsive.
 
@@ -69,7 +73,7 @@ The scheduler is strictly sequential and only scans unique canonical URLs. All o
 
 ## Installable PWA and sharing Vinted searches
 
-Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install Vinted Watch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → Vinted Watch**. The app receives the URL through `/share-target`, validates it on the server, and uses the existing per-user `/api/watches` endpoint. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are saved across the OAuth redirect in that tab.
+Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install SecondWatch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → SecondWatch**. The app receives the URL through `/share-target`, validates it on the server, and uses the existing per-user `/api/watches` endpoint. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are saved across the OAuth redirect in that tab.
 
 iOS/iPadOS: Web Share Target is **not supported** by Safari home-screen web apps. Continue to use **Add search**, the desktop bookmarklet, or a separately configured Apple Shortcut accepting URLs from the iOS share sheet and opening the hosted HTTPS app's `/share-target?url=<URL-encoded-Vinted-link>`. The shortcut is a workaround, not a native PWA share target.
 
@@ -94,7 +98,7 @@ The application is not deployed merely by publishing the source to GitHub.
 
 The repository includes a `Dockerfile` based on the official Playwright image matching the pinned `playwright@1.58.0` package. This includes Chromium and required OS libraries; **do not install Chromium at application startup**. Railway should use the Dockerfile builder.
 
-1. In Railway, add a **persistent volume** to the Vinted Watch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `VINTED_WATCH_DATA_DIR` is absent. Alternatively set `VINTED_WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
+1. In Railway, add a **persistent volume** to the SecondWatch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `VINTED_WATCH_DATA_DIR` is absent. Alternatively set `VINTED_WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
 2. Configure Google OAuth for public access and set `PUBLIC_URL=https://YOUR-DOMAIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SESSION_SECRET`. Do not enable public guest access.
 3. Set public networking / target port to match the actual `PORT` environment variable. The app binds to `0.0.0.0` automatically on Railway.
 4. Deploy a **single replica**, because the scanner uses in-memory state and JSON files. Keep the data and the image cache on the mounted volume.
@@ -103,3 +107,10 @@ The repository includes a `Dockerfile` based on the official Playwright image ma
 **Important:** Files written to the old ephemeral path `/root/.vinted-ink-monitor` are not copied automatically to the volume. If a previous deployment's filesystem is gone, these files may not be recoverable. If the **same browser and account** still holds the old `localStorage` preview, the home page shows **Restore searches** when server-side subscriptions are empty. This restores search URLs and custom names, not old images or scan history. Switching between guest mode and Google OAuth also changes the identity and does not migrate guest searches into the Google account.
 
 Do not create a new volume expecting Railway to migrate data from an old container. Back up the volume before making potentially destructive changes.
+
+
+## Branding and install icons
+
+`web/icon.svg` is the canonical SecondWatch logo (white magnifying glass with clock hands, no star). The header, favicon and sign-in page use it. `/secondwatch-192.png` and `/secondwatch-512.png` are rendered as PNG from the same SVG at server startup using `@resvg/resvg-js`. The PWA manifest and Apple touch icon point at the new endpoints. After updating the PWA, an already installed home-screen shortcut may need to be removed and reinstalled to refresh its OS-managed icon.
+
+The repository and environment variable names remain unchanged intentionally, so existing saved searches, OAuth identities, volumes, localStorage and share targets continue to work after the rebrand.
