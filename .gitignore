@@ -1,0 +1,28 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment, OAuth secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Application runtime state (never commit user data or cached images)
+data/
+.cache/
+.vinted-ink-monitor/
+images/
+playwright-report/
+test-results/
+
+# OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.log
+npm-debug.log*

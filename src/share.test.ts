@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {getSharedVintedSearch} from './share.js';
+
+test('Android shares a filtered catalog URL',()=>{
+ const p=new URLSearchParams({title:'Kapital',text:'Check this out!',url:'https://www.vinted.it/catalog?brand_ids%5B%5D=576107&order=newest_first'});
+ assert.equal(getSharedVintedSearch(p),'https://www.vinted.it/catalog?brand_ids%5B%5D=576107&order=newest_first');
+});
+test('shared text with brand link is supported',()=>{
+ const p=new URLSearchParams({text:'Found this: https://www.vinted.fr/brand/15357386-graphzero'});
+ assert.equal(getSharedVintedSearch(p),'https://www.vinted.fr/brand/15357386-graphzero');
+});
+test('reject item pages, unrelated hosts, insecure addresses, and empty shares',()=>{
+ for(const url of ['https://www.vinted.it/items/123','https://vinted.it.evil.example/catalog','http://www.vinted.it/catalog','https://www.example.org/catalog','']){
+  assert.equal(getSharedVintedSearch(new URLSearchParams({url})),null);
+ }
+});
+test('reject extremely large payloads',()=>assert.equal(getSharedVintedSearch(new URLSearchParams({url:'x'.repeat(9000)})),null));

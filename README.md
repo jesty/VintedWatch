@@ -1,0 +1,90 @@
+# Vinted Watch — multiuser edition
+
+A personal feed with optional Google/Facebook sign-in. With neither provider configured, the app automatically starts in local, single-user mode without credentials. With OAuth configured, user-isolated searches share a sequential scanner. UI remains in English and mobile responsive.
+
+## Setup
+
+1. Node.js 20+ (`npm install`, `npx playwright install chromium`).
+2. **Local mode (no login):** simply run `npm start`; no `.env`, `PUBLIC_URL` or OAuth credentials are required. The server binds to `127.0.0.1:3000` by default and opens the browser. Existing `~/.vinted-ink-monitor/state.json` searches are imported once into the persistent local account when its subscriptions are still empty; the original file is not deleted.
+3. **OAuth mode:** copy `.env.example` to `.env` and set at least one provider, `PUBLIC_URL` and `SESSION_SECRET`. `npm start` does **not** load `.env` automatically: use `node --env-file=.env --import tsx src/server.ts` or export variables in your shell. For development `npm start` after exporting them.
+4. Set `PUBLIC_URL` to the exact origin users visit. For production, use HTTPS and a reverse proxy (e.g. Caddy) with `HOST=127.0.0.1` if it is on the same host, or a protected Docker network. Configure the OAuth redirect URIs:
+   - Google: `${PUBLIC_URL}/auth/google/callback` (configure OAuth web application in Google Cloud Console).
+   - Facebook: `${PUBLIC_URL}/auth/facebook/callback` (configure Facebook Login for Web and valid OAuth redirect URI in Meta Developers).
+5. Provide a strong stable `SESSION_SECRET` via a secret manager, not git.
+6. In production point `VINTED_WATCH_DATA_DIR` to a mounted persistent directory. Never run multiple independent app instances sharing the same JSON files. This is a **single-process** scanner.
+
+If neither Google nor Facebook is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure OAuth and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
+
+## Storage
+
+```
+${VINTED_WATCH_DATA_DIR:-~/.vinted-ink-monitor}/
+  users/u_<sha256 prefix>/state.json         # own subscriptions and custom display names
+  shared/searches.json                       # canonical URLs, scan cache, global scan timing
+  shared/images/<sha256>                     # shared downloaded photos
+```
+
+## Server-only scan configuration
+
+The scheduler runs automatically, with no end-user pause button or interval controls. Configure these environment variables on the server:
+
+```dotenv
+SCAN_PAUSED=false             # true disables all background scans (requires server restart)
+SCAN_INTERVAL_SECONDS=180    # delay after a full scan cycle
+SCAN_DELAY_SECONDS=5         # delay between successive URL fetches
+```
+
+Changes require restarting the server. Users still have their own **display names**, filters, and sound preferences. Identical searches are merged into one scan using a canonical catalog URL: volatile parameters (`time`, `search_id`, `page`), unknown trackers, and the ordering of parameters or repeated filter values do not produce new fetches. A `/brand/<id>-<slug>` link and the equivalent catalog brand filter share the same scan. Each user keeps the URL they originally added for the external-link button. Existing shared URLs are merged in memory and saved without discarding the historical images/listings when the process boots.
+
+Canonicalization deliberately retains supported filters such as brand, size, price, category, colors, condition, and search text. Adding a newly supported Vinted filter requires adding its name to the explicit allowlist in `src/urls.ts` so different filters do not accidentally collapse.
+
+**Important difference:** `Clear cache & refetch` in multiuser mode requests a fresh scan for the requesting account but **does not delete shared images, first-seen IDs, or listing cache**. This protects other users. A shared-cache purge should only be available to a trusted server administrator. The UI text reflects this.
+
+Existing legacy single-user data at `~/.vinted-ink-monitor/state.json` is **not auto-imported into an arbitrary account**. Back it up and explicitly migrate it to the correct user if necessary.
+
+## Known limitations
+
+- OAuth requires provider credentials, configured callback URLs, and HTTPS in production; third-party provider approval may be needed for general public availability.
+- Facebook account information and IDs are validated server-side; only name and derived opaque ID are kept.
+- JSON files + memory are intended for a single Node process. For multiple replicas/large scale, move users and subscriptions to SQLite/Postgres and use a distributed scan lock/queue.
+- The current `Clear cache` action preserves shared data. For accurate large-scale isolation, use per-user notification event history in a database.
+- Vinted may restrict automated access under its terms. Check permissions before providing this as a public service.
+
+## Cross-country scan grouping (IT + FR)
+
+Vinted Italy and France are configured to share **one scanner/cache identity** for equal supported filters. This is a deliberate operator-verified optimization, not a guarantee of Vinted's future results. `https://vinted.it/brand/15357386-graphzero` and `https://vinted.fr/catalog?brand_ids[]=15357386` map to one canonical scanner URL on `www.vinted.it`. Both users still see the personal display name they selected and can open their original URL.
+
+The scheduler is strictly sequential and only scans unique canonical URLs. All other country hosts remain separate until independently verified. Do not mix in new countries merely because cross-border shipping exists.
+
+**Migration:** on the next startup, `loadShared()` recalculates canonical URLs and merges existing IT/FR watches, preserving the union of seen IDs, latest listings, and cached image paths. Back up `shared/searches.json` before the first upgrade. No per-user subscription or custom display name is rewritten. Historical records remain bounded by the existing cache limits.
+
+**Trade-off:** if country-specific search results differ (shipping, localization, availability), a shared IT scan can omit FR-only listings. To undo the grouping, remove the IT/FR alias in `src/urls.ts`; for full restoration of separate historical caches, restore a pre-migration backup of `shared/searches.json`.
+
+## Authentication fallback
+
+- **No complete OAuth provider configured:** automatic local single-user mode; no login page, no sign-out button, localhost only by default. Persistent data lives under `users/<stable-local-id>/state.json` and the existing shared cache. Legacy searches from `ROOT/state.json` are imported on first local boot if the local account has no searches.
+- **Google and/or Facebook configured:** normal multiuser login and separate folders. `PUBLIC_URL` and a 32+ character `SESSION_SECRET` required. Incomplete provider keys do not enable that provider.
+- Do not expose guest mode publicly: every visitor would be the same user.
+
+
+## Installable PWA and sharing Vinted searches
+
+Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install Vinted Watch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → Vinted Watch**. The app receives the URL through `/share-target`, validates it on the server, and uses the existing per-user `/api/watches` endpoint. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are saved across the OAuth redirect in that tab.
+
+iOS/iPadOS: Web Share Target is **not supported** by Safari home-screen web apps. Continue to use **Add search**, the desktop bookmarklet, or a separately configured Apple Shortcut accepting URLs from the iOS share sheet and opening the hosted HTTPS app's `/share-target?url=<URL-encoded-Vinted-link>`. The shortcut is a workaround, not a native PWA share target.
+
+Only allowlisted Vinted HTTPS catalog and brand-page URLs are accepted. Item/product pages, external hosts, HTTP URLs, and malformed shares are rejected with a notice. The GET share route never modifies data; saving uses the authenticated POST endpoint. Every user keeps their own search display names while sharing the canonical scanner and image cache. An Android installation requires a reachable HTTPS origin and the manifest and service worker.
+
+
+## GitHub and versioning
+
+This repository is intended to be **private**. Keep runtime data and secrets outside Git.
+All app files are tracked except those listed in `.gitignore`.
+After creating an empty **private** repository on GitHub, push it with:
+
+```bash
+git remote add origin https://github.com/YOUR_USERNAME/vinted-watch.git
+git push -u origin main
+```
+
+The application is not deployed merely by publishing the source to GitHub.
