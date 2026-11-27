@@ -69,6 +69,7 @@
 .story-shell.story-playing .story-search{animation:sw-search 24s linear infinite}
 .story-shell.story-playing .story-typed{animation:sw-type 24s steps(18,end) infinite}
 .story-shell.story-playing .story-caret{animation:sw-caret 24s step-end infinite}
+.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue{animation:sw-results 24s ease-out infinite}
 .story-shell.story-playing .story-menu{animation:sw-menu 24s linear infinite}
 .story-shell.story-playing .story-share{animation:sw-share 24s linear infinite}
 .story-shell.story-playing .story-later{animation:sw-later 24s linear infinite}
@@ -79,6 +80,7 @@
 .story-shell.story-playing .story-progress span{animation:sw-progress 24s linear infinite}
 @keyframes sw-type{0%,4%{width:0}15%,100%{width:119px}}
 @keyframes sw-caret{0%,3%,16%,100%{opacity:0}4%,7%,10%,13%{opacity:1}6%,9%,12%,15%{opacity:0}}
+@keyframes sw-results{0%,15%{opacity:0;visibility:hidden;transform:translateY(9px)}18%,100%{opacity:1;visibility:visible;transform:none}}
 @keyframes sw-search{0%,2%{opacity:0;visibility:visible;transform:translateY(12px)}4%,22%{opacity:1;visibility:visible;transform:none}26%,100%{opacity:0;visibility:hidden}}
 @keyframes sw-menu{0%,23%{opacity:0;visibility:hidden}27%,39%{opacity:1;visibility:visible}42%,100%{opacity:0;visibility:hidden}}
 @keyframes sw-share{0%,39%{opacity:0;visibility:hidden;transform:translateY(12px)}43%,59%{opacity:1;visibility:visible;transform:none}63%,100%{opacity:0;visibility:hidden}}
@@ -89,7 +91,7 @@
 @keyframes sw-target{0%,41%,58%,100%{box-shadow:0 0 0 0 #a88bd6}45%,52%{box-shadow:0 0 0 5px #bba4ef}}
 @keyframes sw-progress{0%{width:0}100%{width:100%}}
 @media(max-width:520px){.story-stage{height:360px}.story-shell{padding:12px}.story-phone{height:295px}.story-caption{margin-top:5px}}
-@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
+@media(prefers-reduced-motion:reduce){.story-shell.story-playing .story-scene,.story-shell.story-playing .story-typed,.story-shell.story-playing .story-caret,.story-shell.story-playing .story-search .story-page-label,.story-shell.story-playing .story-search .story-shoe-grid,.story-shell.story-playing .story-search .story-no-blue,.story-shell.story-playing .story-dots-active,.story-shell.story-playing .story-share-action,.story-shell.story-playing .story-share-target,.story-shell.story-playing .story-progress span{animation:none!important}.story-shell .story-typed{width:119px}.story-shell .story-caret{opacity:0}.story-shell .story-scene{opacity:0;visibility:hidden;transform:none}.story-shell .story-found{opacity:1;visibility:visible}.story-shell .story-progress span{width:100%}}
 </style></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><!--NAV_ACTION--></nav></div></header>
 <main><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
