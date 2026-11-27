@@ -10,9 +10,9 @@ const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
 export const THUMBNAIL_WIDTH = 360;
 export const THUMBNAIL_HEIGHT = 480;
 const THUMBNAIL_QUALITY = 68;
-// Binary gigabytes: the 4 GiB threshold is below the available 4.5 GB volume.
-export const IMAGE_CACHE_LIMIT_BYTES = 4 * 1024 ** 3;
-export const IMAGE_CACHE_CLEANUP_BYTES = 100 * 1024 ** 2;
+// Decimal GB/MB match Railway's quoted volume sizes: leave ~500 MB headroom on a 4.5 GB volume.
+export const IMAGE_CACHE_LIMIT_BYTES = 4_000_000_000;
+export const IMAGE_CACHE_CLEANUP_BYTES = 100_000_000;
 const IMAGE_FILE_NAME = /^[a-f0-9]{64}$/;
 type CachedImage={name:string;size:number;mtimeMs:number};
 let cachedImages:Map<string,CachedImage>|null=null;
@@ -68,7 +68,7 @@ async function cleanupCachedImages(){
   cachedBytes-=file.size;
   removed+=file.size;
  }
- console.info(`Image cache FIFO cleanup: removed ${(removed/1024**2).toFixed(1)} MiB; ${(cachedBytes/1024**3).toFixed(2)} GiB remaining`);
+ console.info(`Image cache FIFO cleanup: removed ${(removed/1_000_000).toFixed(1)} MB; ${(cachedBytes/1_000_000_000).toFixed(2)} GB remaining`);
 }
 function queueCacheTask(task:()=>Promise<void>):Promise<void>{
  const run=cacheQueue.catch(()=>{}).then(task);
