@@ -122,7 +122,7 @@ export async function cacheImage(url?: string, request?:APIRequestContext): Prom
  } catch {}
  if (!body) try {
   const response=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.vinted.it/','Accept':'image/avif,image/webp,image/*;q=0.8'}});
-  if(response.ok() && Number(response.headers.get('content-length')||0)<=MAX_IMAGE_BYTES){const data=Buffer.from(await response.arrayBuffer());if(imageBuffer(data,response.headers.get('content-type')||''))body=data;}
+  if(response.ok && Number(response.headers.get('content-length')||0)<=MAX_IMAGE_BYTES){const data=Buffer.from(await response.arrayBuffer());if(imageBuffer(data,response.headers.get('content-type')||''))body=data;}
  } catch {}
  if(!body)return undefined;
  if(!await saveThumbnail(path,body))return undefined;
