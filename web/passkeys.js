@@ -66,6 +66,16 @@
    location.href='/';
   });
  }
+ async function signup(button){
+  await busy(button,async()=>{
+   if(!confirm(t('Create a passkey-only account? If you lose all passkeys, this account cannot be recovered.'))){return}
+   const options=await api('/api/passkeys/signup/options');
+   const cred=await navigator.credentials.create({publicKey:withBuffers(options)});
+   if(!cred)throw Error('Passkey operation cancelled or not allowed');
+   await api('/api/passkeys/signup/verify',credentialJSON(cred));
+   location.href='/';
+  });
+ }
  function createManagement(){
   const button=document.getElementById('registerPasskey');
   const list=document.getElementById('passkeyList');
@@ -103,6 +113,10 @@
   document.querySelectorAll('[data-passkey-login]').forEach(button=>{
    if(!supported()){button.hidden=true;return}
    button.addEventListener('click',()=>login(button));
+  });
+  document.querySelectorAll('[data-passkey-signup]').forEach(button=>{
+   if(!supported()){button.hidden=true;return}
+   button.addEventListener('click',()=>signup(button));
   });
   createManagement();
  }
