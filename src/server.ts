@@ -5,7 +5,9 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
-import {session,oauthStart,oauthFinish,logout,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
+import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
+import {registrationOptions,verifyRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey} from './passkeys.js';
+import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
@@ -114,7 +116,7 @@ async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trig
  }while(pending&&!stopped&&!clearing)}finally{scanning=false;scanCurrentUrl=null;scanCurrentStartedAt=0;scanRegularUrls=[];scanProcessed=new Set();schedule()}
 }
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
-async function body(req:IncomingMessage){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>16_384)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
+async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
 function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
@@ -123,7 +125,8 @@ function helpPage(template:string,identity:Identity|null):string{
  const providers=configuredProviders();
  const signin=[
   providers.google?'<a class="button" href="/auth/google">Continue with Google</a>':'',
-  providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':''
+  providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':'',
+  '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>'
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
@@ -155,7 +158,7 @@ async function importLegacyGuest(){
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
  if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
- const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
+ const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
@@ -163,6 +166,7 @@ async function main(){ensureAuthConfig();
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   // Android PWA Web Share Target (GET does not write state; the signed-in UI POSTs to /api/watches).
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
+  if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
   if(req.method==='GET'&&url.pathname==='/i18n.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(i18nScript);return}
   if(req.method==='GET'&&url.pathname==='/sw.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/','X-Content-Type-Options':'nosniff'});res.end(sw);return}
   if(req.method==='GET'&&url.pathname==='/icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(iconSvg);return}
@@ -174,6 +178,18 @@ async function main(){ensureAuthConfig();
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
+  // Passkey login is available before authentication, without replacing OAuth.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/login/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   json(res,200,await authenticationOptions(res));return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/login/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const credential=await body(req,256*1024) as AuthenticationResponseJSON;
+   const verified=await verifyAuthentication(req,res,credential);
+   passkeySignIn(res,verified);
+   json(res,200,{ok:true});return;
+  }
   const identity=GUEST?localIdentity():session(req);
   if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
   if(req.method==='GET'&&url.pathname==='/'){if(!identity){
@@ -186,6 +202,22 @@ async function main(){ensureAuthConfig();
   if(!identity){json(res,401,{error:'Sign in required'});return}
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
+  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/passkeys'){
+   json(res,200,{passkeys:await listPasskeys(id)});return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/options'){
+   json(res,200,await registrationOptions(identity,res));return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/verify'){
+   await verifyRegistration(identity,req,res,await body(req,256*1024) as RegistrationResponseJSON);
+   json(res,200,{ok:true});return;
+  }
+  if(!GUEST&&req.method==='DELETE'&&url.pathname.startsWith('/api/passkeys/')){
+   const credentialId=url.pathname.slice('/api/passkeys/'.length);
+   if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
+   if(!await deletePasskey(id,credentialId)){json(res,404,{error:'Passkey not found'});return}
+   json(res,200,{ok:true});return;
+  }
   if(req.method==='GET'&&url.pathname==='/api/me'){json(res,200,identity);return}
   if(req.method==='GET'&&url.pathname.startsWith('/api/images/')){const key=url.pathname.slice('/api/images/'.length);const relevant=entriesFor(user,shared,null).some(({item})=>item.imagePath===`/api/images/${key}`);if(!relevant){json(res,404,{error:'Not found'});return}const data=await readCachedImage(key);if(!data){json(res,404,{error:'Image not found'});return}res.writeHead(200,{'Content-Type':cachedImageMime(data),'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(data);return}
   if(req.method==='GET'&&url.pathname==='/api/state'){json(res,200,snapshot(id,user,identity));return}
