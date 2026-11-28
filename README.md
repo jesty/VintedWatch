@@ -4,29 +4,29 @@ Independent search monitoring with a purple magnifying-glass-and-clock identity.
 
 ## Multiuser edition
 
-A personal feed with Google/Facebook sign-in and optional linked FIDO2/WebAuthn passkeys. With neither provider configured, the app automatically starts in local, single-user mode without credentials. With OAuth configured, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
+A personal feed with independent passkey (FIDO2/WebAuthn) sign-up and sign-in, plus optional Google/Facebook OAuth. With neither provider configured, the app automatically starts in local, single-user mode without credentials. With OAuth configured, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
 
 ## Setup
 
 1. Node.js 22+ (`npm install`, `npx playwright install chromium`).
 2. **Local mode (no login):** simply run `npm start`; no `.env`, `PUBLIC_URL` or OAuth credentials are required. The server binds to `127.0.0.1:3000` by default and opens the browser. Existing `~/.vinted-ink-monitor/state.json` searches are imported once into the persistent local account when its subscriptions are still empty; the original file is not deleted.
-3. **OAuth mode:** copy `.env.example` to `.env` and set at least one provider, `PUBLIC_URL` and `SESSION_SECRET`. `npm start` does **not** load `.env` automatically: use `node --env-file=.env --import tsx src/server.ts` or export variables in your shell. For development `npm start` after exporting them.
+3. **Authenticated mode (passkeys alone or OAuth):** copy `.env.example` to `.env` and set `PUBLIC_URL` and `SESSION_SECRET`. Google/Facebook credentials are optional. `npm start` does **not** load `.env` automatically: use `node --env-file=.env --import tsx src/server.ts` or export variables in your shell. For development `npm start` after exporting them.
 4. Set `PUBLIC_URL` to the exact origin users visit. For production, use HTTPS and a reverse proxy (e.g. Caddy) with `HOST=127.0.0.1` if it is on the same host, or a protected Docker network. Configure the OAuth redirect URIs:
    - Google: `${PUBLIC_URL}/auth/google/callback` (configure OAuth web application in Google Cloud Console).
    - Facebook: `${PUBLIC_URL}/auth/facebook/callback` (configure Facebook Login for Web and valid OAuth redirect URI in Meta Developers).
 5. Provide a strong stable `SESSION_SECRET` via a secret manager, not git.
 6. In production point `VINTED_WATCH_DATA_DIR` to a mounted persistent directory. Never run multiple independent app instances sharing the same JSON files. This is a **single-process** scanner.
 
-If neither Google nor Facebook is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure OAuth and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
+If neither OAuth nor a complete PUBLIC_URL/SESSION_SECRET pair is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure OAuth and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
 
 ## Optional Passkey authentication (FIDO2 / WebAuthn)
 
-Passkeys are **opt-in**. Google/Facebook authentication remains available for initial account creation and recovery.
+Passkeys can be used **completely independently**: a person may create a new account and later sign in using only a passkey. Google/Facebook authentication remains available as an alternative and is not required.
 
-1. Sign in with Google or Facebook as usual.
-2. Open **Settings → Add a passkey (optional)** and confirm using a device passkey, biometric authentication, PIN, or compatible security key.
-3. On a later visit, choose **Sign in with a passkey**. The previously registered passkey restores access to the **same user ID and saved searches**.
-4. Registered passkeys are listed in Settings and can be individually removed.
+1. To create a standalone account, select **Create account with a passkey** on the public landing page and confirm on the device. Alternatively, sign in with Google/Facebook and link a passkey to your existing account.
+2. Once signed in, open **Settings → Add a passkey (optional)** to enroll additional devices/passkeys, using biometrics, PIN, or compatible security keys.
+3. On a later visit, choose **Sign in with a passkey**. The registered passkey restores the **same user ID and saved searches**.
+4. Registered passkeys are listed in Settings and can be removed, but the last passkey on a standalone account cannot be removed. **There is no email/password recovery for standalone passkey accounts. Losing every registered passkey can permanently lock you out.** Create an additional passkey on another device or a synced passkey manager before relying exclusively on this login method.
 
 The server checks challenge, origin, relying-party ID, user verification, cryptographic signature, and authenticator counter using `@simplewebauthn/server`. Only public credential material is saved in `shared/passkeys.json` on the persistent data volume, not any private key. Registration challenges are one-use and expire after five minutes. Passkeys require a secure origin (**HTTPS**, or localhost in development) and a compatible browser. The RP ID is derived from `PUBLIC_URL`: switching domains invalidates previously enrolled passkeys for the new domain. Keep `PUBLIC_URL`, `SESSION_SECRET`, and the persistent volume stable. The one-time challenges live in the Node process, so this implementation is for **one instance only**.
 
@@ -78,8 +78,8 @@ The scheduler is strictly sequential and only scans unique canonical URLs. All o
 
 ## Authentication fallback
 
-- **No complete OAuth provider configured:** automatic local single-user mode; no login page, no sign-out button, localhost only by default. Persistent data lives under `users/<stable-local-id>/state.json` and the existing shared cache. Legacy searches from `ROOT/state.json` are imported on first local boot if the local account has no searches.
-- **Google and/or Facebook configured:** normal multiuser login and separate folders. `PUBLIC_URL` and a 32+ character `SESSION_SECRET` required. Incomplete provider keys do not enable that provider.
+- **Neither OAuth nor PUBLIC_URL+SESSION_SECRET configured:** automatic local single-user mode; no login page, no sign-out button, localhost only by default. Persistent data lives under `users/<stable-local-id>/state.json` and the existing shared cache. Legacy searches from `ROOT/state.json` are imported on first local boot if the local account has no searches.
+- **PUBLIC_URL and a 32+ character SESSION_SECRET configured:** multiuser authentication with standalone passkey signup/login, even without any OAuth credentials. Configured Google and/or Facebook providers also remain available as optional alternatives.
 - Do not expose guest mode publicly: every visitor would be the same user.
 
 
