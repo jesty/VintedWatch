@@ -10,7 +10,7 @@ import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplew
 import type {Identity} from './auth.js';
 import {ROOT} from './multi-store.js';
 
-type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:AuthenticatorTransport[];createdAt:string};
+type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string};
 type Challenge={kind:'register'|'login';challenge:string;userId?:string;expires:number};
 const storagePath=join(ROOT,'shared','passkeys.json');
 const tokenName=(process.env.PUBLIC_URL||'').startsWith('https://')?'__Host-sw_passkey':'sw_passkey';
