@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {registrationOptions,verifyRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey} from './passkeys.js';
+import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey} from './passkeys.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
@@ -126,6 +126,7 @@ function helpPage(template:string,identity:Identity|null):string{
  const signin=[
   providers.google?'<a class="button" href="/auth/google">Continue with Google</a>':'',
   providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':'',
+  '<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>',
   '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>'
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
@@ -178,6 +179,18 @@ async function main(){ensureAuthConfig();
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
+  // Standalone FIDO2 registration creates an account without Google, Facebook or email.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   json(res,200,await standaloneRegistrationOptions(res));return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const credential=await body(req,256*1024) as RegistrationResponseJSON;
+   const verified=await finishStandaloneRegistration(req,res,credential);
+   passkeySignIn(res,verified);
+   json(res,201,{ok:true});return;
+  }
   // Passkey login is available before authentication, without replacing OAuth.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/login/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
