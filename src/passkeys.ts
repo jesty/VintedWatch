@@ -19,6 +19,7 @@ const challenges=new Map<string,Challenge>();
 const CHALLENGE_TTL=5*60_000;
 const LIMIT_CHALLENGES=1000;
 let stored:Passkey[]|null=null;
+let loadPromise:Promise<Passkey[]>|null=null;
 let writeQueue:Promise<void>=Promise.resolve();
 
 function origin(){const value=process.env.PUBLIC_URL||'http://localhost:3000';return new URL(value).origin}
@@ -50,12 +51,15 @@ function takeChallenge(req:IncomingMessage,res:ServerResponse,kind:Challenge['ki
 }
 async function load():Promise<Passkey[]>{
  if(stored)return stored;
- let data:unknown;
- try{data=JSON.parse(await readFile(storagePath,'utf8'))}
- catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')data={version:1,passkeys:[]};else throw error}
- if(!data||typeof data!=='object'||!Array.isArray((data as {passkeys?:unknown}).passkeys))throw Error('Invalid passkey storage');
- stored=(data as {passkeys:Passkey[]}).passkeys;
- return stored;
+ if(!loadPromise)loadPromise=(async()=>{
+  let data:unknown;
+  try{data=JSON.parse(await readFile(storagePath,'utf8'))}
+  catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')data={version:1,passkeys:[]};else throw error}
+  if(!data||typeof data!=='object'||!Array.isArray((data as {passkeys?:unknown}).passkeys))throw Error('Invalid passkey storage');
+  stored=(data as {passkeys:Passkey[]}).passkeys;
+  return stored;
+ })().catch(error=>{loadPromise=null;throw error});
+ return loadPromise;
 }
 function persist():Promise<void>{
  // Write a cloned snapshot and serialize writes so a later save cannot be overwritten by an older one.
@@ -77,8 +81,8 @@ export async function deletePasskey(userId:string,keyId:string):Promise<boolean>
  const keys=await load();
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
- keys.splice(index,1);
- await persist();
+ const [removed]=keys.splice(index,1);
+ try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
 }
 export async function registrationOptions(identity:Identity,res:ServerResponse){
@@ -112,7 +116,7 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
   counter:credential.counter,transports:credential.transports,
   createdAt:new Date().toISOString(),
  });
- await persist();
+ try{await persist()}catch(error){keys.pop();throw error}
 }
 export async function authenticationOptions(res:ServerResponse){
  const options=await generateAuthenticationOptions({rpID:rpID(),userVerification:'required',allowCredentials:[]});
@@ -130,7 +134,8 @@ export async function verifyAuthentication(req:IncomingMessage,res:ServerRespons
   requireUserVerification:true,
  });
  if(!verified.verified)throw Error('Passkey authentication failed');
+ const previousCounter=key.counter;
  key.counter=verified.authenticationInfo.newCounter;
- await persist();
+ try{await persist()}catch(error){key.counter=previousCounter;throw error}
  return {id:key.userId,name:key.userName,provider:'passkey'};
 }
