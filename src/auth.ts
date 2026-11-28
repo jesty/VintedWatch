@@ -4,7 +4,7 @@ import {OAuth2Client} from 'google-auth-library';
 
 export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'};
 export const LOCAL_USER_ID='u_'+createHash('sha256').update('vinted-watch:single-user-local').digest('hex').slice(0,40);
-export function guestMode(){return !Object.values(providers).some(x=>x.clientId&&x.secret)}
+export function guestMode(){return !Object.values(providers).some(x=>x.clientId&&x.secret)&&!(publicUrl&&secret)}
 export function localIdentity():Identity{return {id:LOCAL_USER_ID,name:'Local user',provider:'local'}}
 const publicUrl=(process.env.PUBLIC_URL||'').replace(/\/$/,'');
 const secret=process.env.SESSION_SECRET||'';
@@ -17,7 +17,7 @@ export function ensureAuthConfig() {
  if(!publicUrl || !/^https?:\/\//.test(publicUrl))throw Error('Set PUBLIC_URL, e.g. https://watch.example.com');
  if(!secure && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(publicUrl))throw Error('PUBLIC_URL must use HTTPS outside localhost');
  if(secret.length<32)throw Error('Set SESSION_SECRET to a random secret of at least 32 characters');
- if(!Object.values(providers).some(x=>x.clientId&&x.secret))throw Error('Configure Google and/or Facebook OAuth credentials');
+ // Passkey-only auth is supported when PUBLIC_URL and SESSION_SECRET are configured.
 }
 function sign(raw:string){return createHmac('sha256',secret).update(raw).digest('base64url')}
 function encode(value:object){const raw=Buffer.from(JSON.stringify(value)).toString('base64url');return `${raw}.${sign(raw)}`}
