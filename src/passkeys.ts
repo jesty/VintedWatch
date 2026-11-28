@@ -10,8 +10,8 @@ import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplew
 import type {Identity} from './auth.js';
 import {ROOT} from './multi-store.js';
 
-type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string};
-type Challenge={kind:'register'|'login';challenge:string;userId?:string;expires:number};
+type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean};
+type Challenge={kind:'register'|'signup'|'login';challenge:string;userId?:string;expires:number};
 const storagePath=join(ROOT,'shared','passkeys.json');
 const tokenName=(process.env.PUBLIC_URL||'').startsWith('https://')?'__Host-sw_passkey':'sw_passkey';
 const isSecure=(process.env.PUBLIC_URL||'').startsWith('https://');
@@ -81,6 +81,7 @@ export async function deletePasskey(userId:string,keyId:string):Promise<boolean>
  const keys=await load();
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
+ if(keys[index].standalone&&keys.filter(k=>k.userId===userId).length<=1)throw Error('Keep at least one passkey for this account');
  const [removed]=keys.splice(index,1);
  try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
@@ -114,9 +115,49 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
   id:credential.id,userId:identity.id,userName:identity.name,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),
   counter:credential.counter,transports:credential.transports,
-  createdAt:new Date().toISOString(),
+  createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),
  });
  try{await persist()}catch(error){keys.pop();throw error}
+}
+/**
+ * Independent sign-up: registration begins without an existing OAuth identity.
+ * The account ID is random and is not activated until WebAuthn attestation verifies.
+ */
+export async function standaloneRegistrationOptions(res:ServerResponse){
+ const userId='u_'+randomBytes(20).toString('hex');
+ const options=await generateRegistrationOptions({
+  rpName:'SecondWatch',rpID:rpID(),
+  userID:new Uint8Array(Buffer.from(userId,'utf8')),
+  userName:userId,userDisplayName:'SecondWatch account',
+  attestationType:'none',
+  authenticatorSelection:{residentKey:'required',userVerification:'required'},
+  supportedAlgorithmIDs:[-7,-257],
+ });
+ issueChallenge(res,{kind:'signup',challenge:options.challenge,userId});
+ return options;
+}
+/** Create and sign into a standalone account only after verified user presence. */
+export async function finishStandaloneRegistration(req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON):Promise<Identity>{
+ const pending=takeChallenge(req,res,'signup');
+ if(!pending.userId||!/^u_[a-f0-9]{40}$/.test(pending.userId))throw Error('Invalid passkey registration');
+ const verified=await verifyRegistrationResponse({
+  response:data,expectedChallenge:pending.challenge,expectedOrigin:origin(),expectedRPID:rpID(),
+  requireUserVerification:true,
+ });
+ if(!verified.verified||!verified.registrationInfo)throw Error('Passkey registration failed');
+ const credential=verified.registrationInfo.credential;
+ const keys=await load();
+ if(keys.some(k=>k.id===credential.id||k.userId===pending.userId))throw Error('This passkey is already registered');
+ const userName='SecondWatch user';
+ const record:Passkey={
+  id:credential.id,userId:pending.userId,userName,
+  publicKey:Buffer.from(credential.publicKey).toString('base64url'),
+  counter:credential.counter,transports:credential.transports,
+  createdAt:new Date().toISOString(),standalone:true,
+ };
+ keys.push(record);
+ try{await persist()}catch(error){const index=keys.indexOf(record);if(index>=0)keys.splice(index,1);throw error}
+ return {id:pending.userId,name:userName,provider:'passkey'};
 }
 export async function authenticationOptions(res:ServerResponse){
  const options=await generateAuthenticationOptions({rpID:rpID(),userVerification:'required',allowCredentials:[]});
@@ -127,7 +168,7 @@ export async function verifyAuthentication(req:IncomingMessage,res:ServerRespons
  const pending=takeChallenge(req,res,'login');
  const keys=await load();
  const key=keys.find(k=>k.id===data.id);
- if(!key)throw Error('Passkey not registered. Sign in with Google or Facebook first.');
+ if(!key)throw Error('Passkey not registered. Create an account with passkey or use a linked account.');
  const verified=await verifyAuthenticationResponse({
   response:data,expectedChallenge:pending.challenge,expectedOrigin:origin(),expectedRPID:rpID(),
   credential:{id:key.id,publicKey:new Uint8Array(Buffer.from(key.publicKey,'base64url')),counter:key.counter,transports:key.transports},
