@@ -11,6 +11,7 @@ declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
 const route=()=>window.location.pathname;
+const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
 const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
  const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const value=await res.json();
@@ -54,7 +55,7 @@ function App(){
  const [loading,setLoading]=useState(true),[error,setError]=useState('');
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
- const [activeFeed,setActiveFeed]=useState<string|null>(null);
+ const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<number|null>(null);
  const [posting,setPosting]=useState(false);
  const [kind,setKind]=useState<'post'|'story'>('post');
@@ -64,8 +65,8 @@ function App(){
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
- const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(null);setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
- useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(null);setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
+ const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
+ useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const reload=useCallback(async()=>{try{const next=await api<SocialState>('state');setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}},[]);
  useEffect(()=>{void reload()},[reload]);
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
@@ -73,7 +74,7 @@ function App(){
  const stories=feeds.map(feed=>({...feed,items:feed.items.slice(0,3).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
  const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>!activeFeed||x.feed.slug===activeFeed)||[],[state,activeFeed]);
- const switchFeed=(slug:string)=>{setActiveFeed(slug);setPage('/social');window.history.pushState(null,'','/social');window.scrollTo(0,0)};
+ const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
  const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
   let media=image||null;let mediaKind:'image'|'video'= /\\.(mp4|webm)(?:\\?|$)/i.test(image)?'video':'image';
