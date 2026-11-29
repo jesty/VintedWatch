@@ -85,4 +85,16 @@ test('universal follow rejects unsafe or malformed profile URLs',()=>{
  assert.throws(()=>sourceFromUrl('https://bsky.app/profile/'),/Bluesky/);
  assert.throws(()=>sourceFromUrl('https://podcasts.apple.com/us/podcast/example'),/Apple Podcasts/);
 });
+test('shared posts and referral links follow the publication or author, not individual posts',()=>{
+ assert.equal(sourceFromUrl('https://writer.substack.com/p/hello-world?utm_source=share').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://writer.substack.com/feed?utm_campaign=email').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social/post/3kabcde?ref=share').url,'https://bsky.app/profile/example.bsky.social');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example/112345678901234567?utm_source=share').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/it/podcast/hello/id12345678?i=9999').url,'https://podcasts.apple.com/podcast/id12345678');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/hello/id12345678?i=8888').url,'https://podcasts.apple.com/podcast/id12345678');
+});
+test('proprietary podcast application links explain the RSS requirement',()=>{
+ assert.throws(()=>sourceFromUrl('https://open.spotify.com/show/4aBcde'),/original RSS/);
+ assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original RSS/);
+});
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
