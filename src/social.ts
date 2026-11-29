@@ -195,6 +195,29 @@ function sourceFromUrl(input:unknown):Source{
  const slug='rss-'+createHash('sha256').update(url).digest('hex').slice(0,14);
  return {slug,name:u.hostname,handle:u.hostname,bio:'',url,type:'rss'};
 }
+/** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
+async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
+ const page=await readHttp(input);
+ try{
+  parseFeed(page);
+  return [{url:input,name:new URL(input).hostname}];
+ }catch{}
+ const links=page.match(/<link\\b[^>]*>/gi)||[];
+ const out=new Map<string,string>();
+ for(const tag of links){
+  if(!/rel\\s*=\\s*["']?[^"'>]*alternate/i.test(tag))continue;
+  if(!/type\\s*=\\s*["']application\\/(rss|atom)\\+xml/i.test(tag))continue;
+  const href=tag.match(/href\\s*=\\s*["']([^"']+)["']/i)?.[1];
+  if(!href)continue;
+  try{
+   const url=new URL(href.replaceAll('&amp;','&'),input).href;
+   await assertPublicUrl(url);
+   if(out.size<12)out.set(url,clean(tag.match(/title\\s*=\\s*["']([^"']*)["']/i)?.[1],100)||new URL(url).hostname);
+  }catch{}
+ }
+ if(!out.size)throw Error('No RSS or Atom feeds found on this page');
+ return [...out].map(([url,name])=>({url,name}));
+}
 async function feedsFor(user:SocialUser):Promise<Feed[]>{
  const sources=[...defaults,...user.sources];
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
@@ -242,6 +265,13 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='DELETE'&&path.startsWith('posts/')){
    const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
    send(res,200,{ok:true});return true;
+  }
+  if(method==='POST'&&path==='discover'){
+   const input=await body(req);
+   const target=clean(input.url,2048);
+   await assertPublicUrl(target);
+   const candidates=await discoverSources(target);
+   send(res,200,{candidates});return true;
   }
   if(method==='POST'&&path==='sources'){
    const input=await body(req);const source=sourceFromUrl(input.url);
