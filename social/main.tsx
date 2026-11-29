@@ -252,13 +252,15 @@ function App(){
       setUrl('');setSourceName('');setCandidates([]);nav('/social');
      }else setCandidates(found.candidates);
     })}}>
-     <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://bsky.app/profile/… · https://site.substack.com · https://mastodon.social/@…"/></label>
+     <p className="sw-supported-intro">{t('Paste a URL to follow a website, RSS feed, newsletter or public profile. Feed will find the right source automatically.')}</p>
+     <div className="sw-supported-types"><strong>{t('You can follow')}</strong><span>RSS / Atom</span><span>SecondWatch</span><span>Substack</span><span>Bluesky</span><span>Mastodon</span></div>
+     <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
+     <p className="sw-hint">{t('Examples: a website homepage, a Substack publication, a Bluesky or Mastodon profile, or a SecondWatch profile URL.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
-     <p className="sw-hint">{t('Supports RSS, SecondWatch profiles, Substack, Bluesky and Mastodon.')}</p>
-     <button className="sw-primary" disabled={working}>{t('Discover and add source')}</button>
-     {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
+     <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
+     {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
       await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
-     })}>{c.name}<small>{c.url}</small></button>)}</div>}
+     })}<span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
    </form>}
    {state&&section==='me'&&<>
     <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
