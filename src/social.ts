@@ -208,7 +208,22 @@ async function body(req:IncomingMessage){
  return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
 }
 /** Normalize native profiles and supported networks to a single source model. */
-export function sourceFromUrl(input:unknown):Source{
+export /** Resolve Apple Podcasts links through Apple's public catalogue, without credentials. */
+async function applePodcastFeed(input:string):Promise<{url:string;name:string}>{
+ const u=new URL(input);
+ if(u.hostname!=='podcasts.apple.com')throw Error('Not an Apple Podcasts URL');
+ const match=/\/id(\d+)(?:\/|$)/.exec(u.pathname);
+ if(!match)throw Error('Paste a link to an Apple Podcasts show, not an episode');
+ const endpoint='https://itunes.apple.com/lookup?id='+encodeURIComponent(match[1])+'&entity=podcast';
+ const data=JSON.parse(await readHttp(endpoint));
+ const podcast=arr(data?.results).find((entry:any)=>entry?.kind==='podcast'&&typeof entry?.feedUrl==='string');
+ if(!podcast)throw Error('This Apple Podcasts show does not expose a public RSS feed');
+ const feedUrl=String(podcast.feedUrl);
+ await assertPublicUrl(feedUrl);
+ const feed=parseFeed(await readHttp(feedUrl),feedUrl);
+ return {url:feedUrl,name:clean(podcast.collectionName,100)||new URL(feedUrl).hostname};
+}
+function sourceFromUrl(input:unknown):Source{
  const raw=clean(input,2048),u=new URL(raw);
  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port)throw Error('Use a public HTTPS feed or profile URL');
  const host=u.hostname.toLowerCase(),path=decodeURIComponent(u.pathname);
@@ -219,6 +234,11 @@ export function sourceFromUrl(input:unknown):Source{
    const id='u_'+match[1];
    return {slug:'user-'+match[1],name:'SecondWatch author',handle:id,bio:'',url:baseUrl(id),type:'user'};
   }
+ }
+ if(host==='podcasts.apple.com'){
+  const match=/\/id(\d+)(?:\/|$)/.exec(path);
+  if(!match)throw Error('Paste an Apple Podcasts show URL');
+  return {slug:'apple-'+match[1],name:'Apple Podcasts',handle:'Apple Podcasts',bio:'Podcast',url:u.href,type:'rss'};
  }
  if(host==='bsky.app'){
   const match=/^\/profile\/([a-zA-Z0-9.:-]{3,260})\/?$/.exec(path);
@@ -241,7 +261,7 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
   const endpoint='https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor='+encodeURIComponent(decodeURIComponent(actor))+'&filter=posts_no_replies&limit=40';
   const data=JSON.parse(await readHttp(endpoint));
   if(!Array.isArray(data.feed))throw Error('Bluesky returned an invalid feed');
-  const items:Item[]=data.feed.filter((x:any)=>x?.post?.record?.$type==='app.bsky.feed.post').slice(0,40).map((x:any)=>{
+  const items:Item[]=data.feed.filter((x:any)=>!x?.reason&&!x?.post?.record?.reply&&x?.post?.record?.$type==='app.bsky.feed.post').slice(0,40).map((x:any)=>{
    const post=x.post,record=post.record||{};
    const link='https://bsky.app/profile/'+encodeURIComponent(post.author?.handle||post.author?.did||decodeURIComponent(actor))+'/post/'+encodeURIComponent(String(post.uri||'').split('/').pop()||'');
    const photo=record.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.thumb||post.embed?.media?.images?.[0]?.fullsize;
@@ -258,6 +278,7 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
+ if(new URL(input).hostname==='podcasts.apple.com')return [await applePodcastFeed(input)];
  if(source.type==='user'||source.type==='bluesky'||source.url!==input){
   return [{url:source.url,name:source.type==='user'?'SecondWatch author':source.name}];
  }
