@@ -8,7 +8,7 @@ import {XMLParser} from 'fast-xml-parser';
 const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
 process.env.VINTED_WATCH_DATA_DIR=tmp;
 process.env.PUBLIC_URL='https://secondwatch.example';
-const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,youtubeChannelIdFromHtml}=await import('./social.ts');
+const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,spotifyMatches,youtubeChannelIdFromHtml}=await import('./social.ts');
 const id='u_'+'a'.repeat(40);
 const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
 const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
@@ -115,9 +115,22 @@ test('YouTube shared handles and channels resolve as a source, never @handle.rss
  assert.equal(youtubeChannelIdFromHtml('<link rel="alternate" href="https://www.youtube.com/feeds/videos.xml?channel_id='+id+'">'),id);
  assert.throws(()=>sourceFromUrl('https://youtube.com/watch?v=abc'),/YouTube channel/);
 });
-test('proprietary podcast application links explain the RSS requirement',()=>{
- assert.throws(()=>sourceFromUrl('https://open.spotify.com/show/4aBcde'),/original RSS/);
- assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original RSS/);
+test('Spotify share links normalize to a podcast show, not an unsupported RSS link',()=>{
+ const spotify='https://open.spotify.com/show/1oj2T9kgCk8uHTcrE8bV1B';
+ const source=sourceFromUrl(spotify+'?si=share&utm_source=native-share-menu');
+ assert.equal(source.url,spotify);
+ assert.equal(source.slug,'spotify-1oj2T9kgCk8uHTcrE8bV1B');
+ assert.throws(()=>sourceFromUrl('https://open.spotify.com/episode/123'),/Spotify podcast show/);
+ assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original podcast RSS/);
+});
+test('Spotify directory matching requires exact show titles and public podcast RSS',()=>{
+ const entries=[
+  {kind:'podcast',collectionName:'Altri Orienti',artistName:'Chora Media',feedUrl:'https://feeds.megaphone.fm/BCS4111321912'},
+  {kind:'podcast',collectionName:'Altri Orienti - playlist',feedUrl:'https://example.net/wrong.rss'},
+  {kind:'song',collectionName:'Altri Orienti',feedUrl:'https://example.net/not-a-podcast.rss'}
+ ];
+ assert.deepEqual(spotifyMatches('Altri Orienti',entries),[{url:'https://feeds.megaphone.fm/BCS4111321912',name:'Altri Orienti · Chora Media'}]);
+ assert.deepEqual(spotifyMatches('Altri Orienti',entries.slice(1)),[]);
 });
 test('public author page includes an uploaded profile photo when one is saved',async()=>{
  const avatar='https://secondwatch.example/social/media/'+'a'.repeat(40)+'/'+'d'.repeat(64)+'.webp';
