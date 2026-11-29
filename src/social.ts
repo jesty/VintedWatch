@@ -438,7 +438,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const input=await body(req);
    if(input.avatar!==undefined&&input.avatar!==null&&input.avatar!==''){
     const avatar=validMedia(input.avatar);
-    if(!avatar||!/^\/social\/media\/[a-f0-9]{40}\/[a-f0-9]{64}\.webp$/.test(new URL(avatar).pathname)||!new URL(avatar).pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid profile photo');
+    if(!avatar||new URL(avatar).origin!==publicBase().origin||!/^\/social\/media\/[a-f0-9]{40}\/[a-f0-9]{64}\.webp$/.test(new URL(avatar).pathname)||!new URL(avatar).pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid profile photo');
    }
    const profile=await mutate(id,identity,user=>{
     const nick=clean(input.nick,60);if(!nick)throw Error('Nickname is required');
@@ -449,7 +449,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='POST'&&path==='posts'){
    const input=await body(req);const type=input.type==='story'?'story':'post';
    const text=clean(input.text,5000),title=clean(input.title,200);
-   if(!text&&!title)throw Error('Post cannot be empty');
+   if(!text&&!title&&!validMedia(input.image))throw Error('Post cannot be empty');
    const post:Post={id:randomUUID(),type,title,text,image:validMedia(input.image),link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':'image',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
    await mutate(id,identity,user=>{user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
    send(res,201,{post});return true;
