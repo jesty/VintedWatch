@@ -17,3 +17,4 @@ jobs:
       - run: npm run check:social
       - run: npm run build:social
       - run: npm test
+      - run: node scripts/smoke-social.mjs
