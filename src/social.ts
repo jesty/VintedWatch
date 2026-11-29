@@ -13,22 +13,16 @@ import {XMLParser} from 'fast-xml-parser';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 
-type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
+type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string};
 type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[]};
 type Item={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
-type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user';items:Item[];error?:string};
+type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
 const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
-const defaults:Source[]=[
- {slug:'ilpost',name:'Il Post',handle:'ilpost',bio:'Le notizie del giorno spiegate bene.',url:'https://www.ilpost.it/feed/',type:'rss'},
- {slug:'repubblica',name:'la Repubblica',handle:'repubblica',bio:'Homepage, cronaca, politica e mondo.',url:'https://www.repubblica.it/rss/homepage/rss2.0.xml',type:'rss'},
- {slug:'gazzetta',name:'La Gazzetta dello Sport',handle:'gazzetta',bio:'Tutto lo sport.',url:'https://www.gazzetta.it/rss/home.xml',type:'rss'},
- {slug:'antirez',name:'Salvatore Sanfilippo',handle:'antirez',bio:'Video e aggiornamenti.',url:'https://www.youtube.com/feeds/videos.xml?channel_id=UCDDG9vOcmgwlslJJpCWjqOg',type:'rss'}
-];
 const queues=new Map<string,Promise<void>>();
 const rssCache=new Map<string,{expires:number,items:Item[],error?:string}>();
 const rssInflight=new Map<string,Promise<{items:Item[],error?:string}>>();
@@ -213,14 +207,60 @@ async function body(req:IncomingMessage){
  for await(const chunk of req){n+=chunk.length;if(n>64_000)throw Error('Social request exceeds size limit');parts.push(Buffer.from(chunk))}
  return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
 }
-function sourceFromUrl(input:unknown):Source{
- const url=clean(input,2048);const u=new URL(url);
- if(!['https:','http:'].includes(u.protocol))throw Error('RSS URL must be HTTP(S)');
+/** Normalize native profiles and supported networks to a single source model. */
+export function sourceFromUrl(input:unknown):Source{
+ const raw=clean(input,2048),u=new URL(raw);
+ if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port)throw Error('Use a public HTTPS feed or profile URL');
+ const host=u.hostname.toLowerCase(),path=decodeURIComponent(u.pathname);
+ const own=publicBase();
+ if(u.origin===own.origin){
+  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(?:rss\.xml|atom\.xml|feed\.json|index\.html)?)?\/?$/.exec(path);
+  if(match){
+   const id='u_'+match[1];
+   return {slug:'user-'+match[1],name:'SecondWatch author',handle:id,bio:'',url:baseUrl(id),type:'user'};
+  }
+ }
+ if(host==='bsky.app'){
+  const match=/^\/profile\/([a-zA-Z0-9.:-]{3,260})\/?$/.exec(path);
+  if(!match)throw Error('Enter a public Bluesky profile URL');
+  const actor=match[1];
+  return {slug:'bluesky-'+createHash('sha256').update(actor).digest('hex').slice(0,14),name:actor,handle:actor,bio:'Bluesky',url:'https://bsky.app/profile/'+encodeURIComponent(actor),type:'bluesky'};
+ }
+ if(host.endsWith('.substack.com')&&/^\/?$/.test(path))u.pathname='/feed';
+ // Mastodon accounts and hashtags publish their own native RSS endpoints.
+ if(/^\/@[^/]+\/?$/.test(path)&&!path.endsWith('.rss'))u.pathname=path.replace(/\/$/,'')+'.rss';
+ const url=u.href;
  const slug='rss-'+createHash('sha256').update(url).digest('hex').slice(0,14);
- return {slug,name:u.hostname,handle:u.hostname,bio:'',url,type:'rss'};
+ return {slug,name:host,handle:host,bio:'',url,type:'rss'};
+}
+async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>{
+ const cached=rssCache.get(source.url);
+ if(cached&&cached.expires>Date.now())return cached;
+ const actor=new URL(source.url).pathname.split('/')[2];
+ try{
+  const endpoint='https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor='+encodeURIComponent(decodeURIComponent(actor))+'&filter=posts_no_replies&limit=40';
+  const data=JSON.parse(await readHttp(endpoint));
+  if(!Array.isArray(data.feed))throw Error('Bluesky returned an invalid feed');
+  const items:Item[]=data.feed.filter((x:any)=>x?.post?.record?.$type==='app.bsky.feed.post').slice(0,40).map((x:any)=>{
+   const post=x.post,record=post.record||{};
+   const link='https://bsky.app/profile/'+encodeURIComponent(post.author?.handle||post.author?.did||decodeURIComponent(actor))+'/post/'+encodeURIComponent(String(post.uri||'').split('/').pop()||'');
+   const photo=record.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.thumb||post.embed?.media?.images?.[0]?.fullsize;
+   const text=clean(record.text,5000);
+   const date=Date.parse(record.createdAt||post.indexedAt||'');
+   return {id:clean(post.uri,400),title:text.slice(0,140)||'Bluesky post',description:text.slice(0,1000),image:validMedia(photo),link,publishedAt:Number.isFinite(date)?new Date(date).toISOString():new Date(0).toISOString(),author:clean(post.author?.displayName||post.author?.handle,100)};
+  }).sort((a:Item,b:Item)=>b.publishedAt.localeCompare(a.publishedAt));
+  const result={items,expires:Date.now()+5*60_000};rssCache.set(source.url,result);return result;
+ }catch(error){
+  const result={items:cached?.items||[],error:error instanceof Error?error.message:'Bluesky unavailable',expires:Date.now()+60_000};
+  rssCache.set(source.url,result);return result;
+ }
 }
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
+ const source=sourceFromUrl(input);
+ if(source.type==='user'||source.type==='bluesky'||source.url!==input){
+  return [{url:source.url,name:source.type==='user'?'SecondWatch author':source.name}];
+ }
  const page=await readHttp(input);
  try{
   parseFeed(page);
@@ -243,9 +283,12 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  return [...out].map(([url,name])=>({url,name}));
 }
 async function feedsFor(user:SocialUser):Promise<Feed[]>{
- const sources=[...defaults,...user.sources];
+ const sources=user.sources;
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
  return Promise.all(unique.slice(0,40).map(async source=>{
+  if(source.type==='bluesky'){
+   const result=await blueskyItems(source);return {...source,...result};
+  }
   if(source.type==='user'){
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
@@ -293,16 +336,26 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='POST'&&path==='discover'){
    const input=await body(req);
    const target=clean(input.url,2048);
-   await assertPublicUrl(target);
+   const normalized=sourceFromUrl(target);
+   if(normalized.type==='rss')await assertPublicUrl(normalized.url);
    const candidates=await discoverSources(target);
    send(res,200,{candidates});return true;
   }
   if(method==='POST'&&path==='sources'){
    const input=await body(req);const source=sourceFromUrl(input.url);
-   await assertPublicUrl(source.url);
-   // Verify that the source is actually parseable before adding it.
-   const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
-   source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500);
+   if(source.type==='user'){
+    const target='u_'+source.url.match(/\/social\/u\/([a-f0-9]{40})\//)![1];
+    if(target===id)throw Error('Cannot follow your own profile');
+    const other=await load(target);
+    if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
+    source.name=other.profile.nick;source.handle=other.profile.nick;source.bio=other.profile.bio;
+   }else if(source.type==='bluesky'){
+    const feed=await blueskyItems(source);if(feed.error)throw Error(feed.error);
+   }else{
+    await assertPublicUrl(source.url);
+    const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
+   }
+   source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500)||source.bio;
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
