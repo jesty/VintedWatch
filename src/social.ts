@@ -5,7 +5,7 @@
  */
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,rename,writeFile,readdir,unlink} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import {lookup} from 'node:dns/promises';
 import {isIP} from 'node:net';
@@ -159,6 +159,13 @@ export async function generatePublicFiles(id:string,user:SocialUser){
   atomicText(join(root,'feed.json'),feedJson),atomicText(join(root,'index.html'),page),
   ...articlePages.map(p=>atomicText(p.file,p.body))
  ]);
+ // A deleted publication must not remain reachable through an old static permalink.
+ // Retain old permalink files for still-published posts outside the RSS window.
+ const active=new Set(user.posts.map(p=>p.id+'.html'));
+ const postDir=join(root,'post');
+ for(const name of await readdir(postDir).catch(()=>[])){
+  if(/^[a-f0-9-]{36}\.html$/.test(name)&&!active.has(name))await unlink(join(postDir,name)).catch(()=>{});
+ }
 }
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
