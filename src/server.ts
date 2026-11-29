@@ -12,7 +12,7 @@ import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatch
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
-import {getSharedVintedSearch} from './share.js';
+import {getSharedVintedSearch,getSharedWebLink,isVintedLink} from './share.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
@@ -172,7 +172,8 @@ async function main(){ensureAuthConfig();
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
-  // Android PWA Web Share Target (GET does not write state; the signed-in UI POSTs to /api/watches).
+  // Android PWA sharing routes Vinted searches to Actions and other public links to Feed.
+  // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
   if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
   if(req.method==='GET'&&['/social.css','/social-app.js'].includes(url.pathname)){
@@ -186,7 +187,11 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&['/icon-192.png','/icon-512.png','/secondwatch-192.png','/secondwatch-512.png'].includes(url.pathname)){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(url.pathname.endsWith('192.png')?icon192:icon512);return}
   if(req.method==='GET'&&url.pathname==='/share-target'){
    const search=getSharedVintedSearch(url.searchParams);
-   redirect(res,search?'/?add='+encodeURIComponent(search):'/?shareError='+encodeURIComponent('Only Vinted catalog and brand searches can be shared'));
+   const link=getSharedWebLink(url.searchParams);
+   if(search)redirect(res,'/?add='+encodeURIComponent(search));
+   else if(link&&isVintedLink(link))redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));
+   else if(link)redirect(res,'/social/follow?add='+encodeURIComponent(link));
+   else redirect(res,'/?shareError='+encodeURIComponent('No valid web link found in the share'));
    return;
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
@@ -231,7 +236,10 @@ async function main(){ensureAuthConfig();
   }
   const identity=GUEST?localIdentity():session(req);
   if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
-   if(!identity){redirect(res,'/');return}
+   if(!identity){
+    const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
+    redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
+   }
    const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');
    socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));
    return;
@@ -247,9 +255,18 @@ async function main(){ensureAuthConfig();
     // Preserve a validated share across a Google/Facebook OAuth redirect in the same window.
     const pending=url.searchParams.get('add');
     const search=pending?getSharedVintedSearch(new URLSearchParams({url:pending})):null;
-    const landing=helpPage(helpTemplate,null);const login=search?landing.replace('</body>',`<script>try{sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')})}catch(e){}</script></body>`):landing;
+    const socialShare=getSharedWebLink(new URLSearchParams({url:url.searchParams.get('feedShare')||''}));
+    const landing=helpPage(helpTemplate,null);
+    const pendingScripts=[
+     search?`sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')});`:'',
+     socialShare?`sessionStorage.setItem('secondwatch-pending-feed-share',${JSON.stringify(socialShare).replaceAll('<','\\u003c')});`:''
+    ].join('');
+    const login=pendingScripts?landing.replace('</body>',`<script>try{${pendingScripts}}catch(e){}</script></body>`):landing;
     html(res,login);return
-   }const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');html(res,page.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));return}
+   }
+   const socialShare=getSharedWebLink(new URLSearchParams({url:url.searchParams.get('feedShare')||''}));
+   if(socialShare){redirect(res,'/social/follow?add='+encodeURIComponent(socialShare));return}
+   const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');html(res,page.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));return}
   if(!identity){json(res,401,{error:'Sign in required'});return}
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
