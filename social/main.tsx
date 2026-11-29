@@ -287,6 +287,8 @@ function App(){
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
       <span className="sw-theme-track" aria-hidden="true"><span className="sw-theme-thumb"/></span>
      </label>
+     <button id="registerPasskey" type="button">{t('🔑 Add a passkey (optional)')}</button>
+     <div id="passkeyList" className="sw-passkey-list" aria-live="polite"></div>
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
