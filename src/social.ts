@@ -291,6 +291,10 @@ export function sourceFromUrl(input:unknown):Source{
   }
  }
  if(youtubeHost(host)){
+  if(path==='/feeds/videos.xml'&&/^UC[A-Za-z0-9_-]{22}$/.test(u.searchParams.get('channel_id')||'')){
+   const feedUrl='https://www.youtube.com/feeds/videos.xml?channel_id='+u.searchParams.get('channel_id');
+   return {slug:'rss-'+createHash('sha256').update(feedUrl).digest('hex').slice(0,14),name:'YouTube',handle:'YouTube',bio:'',url:feedUrl,type:'rss'};
+  }
   // YouTube @handles are not RSS URLs. A shared channel URL must be resolved
   // through public channel metadata before the first-party Atom feed is followed.
   const direct=path.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})\/?$/)?.[1];
