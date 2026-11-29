@@ -119,4 +119,11 @@ test('proprietary podcast application links explain the RSS requirement',()=>{
  assert.throws(()=>sourceFromUrl('https://open.spotify.com/show/4aBcde'),/original RSS/);
  assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original RSS/);
 });
+test('public author page includes an uploaded profile photo when one is saved',async()=>{
+ const avatar='https://secondwatch.example/social/media/'+'a'.repeat(40)+'/'+'d'.repeat(64)+'.webp';
+ await generatePublicFiles(id,{...user,profile:{...user.profile,avatar}});
+ const html=(await publicFile('/social/u/'+'a'.repeat(40)+'/')).content.toString();
+ assert.ok(html.includes('class="profile-avatar"'));
+ assert.ok(html.includes(avatar));
+});
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
