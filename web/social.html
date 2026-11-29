@@ -4,8 +4,8 @@
 <meta name="theme-color" content="#ffffff">
 <script>
 try{
- if(localStorage.getItem('secondwatch-feed-theme')==='dark'){
-  document.documentElement.dataset.feedTheme='dark';
+ if((localStorage.getItem('secondwatch-theme')??localStorage.getItem('secondwatch-feed-theme'))==='dark'){
+  document.documentElement.dataset.secondwatchTheme='dark';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content','#201729');
  }
 }catch{}
@@ -17,4 +17,5 @@ try{
 <link rel="stylesheet" href="/social.css?v=profile-edit-link-2">
 <script src="/i18n.js"></script>
 <script defer src="/social-app.js?v=profile-edit-link-2"></script>
+<script defer src="/passkeys.js"></script>
 </head><body><div id="social-root"><noscript>SecondWatch Feed requires JavaScript to display your personalized timeline. Public RSS feeds are accessible without JavaScript.</noscript></div></body></html>
