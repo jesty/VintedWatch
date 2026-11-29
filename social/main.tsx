@@ -91,6 +91,7 @@ function App(){
  });
  useEffect(()=>{
   document.documentElement.dataset.feedTheme=darkMode?'dark':'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',darkMode?'#201729':'#ffffff');
   try{localStorage.setItem('secondwatch-feed-theme',darkMode?'dark':'light')}catch{}
  },[darkMode]);
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
