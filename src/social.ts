@@ -150,13 +150,21 @@ async function generatePublicFiles(id:string,user:SocialUser){
  const cards=items.map(i=>'<article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h2><a href="'+escapeHtml(i.link)+'">'+escapeHtml(i.title)+'</a></h2>'+(i.image?'<img loading="lazy" src="'+escapeHtml(i.image)+'" alt="">':'')+'<p>'+escapeHtml(i.description)+'</p></article>').join('');
  const css='body{background:#f8f6fc;color:#38294c;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:680px;margin:32px auto;padding:24px}header{background:#7446d9;color:#fff;padding:22px;border-radius:20px}a{color:#7446d9}header a{color:white}article{padding:20px 4px;border-bottom:1px solid #dfd6ed}article img{max-width:100%;border-radius:14px}.meta{color:#76688b;font-size:13px}.bio{color:#eee}h1{margin:0}';
  const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><style>'+css+'</style></head><body><main><header><h1>'+escapeHtml(user.profile.nick)+'</h1><p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">SecondWatch Social</a></p></header>'+cards+'</main></body></html>';
- await Promise.all([atomicText(join(root,'rss.xml'),rss),atomicText(join(root,'atom.xml'),atom),atomicText(join(root,'feed.json'),feedJson),atomicText(join(root,'index.html'),page)]);
+ const articlePages=items.map(i=>({
+  file:join(root,'post',i.id+'.html'),
+  body:'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(i.title)+' · '+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="'+escapeHtml(new URL('rss.xml',origin).href)+'"><style>'+css+'</style></head><body><main><header><a href="'+escapeHtml(origin)+'">← '+escapeHtml(user.profile.nick)+'</a></header><article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h1>'+escapeHtml(i.title)+'</h1>'+(i.image?'<img loading="lazy" src="'+escapeHtml(i.image)+'" alt="">':'')+'<p>'+escapeHtml(i.description)+'</p></article></main></body></html>'
+ }));
+ await Promise.all([
+  atomicText(join(root,'rss.xml'),rss),atomicText(join(root,'atom.xml'),atom),
+  atomicText(join(root,'feed.json'),feedJson),atomicText(join(root,'index.html'),page),
+  ...articlePages.map(p=>atomicText(p.file,p.body))
+ ]);
 }
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
- const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html)?)?\/?$/.exec(pathname);
+ const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
  if(!match)return null;
  const id='u_'+match[1];const name=match[2]||'index.html';
- const file=join(PUBLIC,match[1],name);
+ const file=join(PUBLIC,match[1],name.startsWith('post/')?name+'.html':name);
  try{
   const content=await readFile(file);
   const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
@@ -197,6 +205,11 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
   if(method==='GET'&&path==='state'){
+   // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
+   try{await readFile(userPath(id))}catch(error){
+    if((error as NodeJS.ErrnoException).code==='ENOENT')await mutate(id,identity,()=>{});
+    else throw error;
+   }
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds];
