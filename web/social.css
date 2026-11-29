@@ -22,3 +22,18 @@
 .sw-icon-btn{background:#7446d9;color:#fff;border:1px solid #7446d9}
 .sw-icon-btn:hover{background:#6236b8;color:#fff}
 .sw-stories{margin-top:0}
+
+/* Primary + action chooser, camera-first publishing. */
+.sw-create-overlay{position:fixed;inset:0;background:#27153f99;display:grid;place-items:center;z-index:60;padding:18px}
+.sw-create-dialog{width:min(410px,100%);background:#fff;border:1px solid #e6dcf0;border-radius:20px;box-shadow:0 25px 70px #281c4150;padding:16px;max-height:90vh;overflow-y:auto}
+.sw-create-dialog .sw-row-between{margin:0 0 12px}.sw-create-dialog h2{margin:0;font-size:19px;letter-spacing:-.02em;color:#392b4a}
+.sw-create-close{border:0;background:#f0e9fb;color:#6236b8;width:33px;height:33px;border-radius:50%;font-weight:750}
+.sw-create-option{display:flex;align-items:center;text-align:left;gap:14px;background:#fff;border:1px solid #e6dcf0;color:#392b4a;width:100%;border-radius:13px;padding:14px 12px;margin:9px 0}
+.sw-create-option:hover,.sw-create-option:focus-visible{background:#f4efff;border-color:#ad8ae1}
+.sw-create-option-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:11px;color:#7446d9;background:#eee5ff;font-size:24px}
+.sw-create-option strong,.sw-create-option small{display:block}.sw-create-option strong{font-size:15px}.sw-create-option small{color:#7d708b;font-size:12px;margin-top:3px}
+.sw-camera-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sw-camera-controls button{flex:1;min-width:145px}.sw-secondary{background:#fff;border:1px solid #c9b3e8;border-radius:10px;color:#6236b8;padding:11px 15px;font-weight:780}.sw-secondary:hover{background:#f4efff}
+.sw-file-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;overflow:hidden!important;pointer-events:none!important;padding:0!important;border:0!important}
+.sw-selected-media{background:#f1eafb;color:#513485;border:1px solid #d6c3ef;border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:9px;overflow-wrap:anywhere;font-size:13px}
+.sw-selected-media button{border:0;background:transparent;color:#6236b8;font-weight:800;font-size:17px}
