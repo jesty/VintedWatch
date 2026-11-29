@@ -24,7 +24,9 @@
     "@simplewebauthn/server": "^14.1.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "fast-xml-parser": "^5.3.0"
+    "fast-xml-parser": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
@@ -32,6 +34,7 @@
     "typescript": "^5.8.0",
     "esbuild": "^0.27.0",
     "@types/react": "^19.2.0",
-    "@types/react-dom": "^19.2.0"
+    "@types/react-dom": "^19.2.0",
+    "@types/qrcode": "^1.5.5"
   }
 }
