@@ -93,12 +93,47 @@ function App(){
  const [kind,setKind]=useState<'post'|'story'>('post');
  const [title,setTitle]=useState(''),[content,setContent]=useState(''),[link,setLink]=useState('');
  const [file,setFile]=useState<File|null>(null);
+ const [preparedFile,setPreparedFile]=useState<File|null>(null);
  const [mediaPreview,setMediaPreview]=useState<string|null>(null);
+ const [previewBusy,setPreviewBusy]=useState(false);
  useEffect(()=>{
-  if(!file){setMediaPreview(null);return}
-  const preview=URL.createObjectURL(file);
-  setMediaPreview(preview);
-  return ()=>URL.revokeObjectURL(preview);
+  let cancelled=false;
+  let objectUrl:string|null=null;
+  setMediaPreview(null);
+  setPreparedFile(null);
+  if(!file){setPreviewBusy(false);return}
+  setPreviewBusy(true);
+  // Preview exactly the photo that will be uploaded. Direct previews of some
+  // full-resolution Android camera files fail even when the server can process them.
+  void (async()=>{
+   try{
+    const prepared=await preparePhoto(file);
+    if(cancelled)return;
+    let preview:string;
+    if(prepared.type.startsWith('image/')){
+     // Compact JPEG as data URL avoids Android WebView/PWA blob URL rendering issues.
+     preview=await new Promise<string>((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(Error('Preview could not be read'));
+      reader.onerror=()=>reject(reader.error||Error('Preview could not be read'));
+      reader.readAsDataURL(prepared);
+     });
+    }else{
+     objectUrl=URL.createObjectURL(prepared);
+     preview=objectUrl;
+    }
+    if(cancelled)return;
+    setPreparedFile(prepared);
+    setMediaPreview(preview);
+    setPreviewBusy(false);
+   }catch{
+    if(cancelled)return;
+    setError(t('The photo could not be processed. Please choose another one.'));
+    setPreviewBusy(false);
+    setFile(null);
+   }
+  })();
+  return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl)};
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
@@ -135,8 +170,9 @@ function App(){
  const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
   let media:string|null=null;let mediaKind:'image'|'video'='image';
   if(file){
-   let prepared:File;
-   try{prepared=await preparePhoto(file)}catch{throw Error(t('The photo could not be processed. Please choose another one.'))}
+   // Reuse the already-decoded and previewed media; never upload the raw camera file.
+   if(previewBusy||!preparedFile)throw Error(t('Photo is being prepared. Please try again.'));
+   const prepared=preparedFile;
    if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));
    let res:Response;
    try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})}
@@ -192,9 +228,9 @@ function App(){
    </>}
    {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
-    {file&&mediaPreview&&<div className="sw-editor-preview">
-     {file.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')}/>}
-     <div className="sw-preview-detail"><span>{file.name} · {(file.size/1048576).toFixed(1)} MB</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
+    {file&&<div className="sw-editor-preview">
+     {previewBusy?<div className="sw-preview-loading" role="status">{t('Preparing photo preview…')}</div>:mediaPreview&&(preparedFile?.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')} onError={()=>{setError(t('Unable to display this photo. Please select another image.'));setMediaPreview(null);setPreparedFile(null)}}/>)}
+     <div className="sw-preview-detail"><span>{file.name} · {((preparedFile||file).size/1048576).toFixed(1)} MB</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
     </div>}
     <label>{t('Your message')}<textarea value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
@@ -207,7 +243,7 @@ function App(){
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
-    <button className="sw-primary" disabled={working||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
+    <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
    {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
      const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
