@@ -51,3 +51,11 @@
 
 .sw-preview-loading{min-height:180px;display:grid;place-items:center;text-align:center;padding:20px;background:#f1eafb;color:#6236b8;font-weight:650;font-size:14px}
 .sw-editor-preview>img{min-height:100px;background:#f1eafb;object-fit:contain}
+
+/* Universal follow: show supported services above the one URL form. */
+.sw-supported-intro{font-size:14px;color:#625276;margin:0}
+.sw-supported-types{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.sw-supported-types strong{font-size:12px;color:#695c79;margin-right:3px}
+.sw-supported-types span{border-radius:100px;border:1px solid #d5c5ee;background:#f3ecff;color:#6236b8;padding:5px 9px;font-size:12px;font-weight:700}
+.sw-candidates button{display:flex;align-items:center;justify-content:space-between;gap:13px}
+.sw-candidates button>span:last-child{flex:none;padding:6px 9px;background:#eee5ff;border-radius:8px;font-size:12px}
