@@ -31,6 +31,7 @@ const defaults:Source[]=[
 ];
 const queues=new Map<string,Promise<void>>();
 const rssCache=new Map<string,{expires:number,items:Item[],error?:string}>();
+const rssInflight=new Map<string,Promise<{items:Item[],error?:string}>>();
 const publicBase=()=>new URL((process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,''));
 const baseUrl=(id:string)=>new URL('/social/u/'+id.slice(2)+'/',publicBase()).href;
 const clean=(v:unknown,max=5000)=>typeof v==='string'?v.trim().slice(0,max):'';
@@ -100,13 +101,18 @@ function parseFeed(xml:string):Item[]{
 async function externalItems(source:Source):Promise<{items:Item[],error?:string}>{
  const cached=rssCache.get(source.url);
  if(cached&&cached.expires>Date.now())return cached;
- try{
-  const xml=await readHttp(source.url);const items=parseFeed(xml);
-  const data={expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
- }catch(error){
-  const data={expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
-  rssCache.set(source.url,data);return data;
- }
+ const pending=rssInflight.get(source.url);if(pending)return pending;
+ const work=(async()=>{
+  try{
+   const xml=await readHttp(source.url);const items=parseFeed(xml);
+   const data={expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
+  }catch(error){
+   const data={expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
+   rssCache.set(source.url,data);return data;
+  }
+ })();
+ rssInflight.set(source.url,work);
+ try{return await work}finally{rssInflight.delete(source.url)}
 }
 function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[]}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
