@@ -178,7 +178,7 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
   if(req.method==='GET'&&['/social.css','/social-app.js'].includes(url.pathname)){
    const content=await readFile(join(WEB_DIR,url.pathname.slice(1)));
-   res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});
+   res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'});
    res.end(content);return;
   }
   if(req.method==='GET'&&url.pathname==='/i18n.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(i18nScript);return}
