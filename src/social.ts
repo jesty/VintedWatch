@@ -113,13 +113,13 @@ const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return 
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
  try{const parsed=JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
 }
-async function save(id:string,record:SocialUser){
+async function save(id:string,record:SocialUser,regeneratePublic=true){
  const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
  const tmp=target+'.'+randomUUID()+'.tmp';
  await writeFile(tmp,JSON.stringify(record),{mode:0o600});await rename(tmp,target);
- await generatePublicFiles(id,record);
+ if(regeneratePublic)await generatePublicFiles(id,record);
 }
-async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T):Promise<T>{
+async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
  const prior=queues.get(id)||Promise.resolve();
  let release:()=>void=()=>{};
  const next=new Promise<void>(resolve=>{release=resolve});
@@ -127,7 +127,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  queues.set(id,queued);
  await prior.catch(()=>{});
  try{
-  const user=await load(id,identity);const result=await fn(user);await save(id,user);return result;
+  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);return result;
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -279,7 +279,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    // Verify that the source is actually parseable before adding it.
    const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
    source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500);
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')});
+   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
   if(method==='POST'&&path==='follow'){
@@ -287,16 +287,16 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(!validId(target)||target===id)throw Error('Invalid profile');
    const other=await load(target);if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this user');user.sources.push(source)});
+   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this user');user.sources.push(source)},false);
    send(res,201,{source});return true;
   }
   if(method==='DELETE'&&path.startsWith('sources/')){
-   const slug=path.slice(8);await mutate(id,identity,user=>{user.sources=user.sources.filter(s=>s.slug!==slug)});
+   const slug=path.slice(8);await mutate(id,identity,user=>{user.sources=user.sources.filter(s=>s.slug!==slug)},false);
    send(res,200,{ok:true});return true;
   }
   if(method==='POST'&&path==='seen'){
    const input=await body(req);const key=clean(input.id,500);
-   if(key)await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,key])].slice(-1000)});
+   if(key)await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,key])].slice(-1000)},false);
    send(res,200,{ok:true});return true;
   }
   send(res,404,{error:'Social endpoint not found'});return true;
