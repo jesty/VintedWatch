@@ -123,11 +123,12 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  const prior=queues.get(id)||Promise.resolve();
  let release:()=>void=()=>{};
  const next=new Promise<void>(resolve=>{release=resolve});
- queues.set(id,prior.catch(()=>{}).then(()=>next));
+ const queued=prior.catch(()=>{}).then(()=>next);
+ queues.set(id,queued);
  await prior.catch(()=>{});
  try{
   const user=await load(id,identity);const result=await fn(user);await save(id,user);return result;
- }finally{release();if(queues.get(id)===next)queues.delete(id)}
+ }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
 function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind}))}
