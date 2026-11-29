@@ -8,7 +8,7 @@ import {XMLParser} from 'fast-xml-parser';
 const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
 process.env.VINTED_WATCH_DATA_DIR=tmp;
 process.env.PUBLIC_URL='https://secondwatch.example';
-const {generatePublicFiles,publicFile}=await import('./social.ts');
+const {generatePublicFiles,publicFile,parseFeed}=await import('./social.ts');
 const id='u_'+'a'.repeat(40);
 const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
 const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
@@ -48,5 +48,25 @@ test('public personal RSS, Atom and JSON feeds are static and parseable',async()
 });
 test('unknown user profiles are not created on public RSS requests',async()=>{
  assert.equal(await publicFile('/social/u/'+'f'.repeat(40)+'/rss.xml'),null);
+});
+test('RSS/Atom reader picks image enclosures, Media RSS and embedded HTML photos',()=>{
+ const base='https://publisher.example/rss.xml';
+ const xml=`<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+ <item><title>Lead photo</title><link>https://publisher.example/story/1</link><description><![CDATA[<p>Text</p><img src="/images/photo.jpg" alt="Lead">]]></description></item>
+ <item><title>Media group</title><link>https://publisher.example/story/2</link><media:group><media:thumbnail url="https://cdn.example/thumbnail.jpg"/></media:group></item>
+ <item><title>Enclosed</title><link>https://publisher.example/story/3</link><enclosure url="https://cdn.example/cover.png" type="image/png"/></item>
+ <item><title>Content image</title><link>https://publisher.example/story/4</link><content:encoded><![CDATA[<figure><img src="https://cdn.example/hero.webp"></figure>]]></content:encoded></item>
+ </channel></rss>`;
+ const items=parseFeed(xml,base);
+ assert.equal(items.length,4);
+ const photos=new Map(items.map(item=>[item.title,item.image]));
+ assert.equal(photos.get('Lead photo'),'https://publisher.example/images/photo.jpg');
+ assert.equal(photos.get('Media group'),'https://cdn.example/thumbnail.jpg');
+ assert.equal(photos.get('Enclosed'),'https://cdn.example/cover.png');
+ assert.equal(photos.get('Content image'),'https://cdn.example/hero.webp');
+});
+test('RSS image extraction ignores untrusted protocols',()=>{
+ const xml=`<rss><channel><item><title>Unsafe image</title><link>https://example.org/article</link><description><![CDATA[<img src="javascript:alert(1)">]]></description></item></channel></rss>`;
+ assert.equal(parseFeed(xml,'https://example.org/rss')[0].image,null);
 });
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
