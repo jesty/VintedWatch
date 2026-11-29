@@ -141,6 +141,7 @@ function App(){
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
+ const sharedLinkHandled=useRef<string|null>(null);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
  const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
@@ -161,6 +162,32 @@ function App(){
   }finally{setLoading(false)}
  },[cacheKey]);
  useEffect(()=>{void reload()},[reload]);
+
+ // Sharing to the installed PWA is the same paste-and-follow flow as the form.
+ // Consume the URL once, so React rerenders and refreshes do not create duplicates.
+ useEffect(()=>{
+  if(!page.startsWith('/social/follow'))return;
+  const params=new URLSearchParams(window.location.search);
+  const shared=params.get('add');
+  if(!shared||sharedLinkHandled.current===shared)return;
+  sharedLinkHandled.current=shared;
+  window.history.replaceState(null,'','/social/follow');
+  setUrl(shared);setCandidates([]);setError('');setWorking(true);
+  void (async()=>{
+   try{
+    const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:shared});
+    if(found.candidates.length===1){
+     await api('sources','POST',{url:found.candidates[0].url,name:found.candidates[0].name});
+     await reload();
+     nav('/social');
+    }else if(found.candidates.length>1){
+     setCandidates(found.candidates);
+    }else throw Error('No followable feed found at this URL');
+   }catch(e){setError((e as Error).message)}
+   finally{setWorking(false)}
+  })();
+ },[page,nav,reload]);
+
  useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const feeds=state?.feeds||[];
