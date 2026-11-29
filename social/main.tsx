@@ -52,7 +52,7 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
 }
 function App(){
  const [state,setState]=useState<SocialState|null>(null);
- const [loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
@@ -67,8 +67,24 @@ function App(){
  const [working,setWorking]=useState(false);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
- const reload=useCallback(async()=>{try{const next=await api<SocialState>('state');setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}},[]);
+ const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
+ const reload=useCallback(async()=>{
+  try{
+   const next=await api<SocialState>('state');
+   setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);
+   try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
+   setOffline(false);setError('');
+  }catch(e){
+   setOffline(true);
+   try{
+    const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if(cached?.feeds&&cached?.profile){setState(cached);setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
+    else setError((e as Error).message);
+   }catch{setError((e as Error).message)}
+  }finally{setLoading(false)}
+ },[cacheKey]);
  useEffect(()=>{void reload()},[reload]);
+ useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const feeds=state?.feeds||[];
  const stories=feeds.map(feed=>({...feed,items:feed.items.slice(0,3).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
@@ -114,6 +130,7 @@ function App(){
     <div className="sw-subnav"><button className={section==='timeline'?'selected':''} onClick={()=>nav('/social')}>{t('Timeline')}</button><button className={section==='me'?'selected':''} onClick={()=>nav('/social/me')}>{t('My profile')}</button></div>
    </div>
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
+   {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
    {state&&section==='timeline'&&<>
     {!activeFeed&&<div className="sw-stories">
