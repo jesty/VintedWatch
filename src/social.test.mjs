@@ -76,11 +76,13 @@ test('universal follow accepts Substack, Bluesky and Mastodon profile URLs',()=>
  assert.equal(sourceFromUrl('https://mastodon.social/@example').url,'https://mastodon.social/@example.rss');
  assert.equal(sourceFromUrl('https://mastodon.social/@example.rss').url,'https://mastodon.social/@example.rss');
  assert.equal(sourceFromUrl('https://blog.example.org/').url,'https://blog.example.org/');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/example/id12345678').url,'https://podcasts.apple.com/us/podcast/example/id12345678');
  assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/').type,'user');
  assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/rss.xml').type,'user');
 });
 test('universal follow rejects unsafe or malformed profile URLs',()=>{
  assert.throws(()=>sourceFromUrl('javascript:alert(1)'),/public HTTPS/);
  assert.throws(()=>sourceFromUrl('https://bsky.app/profile/'),/Bluesky/);
+ assert.throws(()=>sourceFromUrl('https://podcasts.apple.com/us/podcast/example'),/Apple Podcasts/);
 });
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
