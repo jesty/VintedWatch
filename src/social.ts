@@ -78,7 +78,26 @@ async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{
 }
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>v==null?'':typeof v==='object'?(typeof v['#text']==='string'?v['#text']:typeof v['@_href']==='string'?v['@_href']:''):String(v);
-const plain=(v:unknown)=>String(v??'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
+const htmlEntities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',euro:'€',laquo:'«',raquo:'»'};
+function decodeHtmlEntities(value:string):string{
+ // RSS text can contain HTML entities escaped twice (e.g. &amp;#8217;).
+ // Decode a bounded number of passes to support both layers safely.
+ let text=value;
+ for(let pass=0;pass<3;pass++){
+  const decoded=text.replace(/&(#(?:x[0-9a-f]+|[0-9]+)|[a-z]+);/gi,(match,entity:string)=>{
+   if(entity[0]==='#'){
+    const hex=entity[1]?.toLowerCase()==='x';
+    const point=Number.parseInt(entity.slice(hex?2:1),hex?16:10);
+    return point>0&&point<=0x10ffff&&!(point>=0xd800&&point<=0xdfff)?String.fromCodePoint(point):match;
+   }
+   return htmlEntities[entity.toLowerCase()]??match;
+  });
+  if(decoded===text)break;
+  text=decoded;
+ }
+ return text;
+}
+const plain=(v:unknown)=>decodeHtmlEntities(String(v??'').replace(/<[^>]*>/g,' ')).replace(/\s+/g,' ').trim();
 /** RSS publishers often embed the lead photo in HTML instead of an enclosure. */
 function feedImage(entry:any,articleUrl:string,feedUrl:string):string|null{
  const imageCandidate=(x:any):string=>val(arr(x)[0]?.['@_url']||arr(x)[0]?.['@_href']||arr(x)[0]);
