@@ -18,7 +18,7 @@ type Post={id:string;type:'post'|'story';title:string;text:string;image:string|n
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[]};
 type Item={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
-type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];error?:string};
+type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
@@ -414,7 +414,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:other.profile.nick,bio:other.profile.bio,items:postItems(otherId,other).slice(0,40)};
+   return {...source,name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40)};
   }
   const result=await externalItems(source);return {...source,...result};
  }));
@@ -430,7 +430,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     else throw error;
    }
    const user=await load(id,identity);const feeds=await feedsFor(user);
-   const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,url:baseUrl(id),type:'user',items:postItems(id,user)};
+   const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds];
    send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)).slice(0,300)});return true;
   }
