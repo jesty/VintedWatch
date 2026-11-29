@@ -9,3 +9,6 @@
 .sw-offline{padding:12px 15px;border:1px solid #d5c6e8;border-radius:11px;background:#eee7fa;color:#6236b8;font-size:13px;font-weight:650;margin:12px 0}
 
 .sw-story-text-art{position:absolute;inset:0;background:linear-gradient(150deg,#6236b8,#8c5bea 50%,#342056);display:grid;place-items:center;padding:35px;color:white;text-align:center}.sw-story-text-art span{font-size:clamp(23px,5vw,36px);line-height:1.13;font-weight:840;letter-spacing:-.04em;text-shadow:0 3px 20px #0006;overflow-wrap:anywhere;max-height:70%;overflow:hidden}
+
+/* Shared section navigation and profile under Settings. */
+.sw-menu-social{display:flex!important;align-items:center;gap:8px}.sw-menu-divider{height:1px;background:var(--stroke);margin:7px 4px}.sw-back-to-feed{border:1px solid var(--stroke);border-radius:999px;background:#fff;color:var(--purple-deep);padding:9px 13px;font-weight:700;flex:none}.sw-settings-profile-link{padding:20px;margin-top:18px}.sw-settings-profile-link p{margin:8px 0 16px}.sw-settings-profile-link .sw-primary{display:inline-flex}
