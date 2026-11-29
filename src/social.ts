@@ -227,6 +227,11 @@ export function sourceFromUrl(input:unknown):Source{
  const raw=clean(input,2048),u=new URL(raw);
  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port)throw Error('Use a public HTTPS feed or profile URL');
  const host=u.hostname.toLowerCase(),path=decodeURIComponent(u.pathname);
+ // Common share links contain tracking parameters and may point to a single post.
+ // Follow the author/publication instead of treating each shared post as a new feed.
+ if(host==='open.spotify.com'||host==='spotify.link'||host==='music.amazon.com'||host==='music.amazon.it'||host==='music.amazon.co.uk'||host==='music.amazon.de'){
+  throw Error('This Spotify or Amazon Music link does not provide a public podcast RSS feed. Paste the podcast original RSS URL instead.');
+ }
  const own=publicBase();
  if(u.origin===own.origin){
   const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(?:rss\.xml|atom\.xml|feed\.json|index\.html)?)?\/?$/.exec(path);
@@ -238,17 +243,22 @@ export function sourceFromUrl(input:unknown):Source{
  if(host==='podcasts.apple.com'){
   const match=/\/id(\d+)(?:\/|$)/.exec(path);
   if(!match)throw Error('Paste an Apple Podcasts show URL');
-  return {slug:'apple-'+match[1],name:'Apple Podcasts',handle:'Apple Podcasts',bio:'Podcast',url:u.href,type:'rss'};
+  const showUrl='https://podcasts.apple.com/podcast/id'+match[1];
+  return {slug:'apple-'+match[1],name:'Apple Podcasts',handle:'Apple Podcasts',bio:'Podcast',url:showUrl,type:'rss'};
  }
  if(host==='bsky.app'){
-  const match=/^\/profile\/([a-zA-Z0-9.:-]{3,260})\/?$/.exec(path);
-  if(!match)throw Error('Enter a public Bluesky profile URL');
+  const match=/^\/profile\/([a-zA-Z0-9.:-]{3,260})(?:\/post\/[a-zA-Z0-9]+)?\/?$/.exec(path);
+  if(!match)throw Error('Enter a public Bluesky profile or post URL');
   const actor=match[1];
-  return {slug:'bluesky-'+createHash('sha256').update(actor).digest('hex').slice(0,14),name:actor,handle:actor,bio:'Bluesky',url:'https://bsky.app/profile/'+encodeURIComponent(actor),type:'bluesky'};
+  return {slug:'bluesky-'+createHash('sha256').update(actor.toLowerCase()).digest('hex').slice(0,14),name:actor,handle:actor,bio:'Bluesky',url:'https://bsky.app/profile/'+encodeURIComponent(actor),type:'bluesky'};
  }
- if(host.endsWith('.substack.com')&&/^\/?$/.test(path))u.pathname='/feed';
- // Mastodon accounts and hashtags publish their own native RSS endpoints.
- if(/^\/@[^/]+\/?$/.test(path)&&!path.endsWith('.rss'))u.pathname=path.replace(/\/$/,'')+'.rss';
+ if(host.endsWith('.substack.com')&&(/^\/?$/.test(path)||path==='/feed'||path.startsWith('/p/')))u.pathname='/feed';
+ // Mastodon native RSS follows a public account; a pasted post URL follows its author.
+ if(/^\/@[a-zA-Z0-9_.-]+(?:\/\d+)?\/?$/.test(path))u.pathname=path.match(/^\/@[a-zA-Z0-9_.-]+/)![0]+'.rss';
+ if(u.pathname!==path||host==='podcasts.apple.com'||host==='bsky.app')u.search='';
+ // Ignore common referral/query trackers on recognized profile and Substack feeds.
+ if(host.endsWith('.substack.com')&&u.pathname==='/feed')u.search='';
+ if(/^\/@[a-zA-Z0-9_.-]+\.rss$/.test(u.pathname))u.search='';
  const url=u.href;
  const slug='rss-'+createHash('sha256').update(url).digest('hex').slice(0,14);
  return {slug,name:host,handle:host,bio:'',url,type:'rss'};
@@ -278,8 +288,8 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
- if(new URL(input).hostname==='podcasts.apple.com')return [await applePodcastFeed(input)];
- if(source.type==='user'||source.type==='bluesky'||source.url!==input){
+ if(new URL(input).hostname==='podcasts.apple.com')return [await applePodcastFeed(source.url)];
+ if(source.type==='user'||source.type==='bluesky'||source.url!==new URL(input).href){
   return [{url:source.url,name:source.type==='user'?'SecondWatch author':source.name}];
  }
  const page=await readHttp(input);
