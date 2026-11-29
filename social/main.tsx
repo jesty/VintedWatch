@@ -296,7 +296,8 @@ function App(){
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
     {file&&<div className="sw-editor-preview">
      {previewBusy?<div className="sw-preview-loading" role="status">{t('Preparing photo preview…')}</div>:mediaPreview&&(preparedFile?.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')} onError={()=>{setError(t('Unable to display this photo. Please select another image.'));setMediaPreview(null);setPreparedFile(null)}}/>)}
-     <div className="sw-preview-detail"><span>{preparedFile?.type.startsWith('image/')?<button type="button" className="sw-preview-edit" disabled={previewBusy} onClick={()=>setPhotoToEdit({file:preparedFile||file,target:'post'})}>{t('Edit photo')}</button>:t('Video ready')}</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
+     <button type="button" className="sw-preview-remove" onClick={()=>setFile(null)} aria-label={t('Remove photo')} title={t('Remove photo')}>✕</button>
+     {!previewBusy&&preparedFile?.type.startsWith('image/')&&<button type="button" className="sw-preview-edit" onClick={()=>setPhotoToEdit({file:preparedFile,target:'post'})}>{t('Edit photo')}</button>}
     </div>}
     <label>{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
