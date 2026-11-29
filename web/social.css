@@ -208,3 +208,10 @@
 .sw-qr-result small{font-size:12px;line-height:1.5}
 :root[data-secondwatch-theme="dark"] .sw-qr-dialog{background:#241c31;border-color:#574568;color:var(--ink)}
 :root[data-secondwatch-theme="dark"] .sw-qr-result{background:#382a50;border-color:#69518b;color:#f0e5ff}
+
+/* Passkey controls share the existing account; match the compact Feed menu. */
+.sw-globalmenu .sw-passkey-list{display:grid;gap:5px;padding:0 10px 6px;font-size:12px;color:var(--sub)}
+.sw-globalmenu .sw-passkey-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.sw-globalmenu .sw-passkey-row span{min-width:0;overflow-wrap:anywhere}
+.sw-globalmenu .sw-passkey-row button{width:auto;min-width:0;flex:none;min-height:32px;padding:5px 9px;border:1px solid var(--stroke);border-radius:8px;background:var(--paper);color:var(--purple-deep);font-size:12px;text-align:center}
+:root[data-secondwatch-theme="dark"] .sw-globalmenu .sw-passkey-row button{background:#31263e;color:#e3d2ff;border-color:#615077}
