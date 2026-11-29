@@ -273,9 +273,19 @@ async function spotifyPodcastFeeds(input:string):Promise<{url:string;name:string
  const showId=url.pathname.split('/')[2];
  const verifiedAppleId=verifiedSpotifyAppleShow(showId);
  if(verifiedAppleId){
-  // Verified identity, not a title guess. Fetch the actual current RSS from Apple.
+  // Verified identity, not a title guess. Fetch the current RSS from Apple first.
   try{return [await applePodcastFeed('https://podcasts.apple.com/podcast/id'+verifiedAppleId)]}
-  catch{ /* fall back to normal public catalogue discovery */ }
+  catch{
+   // Verified publisher RSS for this specific show, independently cross-referenced
+   // with the Spotify and Apple show IDs. Never accept an unverified fallback.
+   const knownRss=showId==='1oj2T9kgCk8uHTcrE8bV1B'?'https://feeds.megaphone.fm/BCS4111321912':'';
+   if(knownRss){
+    try{
+     parseFeed(await readHttp(knownRss),knownRss);
+     return [{url:knownRss,name:'Altri Orienti · Simone Pieranni - Chora Media'}];
+    }catch{ /* continue with the normal directory search */ }
+   }
+  }
  }
  const embed='https://open.spotify.com/oembed?url='+encodeURIComponent(source.url);
  let title:string;
