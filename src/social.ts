@@ -202,17 +202,17 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
   parseFeed(page);
   return [{url:input,name:new URL(input).hostname}];
  }catch{}
- const links=page.match(/<link\\b[^>]*>/gi)||[];
+ const links=page.match(/<link\b[^>]*>/gi)||[];
  const out=new Map<string,string>();
  for(const tag of links){
-  if(!/rel\\s*=\\s*["']?[^"'>]*alternate/i.test(tag))continue;
-  if(!/type\\s*=\\s*["']application\\/(rss|atom)\\+xml/i.test(tag))continue;
-  const href=tag.match(/href\\s*=\\s*["']([^"']+)["']/i)?.[1];
+  if(!/rel\s*=\s*["']?[^"'>]*alternate/i.test(tag))continue;
+  if(!/type\s*=\s*["']application\/(rss|atom)\+xml/i.test(tag))continue;
+  const href=tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
   if(!href)continue;
   try{
    const url=new URL(href.replaceAll('&amp;','&'),input).href;
    await assertPublicUrl(url);
-   if(out.size<12)out.set(url,clean(tag.match(/title\\s*=\\s*["']([^"']*)["']/i)?.[1],100)||new URL(url).hostname);
+   if(out.size<12)out.set(url,clean(tag.match(/title\s*=\s*["']([^"']*)["']/i)?.[1],100)||new URL(url).hostname);
   }catch{}
  }
  if(!out.size)throw Error('No RSS or Atom feeds found on this page');
