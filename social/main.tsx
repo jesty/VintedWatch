@@ -106,13 +106,15 @@ function App(){
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
-   <a className="sw-logo" href="/"><img src="/icon.svg" width="38" height="38" alt=""/>SecondWatch</a>
+   <a className="sw-logo" href="/social"><img src="/icon.svg" width="38" height="38" alt=""/>Social</a>
    <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>nav('/social/create')} aria-label={t('Create')}>＋</button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      <strong>SecondWatch</strong>
-     <a href="/">{t('Actions')}</a>
-     <button className="selected" onClick={()=>nav('/social')}>{t('Social')}</button>
+     <a href="/">⌕ {t('Auction')}</a>
+     <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Social')}</button>
+     <div className="sw-menu-divider"/>
+     <strong>{t('Settings')}</strong>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      <button onClick={()=>nav('/social/settings')}>{t('Social settings')}</button>
      <label className="sw-menu-lang">{t('Language')}
@@ -127,7 +129,7 @@ function App(){
   </header>
   <main className="sw-social-main">
    <div className="sw-section-heading"><div><p className="sw-eyebrow">SecondWatch / Social</p><h1>{section==='timeline'?(activeFeed?feeds.find(f=>f.slug===activeFeed)?.name||'Social':'Social'):section==='me'?t('My profile'):section==='create'?t('Create'):t('Social settings')}</h1></div>
-    <div className="sw-subnav"><button className={section==='timeline'?'selected':''} onClick={()=>nav('/social')}>{t('Timeline')}</button><button className={section==='me'?'selected':''} onClick={()=>nav('/social/me')}>{t('My profile')}</button></div>
+    {section!=='timeline'&&<button className="sw-back-to-feed" onClick={()=>nav('/social')}>← {t('Timeline')}</button>}
    </div>
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
@@ -163,6 +165,7 @@ function App(){
     {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p></article>)}
    </>}
    {state&&section==='settings'&&<>
+    <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
       <h2>{t('Public profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Save profile')}</button>
     </form>
