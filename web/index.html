@@ -52,12 +52,17 @@
 .sw-passkey-list{display:grid;gap:7px;font-size:12px;color:#78658e}
 .sw-passkey-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0}
 .sw-passkey-row button{min-height:34px!important;padding:5px 10px!important;font-size:12px}
+
+/* External author and podcast feed */
+.ext-panel{margin:28px 0 42px;padding:24px;border:1px solid #e0d3ef;background:#fff;border-radius:16px}.ext-header{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.ext-header h2{margin:0;font-size:21px}.ext-form{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}.ext-form input{flex:1;min-width:220px;border:1px solid #d4c6e8;border-radius:9px;padding:11px}.ext-sources{display:flex;gap:9px;flex-wrap:wrap;margin:12px 0}.ext-source{display:inline-flex;align-items:center;gap:7px;border-radius:30px;background:#f0e9fa;padding:7px 10px;font-size:12px;color:#4b3674}.ext-source button{border:0;background:transparent;color:#6736bc;font-weight:800;cursor:pointer}.ext-posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:13px;margin-top:16px}.ext-post{border:1px solid #e7dff0;border-radius:12px;padding:15px;min-width:0}.ext-post a{font-weight:750;color:#4b2b86;text-decoration:none;overflow-wrap:anywhere}.ext-post p{font-size:12px;color:#82758f}.ext-error{font-size:12px;color:#b11d42;margin-top:6px}.ext-muted{font-size:13px;color:#82758f}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head><body>
 <header class="top"><div class="wrap bar"><div class="brand"><span class="mark"><svg class="brand-symbol" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="29" cy="28.5" r="18.5" fill="none" stroke="#fff" stroke-width="6"/><path d="M42.5 42L53.2 53" fill="none" stroke="#fff" stroke-width="6.4" stroke-linecap="round"/><path d="M29 20v8.5l8 5.5" fill="none" stroke="#fff" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M29 15.9v2M29 40v2M16.4 28.5h2M39.6 28.5h2" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg></span> SecondWatch</div><div class="headtools"><button class="btn primary" id="add">+ Add</button><details id="settingsMenu" class="settings-menu"><summary class="btn menu-toggle" aria-label="Open settings menu" title="Settings"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary><div class="settings-panel" role="group" aria-label="Settings and actions"><h2>Settings</h2><p>Personal preferences and actions.</p><div class="menu-actions"><button class="btn sound" id="sound" type="button" aria-pressed="false">🔇 Enable sound</button><button class="btn" id="registerPasskey" type="button">🔑 Add a passkey (optional)</button><div id="passkeyList" class="sw-passkey-list" aria-live="polite"></div><a class="btn" href="/help">? Help &amp; how it works</a></div><hr class="menu-divider"><div class="menu-actions"><button class="btn" id="logout" type="button">Sign out</button></div></div></details></div></div></header>
 <main class="wrap"><div id="emptySearchIntro" class="intro hidden"><h1>Your next find is worth watching.</h1><p>All your saved searches, one personalized discovery feed.</p></div>
 <details id="searchAccordion" class="search-accordion" open><summary id="searchSummary">0 searches</summary><nav aria-label="Filter searches" id="filters" class="filters"></nav></details>
 
-<div id="grid" class="feed-groups"></div><div id="feedSentinel" class="status" style="text-align:center;min-height:45px;padding:12px" aria-live="polite"></div><div id="empty" class="empty hidden"><h3>No listings to show</h3><p>Add a Vinted search link to get started, or select a search.</p></div><footer class="disclaimer-footer" aria-label="Disclaimer"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Currently only Vinted searches are supported. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer></main>
+<div id="grid" class="feed-groups"></div><div id="feedSentinel" class="status" style="text-align:center;min-height:45px;padding:12px" aria-live="polite"></div><div id="empty" class="empty hidden"><h3>No listings to show</h3><p>Add a Vinted search link to get started, or select a search.</p></div><footer class="disclaimer-footer" aria-label="Disclaimer"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Currently only Vinted searches are supported. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer>
+<section class="ext-panel" id="externalFeedSection"><div class="ext-header"><h2>Authors &amp; podcasts</h2><span class="ext-muted">Substack · Mastodon · Bluesky · Podcast RSS · Apple Podcasts</span></div><p class="ext-muted">Follow public posts, articles and podcast episodes. Spotify and Amazon podcasts can be followed using their original public RSS feed.</p><form id="externalFeedForm" class="ext-form"><input id="externalFeedUrl" type="url" required placeholder="Paste an author profile, Apple Podcasts or podcast RSS URL" aria-label="External feed URL"><button type="submit" class="btn primary">+ Follow</button></form><div id="externalFeedStatus" class="ext-muted" role="status"></div><div id="externalFeedSources" class="ext-sources"></div><div id="externalFeedPosts" class="ext-posts"></div></section>
+</main>
 <div id="addDialog" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="addTitle"><form id="form" class="dialog"><h2 id="addTitle">Add a search</h2><p class="support-chip"><span class="support-dot"></span>Currently supports Vinted only</p><p>Paste a Vinted catalog or brand URL. We keep your filters and brand selection.</p><input id="url" type="url" required placeholder="https://www.vinted.it/brand/15357386-graphzero" autocomplete="off"><div class="actions"><button class="btn" id="cancel" type="button">Cancel</button><button class="btn primary" type="submit">Save search</button></div></form></div>
 <div id="manageDialog" class="overlay hidden" role="dialog" aria-modal="true"><div class="dialog"><h2>Saved searches</h2><div id="watchlist" class="watchlist"></div><div class="actions"><button class="btn" id="closeManage">Close</button></div></div></div>
 
@@ -163,4 +168,48 @@ el('add').onclick=()=>{el('addDialog').classList.remove('hidden');el('url').focu
 el('form').onsubmit=async e=>{e.preventDefault();try{await request('/api/watches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:el('url').value})});el('addDialog').classList.add('hidden');el('url').value='';reset();await sync();notify(t('Search saved!'))}catch(err){notify(err.message)}};
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(e=>console.warn('PWA service worker:',e));
 sync().then(addIncomingLink);setInterval(sync,2500);
+
+(function(){
+ const form=document.getElementById('externalFeedForm');
+ const urlInput=document.getElementById('externalFeedUrl');
+ const sourcesEl=document.getElementById('externalFeedSources');
+ const postsEl=document.getElementById('externalFeedPosts');
+ const statusEl=document.getElementById('externalFeedStatus');
+ let busy=false;
+ const call=async(path,options)=>{const response=await fetch(path,{credentials:'same-origin',...options});const payload=await response.json();if(!response.ok)throw Error(payload.error||'Feed request failed');return payload};
+ const node=(tag,text,className)=>{const e=document.createElement(tag);e.textContent=text;if(className)e.className=className;return e};
+ async function refresh(){
+  try{
+   const data=await call('/api/external-feed');
+   sourcesEl.replaceChildren();postsEl.replaceChildren();
+   const sources=data.sources||[];
+   if(!sources.length)statusEl.textContent='No authors or podcasts followed yet.';
+   else statusEl.textContent=sources.length+' sources followed';
+   for(const source of sources){
+    const wrapper=node('span','','ext-source');
+    wrapper.append(node('span',source.kind+' · '+source.name));
+    const remove=node('button','×');remove.type='button';remove.title='Unfollow '+source.name;
+    remove.onclick=async()=>{if(busy)return;busy=true;try{await call('/api/external-feed/'+encodeURIComponent(source.id),{method:'DELETE'});await refresh()}catch(e){statusEl.textContent=e.message}finally{busy=false}};
+    wrapper.append(remove);sourcesEl.append(wrapper);
+    if(source.error){const error=node('span',source.name+': '+source.error,'ext-error');sourcesEl.append(error)}
+   }
+   const posts=sources.flatMap(source=>(source.posts||[]).map(post=>({post,source})))
+    .sort((a,b)=>Date.parse(b.post.publishedAt||b.post.firstSeen)-Date.parse(a.post.publishedAt||a.post.firstSeen)).slice(0,100);
+   for(const {post,source} of posts){
+    const card=node('article','','ext-post');
+    const a=node('a',post.title);a.href=post.url;a.target='_blank';a.rel='noopener noreferrer';
+    const date=post.publishedAt&&Number.isFinite(Date.parse(post.publishedAt))?new Date(post.publishedAt).toLocaleString():'';
+    card.append(a,node('p',source.name+' · '+source.kind+(date?' · '+date:'')));postsEl.append(card);
+   }
+  }catch(e){statusEl.textContent=e.message}
+ }
+ form.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;busy=true;
+  const button=form.querySelector('button');button.disabled=true;statusEl.textContent='Checking public feed…';
+  try{await call('/api/external-feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urlInput.value})});urlInput.value='';await refresh()}
+  catch(error){statusEl.textContent=error.message}
+  finally{busy=false;button.disabled=false}
+ });
+ refresh();setInterval(refresh,60000);
+})();
+
 </script></body></html>

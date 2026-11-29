@@ -10,6 +10,7 @@ import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,fin
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
+import {listExternal,addExternal,removeExternal,scanExternalAll} from './external-feed.js';
 import {integrate} from './merge.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
 import {getSharedVintedSearch} from './share.js';
@@ -25,6 +26,7 @@ const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
 const ENV_POLL_MS=Number(process.env.SCAN_INTERVAL_SECONDS??180)*1000;
 const ENV_BETWEEN_MS=Number(process.env.SCAN_DELAY_SECONDS??5)*1000;
 const browser=new VintedBrowser();
+let externalTimer:NodeJS.Timeout|undefined;
 const notices=new Map<string,any[]>();
 const users=new Map<string,UserData>();
 let shared:Shared;let scanning=false,clearing=false,stopped=false,pending=false,nextCheck:string|null=null,message='Ready';
@@ -233,10 +235,18 @@ async function main(){ensureAuthConfig();
   }
   if(req.method==='GET'&&url.pathname==='/api/me'){json(res,200,identity);return}
   if(req.method==='GET'&&url.pathname.startsWith('/api/images/')){const key=url.pathname.slice('/api/images/'.length);const relevant=entriesFor(user,shared,null).some(({item})=>item.imagePath===`/api/images/${key}`);if(!relevant){json(res,404,{error:'Not found'});return}const data=await readCachedImage(key);if(!data){json(res,404,{error:'Image not found'});return}res.writeHead(200,{'Content-Type':cachedImageMime(data),'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(data);return}
+  if(req.method==='GET'&&url.pathname==='/api/external-feed'){json(res,200,await listExternal(id));return}
   if(req.method==='GET'&&url.pathname==='/api/state'){json(res,200,snapshot(id,user,identity));return}
   if(req.method==='GET'&&url.pathname==='/api/feed'){const limit=Math.max(1,Math.min(80,Number(url.searchParams.get('limit')||40)||40));const offset=Math.max(0,Math.min(100000,Number(url.searchParams.get('offset')||0)||0));const filter=url.searchParams.get('ids');const all=entriesFor(user,shared,filter===null?null:new Set(filter.split(',').filter(Boolean)));json(res,200,{items:all.slice(offset,offset+limit),total:all.length,offset,hasMore:offset+limit<all.length});return}
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res);json(res,200,{ok:true});return}
+  if(req.method==='POST'&&url.pathname==='/api/external-feed'){
+   const input=await body(req);if(typeof input.url!=='string'||input.url.length>2048){json(res,400,{error:'Invalid source URL'});return}
+   await addExternal(id,input.url);json(res,201,{ok:true});return;
+  }
+  if(req.method==='DELETE'&&url.pathname.startsWith('/api/external-feed/')){
+   await removeExternal(id,url.pathname.slice('/api/external-feed/'.length));json(res,200,{ok:true});return;
+  }
   if(req.method==='POST'&&url.pathname==='/api/watches'){
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
@@ -255,9 +265,9 @@ async function main(){ensureAuthConfig();
    notices.set(id,[]);json(res,200,{ok:true,message:'A new shared scan has been scheduled; other users\' cache was preserved'});void scan();return
   }
   json(res,404,{error:'Not found'});
- }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
+ }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name|source|https|feed|host|account|rss|public|already|maximum|apple|platform/i.test(detail)?400:500,{error:detail})}
  });
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});if(!SCAN_PAUSED)void scan()});
- async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await browser.close().catch(()=>{});await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});if(!SCAN_PAUSED){void scan();externalTimer=setInterval(()=>void scanExternalAll(),5*60_000);void scanExternalAll()}});
+ async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);if(externalTimer)clearInterval(externalTimer);server.close();await browser.close().catch(()=>{});await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});

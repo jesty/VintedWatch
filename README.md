@@ -2,6 +2,20 @@
 
 Independent search monitoring with a purple magnifying-glass-and-clock identity. **Currently supports Vinted only.** SecondWatch is not affiliated with, endorsed by, sponsored by or associated with Vinted. External changes may prevent the service from working without notice. The software is provided as-is, without guarantees of accuracy or availability; to the maximum extent permitted by applicable law, its operators disclaim responsibility for losses arising from reliance on it.
 
+## External Feed: authors and podcasts (experimental)
+
+The home page now includes a separate **Authors & podcasts** section. Paste a public URL to follow:
+
+- Substack publication: `https://publication.substack.com/` (public RSS `/feed`; Notes are not included).
+- Mastodon profile: `https://mastodon.social/@author` (public original posts only; instances can disable anonymous API access).
+- Bluesky profile: `https://bsky.app/profile/author.bsky.social` (public original posts, excluding replies/reposts).
+- Apple Podcasts show URL: `https://podcasts.apple.com/.../id123456` (resolved to the original RSS through Apple's public lookup API, if available).
+- Direct podcast RSS/Atom URL: an HTTPS feed ending in `/feed`, `/rss`, `.rss`, `.xml` or `/atom`.
+
+Spotify and Amazon Music show-page URLs are **not** automatically resolvable into RSS; use the podcast's original public RSS URL instead. Platform-exclusive or private podcast episodes are not supported. This avoids brittle browser scraping or private credentials.
+
+External follows are independent of Vinted search subscriptions and stored per user in `external-feed.json`. The app takes an initial baseline on subscription; subsequent polls happen every five minutes and preserve up to 100 posts per source. Only public endpoints are used; non-HTTPS and private host addresses, redirects and oversized responses are rejected. The separate section does not alter existing Vinted watches or the existing `/api/feed` JSON contract. This is an experimental first pass; a production rollout should additionally test live provider responses and strengthen outbound networking against DNS rebinding.
+
 ## Multiuser edition
 
 A personal feed with independent passkey (FIDO2/WebAuthn) sign-up and sign-in, plus optional Google/Facebook OAuth. With neither provider configured, the app automatically starts in local, single-user mode without credentials. With OAuth configured, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
