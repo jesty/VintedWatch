@@ -1,9 +1,9 @@
 import React,{useEffect,useState,useMemo,useCallback} from 'react';
 import {createRoot} from 'react-dom/client';
 
-type Entry={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story'};
+type Entry={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user';items:Entry[];error?:string};
-type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;createdAt:string};
+type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
@@ -25,6 +25,7 @@ function Img({src,alt,wide=false}:{src?:string|null;alt:string;wide?:boolean}){
 function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void}){
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
  const feed=feeds[f],story=feed?.items[i];
+ const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
  const next=useCallback(()=>{
   if(!feed)return;
   if(story)markSeen(feed.slug+':'+story.id);
@@ -33,13 +34,13 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
   else close();
  },[feed,story,i,f,feeds,close,markSeen]);
  const prev=()=>{if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(0)}};
- useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/6500;setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i]);
+ useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/(hasVideo?20_000:6500);setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo]);
  useEffect(()=>{if(progress>=1)next()},[progress,next]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   <Img src={story.image} alt={story.title} wide/>
+   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.image} alt={story.title} wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.slice(0,3).map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
@@ -58,6 +59,7 @@ function App(){
  const [posting,setPosting]=useState(false);
  const [kind,setKind]=useState<'post'|'story'>('post');
  const [title,setTitle]=useState(''),[content,setContent]=useState(''),[image,setImage]=useState(''),[link,setLink]=useState('');
+ const [file,setFile]=useState<File|null>(null);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [working,setWorking]=useState(false);
@@ -72,7 +74,17 @@ function App(){
  const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>!activeFeed||x.feed.slug===activeFeed)||[],[state,activeFeed]);
  const switchFeed=(slug:string)=>{setActiveFeed(slug);setPage('/social');window.history.pushState(null,'','/social');window.scrollTo(0,0)};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
- const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{await api('posts','POST',{type:kind,title,text:content,image:image||null,link:link||null});setTitle('');setContent('');setImage('');setLink('');nav('/social/me')})};
+ const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
+  let media=image||null;let mediaKind:'image'|'video'= /\\.(mp4|webm)(?:\\?|$)/i.test(image)?'video':'image';
+  if(file){
+   if(file.size>15_000_000)throw Error(t('Media file exceeds 15 MB'));
+   const res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':file.type},body:file});
+   const data=await res.json();if(!res.ok)throw Error(data.error||t('Media upload failed'));
+   media=data.url;mediaKind=data.kind;
+  }
+  await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
+  setTitle('');setContent('');setImage('');setLink('');setFile(null);nav('/social/me');
+ })};
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
@@ -109,7 +121,7 @@ function App(){
     {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
     <div className="sw-timeline">{timeline.map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)}>{feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='user'?t('Personal'):t('RSS')}</span></div>
-     {item.image&&<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>}
+     {item.image&&(item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div>
     </article>)}</div>
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
@@ -118,7 +130,9 @@ function App(){
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
     <label>{t('Your message')}<textarea value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
-    <label>{t('Image URL')}<input type="url" value={image} onChange={e=>setImage(e.target.value)} placeholder="https://…"/></label>
+    <label>{t('Upload photo or video')}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={e=>setFile(e.target.files?.[0]||null)}/></label>
+    <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
+    <label>{t('Or use an image or video URL')}<input type="url" value={image} onChange={e=>setImage(e.target.value)} placeholder="https://…"/></label>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
     <button className="sw-primary" disabled={working||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
@@ -127,7 +141,7 @@ function App(){
     <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>nav('/social/create')}>＋ {t('Create')}</button></div>
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
-    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&<Img src={p.image} alt={p.title||'Photo'} wide/>}<p>{p.text}</p></article>)}
+    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p></article>)}
    </>}
    {state&&section==='settings'&&<>
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
