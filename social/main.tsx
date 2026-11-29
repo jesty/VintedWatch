@@ -137,6 +137,7 @@ function App(){
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [editingProfile,setEditingProfile]=useState(false);
+ const [followedQuery,setFollowedQuery]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
@@ -274,7 +275,12 @@ function App(){
    </>}
    {state&&section==='settings'&&<>
     <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
-    <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
+    <div className="sw-card"><h2>{t('Followed sources')}</h2>
+     {state.sources.length>0&&<label className="sw-followed-search"><span className="sw-followed-search-label">{t('Search followed sources')}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={followedQuery} onChange={e=>setFollowedQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>}
+     {state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}
+     {state.sources.length>0&&state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).length===0&&<p className="sw-followed-empty" role="status">{t('No followed sources match your search.')}</p>}
+     {state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}
+    </div>
    </>}
   </main>
   {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
