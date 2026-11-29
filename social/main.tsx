@@ -166,22 +166,20 @@ function App(){
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
     <button className="sw-primary" disabled={working||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
-   {state&&section==='follow'&&   <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
+   {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
      const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
      if(found.candidates.length===1){
       await api('sources','POST',{url:found.candidates[0].url,name:sourceName||found.candidates[0].name});
-      setUrl('');setSourceName('');setCandidates([]);
+      setUrl('');setSourceName('');setCandidates([]);nav('/social');
      }else setCandidates(found.candidates);
     })}}>
-     <h2>{t('Follow an RSS feed')}</h2>
      <label>{t('Website or RSS/Atom URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
      <button className="sw-primary" disabled={working}>{t('Discover and add source')}</button>
      {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
-      await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);
+      await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
      })}>{c.name}<small>{c.url}</small></button>)}</div>}
-   </form>
-   }
+   </form>}
    {state&&section==='me'&&<>
     <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
