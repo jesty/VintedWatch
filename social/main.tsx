@@ -106,17 +106,17 @@ function App(){
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
-   <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Social</a>
+   <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Feed</a>
    <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>nav('/social/create')} aria-label={t('Create')}>＋</button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      <strong>SecondWatch</strong>
      <a href="/">⌕ {t('Auction')}</a>
-     <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Social')}</button>
+     <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Feed')}</button>
      <div className="sw-menu-divider"/>
      <strong>{t('Settings')}</strong>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
-     <button onClick={()=>nav('/social/settings')}>{t('Social settings')}</button>
+     <button onClick={()=>nav('/social/settings')}>{t('Feed settings')}</button>
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
@@ -128,7 +128,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?t('Create'):t('Social settings')}</h1>
+   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?t('Create'):t('Feed settings')}</h1>
     <button className="sw-back-to-feed" onClick={()=>nav('/social')}>← {t('Timeline')}</button>
    </div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
