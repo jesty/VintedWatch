@@ -151,7 +151,7 @@ function App(){
       <h2>{t('Follow an RSS feed')}</h2><label>{t('RSS or Atom feed URL')}<input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com/feed.xml"/></label><label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label><button className="sw-primary" disabled={working}>{t('Add source')}</button>
     </form>
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
-     const match=/\\/social\\/u\\/([a-f0-9]{40})(?:\\/|$)/.exec(followProfile);
+     const match=/\/social\/u\/([a-f0-9]{40})(?:\/|$)/.exec(followProfile);
      if(!match)throw Error(t('Enter a SecondWatch public profile URL'));
      await api('follow','POST',{userId:'u_'+match[1]});setFollowProfile('');
     })}}>
