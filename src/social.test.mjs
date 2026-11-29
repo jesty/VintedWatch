@@ -143,4 +143,12 @@ test('public author page includes an uploaded profile photo when one is saved',a
  assert.ok(html.includes('class="profile-avatar"'));
  assert.ok(html.includes(avatar));
 });
+test('a public profile QR encodes a readable, exact follower URL',async()=>{
+ const [{default:QRCode},{default:decodeQR},{default:sharp}]=await Promise.all([import('qrcode'),import('jsqr'),import('sharp')]);
+ const url='https://secondwatch.example/social/u/'+'a'.repeat(40)+'/';
+ const png=await QRCode.toBuffer(url,{width:320,margin:3,errorCorrectionLevel:'M'});
+ const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const decoded=decodeQR(new Uint8ClampedArray(data),info.width,info.height);
+ assert.equal(decoded?.data,url);
+});
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
