@@ -242,6 +242,37 @@ async function applePodcastFeed(input:string):Promise<{url:string;name:string}>{
  const feed=parseFeed(await readHttp(feedUrl),feedUrl);
  return {url:feedUrl,name:clean(podcast.collectionName,100)||new URL(feedUrl).hostname};
 }
+/** YouTube exposes a first-party Atom feed identified by UC channel ID, not @handle.
+ * Resolve only public channel metadata; posts themselves are never scraped. */
+const youtubeHost=(hostname:string)=>['youtube.com','www.youtube.com','m.youtube.com'].includes(hostname);
+export function youtubeChannelIdFromHtml(html:string):string|null{
+ const patterns=[
+  /<meta\b[^>]*itemprop=["']channelId["'][^>]*content=["'](UC[A-Za-z0-9_-]{22})["']/i,
+  /<meta\b[^>]*content=["'](UC[A-Za-z0-9_-]{22})["'][^>]*itemprop=["']channelId["']/i,
+  /<link\b[^>]*href=["'][^"']*\/feeds\/videos\.xml\?channel_id=(UC[A-Za-z0-9_-]{22})[^"']*["']/i,
+  /"externalId"\s*:\s*"(UC[A-Za-z0-9_-]{22})"/,
+  /"channelId"\s*:\s*"(UC[A-Za-z0-9_-]{22})"/,
+  /\/channel\/(UC[A-Za-z0-9_-]{22})/
+ ];
+ for(const pattern of patterns){const match=pattern.exec(html);if(match)return match[1]}
+ return null;
+}
+async function youtubeChannelFeed(input:string):Promise<{url:string;name:string}>{
+ const url=new URL(input);
+ if(!youtubeHost(url.hostname))throw Error('Not a YouTube channel');
+ const direct=url.pathname.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})\/?$/)?.[1];
+ let channelId=direct||'';
+ if(!channelId){
+  // The official channel page advertises its channelId / Atom URL in public metadata.
+  const html=await readHttp(url.href,3_000_000);
+  channelId=youtubeChannelIdFromHtml(html)||'';
+ }
+ if(!channelId)throw Error('Could not identify this YouTube channel. Try sharing its channel URL instead.');
+ const feedUrl='https://www.youtube.com/feeds/videos.xml?channel_id='+channelId;
+ const xml=await readHttp(feedUrl);
+ parseFeed(xml,feedUrl);
+ return {url:feedUrl,name:url.pathname.startsWith('/@')?decodeURIComponent(url.pathname.slice(2)):'YouTube'};
+}
 export function sourceFromUrl(input:unknown):Source{
  const raw=clean(input,2048),u=new URL(raw);
  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port)throw Error('Use a public HTTPS feed or profile URL');
@@ -258,6 +289,19 @@ export function sourceFromUrl(input:unknown):Source{
    const id='u_'+match[1];
    return {slug:'user-'+match[1],name:'SecondWatch author',handle:id,bio:'',url:baseUrl(id),type:'user'};
   }
+ }
+ if(youtubeHost(host)){
+  // YouTube @handles are not RSS URLs. A shared channel URL must be resolved
+  // through public channel metadata before the first-party Atom feed is followed.
+  const direct=path.match(/^\/channel\/(UC[A-Za-z0-9_-]{22})\/?$/)?.[1];
+  if(direct){
+   const feedUrl='https://www.youtube.com/feeds/videos.xml?channel_id='+direct;
+   return {slug:'rss-'+createHash('sha256').update(feedUrl).digest('hex').slice(0,14),name:'YouTube',handle:'YouTube',bio:'',url:feedUrl,type:'rss'};
+  }
+  if(!/^\/(?:@[A-Za-z0-9._-]+|c\/[A-Za-z0-9._-]+|user\/[A-Za-z0-9._-]+)\/?$/.test(path))throw Error('Share a YouTube channel or its @handle');
+  u.protocol='https:';u.hostname='www.youtube.com';u.pathname=path.replace(/\/$/,'');u.search='';u.hash='';
+  const profile=u.href,slug='rss-'+createHash('sha256').update(profile).digest('hex').slice(0,14);
+  return {slug,name:path.slice(1),handle:path.slice(1),bio:'YouTube',url:profile,type:'rss'};
  }
  if(host==='podcasts.apple.com'){
   const match=/\/id(\d+)(?:\/|$)/.exec(path);
@@ -307,6 +351,10 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
+ if(youtubeHost(new URL(input).hostname)){
+  if(source.url.includes('/feeds/videos.xml?channel_id='))return [{url:source.url,name:source.name}];
+  return [await youtubeChannelFeed(source.url)];
+ }
  if(new URL(input).hostname==='podcasts.apple.com')return [await applePodcastFeed(source.url)];
  if(source.type==='user'||source.type==='bluesky'||source.url!==new URL(input).href){
   return [{url:source.url,name:source.type==='user'?'SecondWatch author':source.name}];
