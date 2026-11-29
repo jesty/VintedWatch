@@ -61,7 +61,7 @@ function App(){
  const [title,setTitle]=useState(''),[content,setContent]=useState(''),[image,setImage]=useState(''),[link,setLink]=useState('');
  const [file,setFile]=useState<File|null>(null);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
- const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
+ const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
  const [working,setWorking]=useState(false);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(null);setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(null);setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
@@ -149,6 +149,15 @@ function App(){
     </form>
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('sources','POST',{url,name:sourceName});setUrl('');setSourceName('')})}}>
       <h2>{t('Follow an RSS feed')}</h2><label>{t('RSS or Atom feed URL')}<input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com/feed.xml"/></label><label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label><button className="sw-primary" disabled={working}>{t('Add source')}</button>
+    </form>
+    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
+     const match=/\\/social\\/u\\/([a-f0-9]{40})(?:\\/|$)/.exec(followProfile);
+     if(!match)throw Error(t('Enter a SecondWatch public profile URL'));
+     await api('follow','POST',{userId:'u_'+match[1]});setFollowProfile('');
+    })}}>
+     <h2>{t('Follow a SecondWatch author')}</h2>
+     <label>{t('Public profile URL')}<input type="url" required placeholder="https://secondwatch.example/social/u/…" value={followProfile} onChange={e=>setFollowProfile(e.target.value)}/></label>
+     <button className="sw-primary" disabled={working}>{t('Follow author')}</button>
     </form>
     <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('Your timeline includes public starter feeds.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
    </>}
