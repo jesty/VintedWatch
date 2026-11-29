@@ -69,8 +69,14 @@ async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{
   const contentLength=Number(r.headers.get('content-length')||0);
   if(contentLength>maxBytes)throw Error('Feed exceeds size limit');
   if(!r.body)throw Error('Empty feed');
-  const chunks:Uint8Array[]=[];let size=0;
-  for await(const part of r.body){size+=part.byteLength;if(size>maxBytes){await r.body.cancel().catch(()=>{});throw Error('Feed exceeds size limit')}chunks.push(part)}
+  const chunks:Uint8Array[]=[];let size=0;const reader=r.body.getReader();
+  try{
+   while(true){const {done,value}=await reader.read();if(done)break;
+    size+=value.byteLength;
+    if(size>maxBytes)throw Error('Feed exceeds size limit');
+    chunks.push(value);
+   }
+  }finally{reader.releaseLock()}
   return Buffer.concat(chunks).toString('utf8');
  }
  throw Error('Too many RSS redirects');
