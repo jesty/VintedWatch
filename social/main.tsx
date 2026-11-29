@@ -18,6 +18,40 @@ const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
  if(!res.ok)throw Error(value.error||'Request failed');
  return value as T;
 };
+/** Resize full-resolution camera photos before uploading them. The 15 MB limit is applied after compression. */
+async function preparePhoto(file:File):Promise<File>{
+ if(!file.type.startsWith('image/'))return file;
+ let source:CanvasImageSource|null=null;
+ let width=0,height=0,cleanup=()=>{};
+ try{
+  // On supported mobile browsers, decoding at target size avoids allocating a full-resolution bitmap.
+  const sourceBitmap=await createImageBitmap(file);
+  width=sourceBitmap.width;height=sourceBitmap.height;
+  if(!width||!height)throw Error('Invalid image dimensions');
+  const ratio=Math.min(1,2048/Math.max(width,height));
+  const targetW=Math.max(1,Math.round(width*ratio)),targetH=Math.max(1,Math.round(height*ratio));
+  if(ratio<1){
+   sourceBitmap.close();
+   const scaled=await createImageBitmap(file,{resizeWidth:targetW,resizeHeight:targetH,resizeQuality:'high'});
+   source=scaled;cleanup=()=>scaled.close();
+  }else{source=sourceBitmap;cleanup=()=>sourceBitmap.close()}
+  const canvas=document.createElement('canvas');
+  canvas.width=targetW;canvas.height=targetH;
+  const ctx=canvas.getContext('2d',{alpha:false});
+  if(!ctx)throw Error('Canvas is unavailable');
+  ctx.drawImage(source,0,0,targetW,targetH);
+  const data=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),'image/jpeg',0.82));
+  return new File([data],(file.name.replace(/\.[^.]*$/,'')||'photo')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+ }finally{cleanup()}
+}
+const uploadError=(message:string):string=>{
+ if(/Input image exceeds pixel limit|pixel limit|image too large|invalid image dimensions/i.test(message))
+  return t('This photo has an unusually high resolution. Please try taking it again or choosing a smaller image.');
+ if(/exceeds 15 MB|exceeds size limit/i.test(message))return t('Photo or video exceeds 15 MB. Choose a smaller file.');
+ if(/unsupported media type|invalid video data/i.test(message))return t('This photo or video format is not supported.');
+ if(/image encoding failed|canvas is unavailable|could not be processed/i.test(message))return t('The photo could not be processed. Please choose another one.');
+ return message;
+};
 function Img({src,alt,wide=false}:{src?:string|null;alt:string;wide?:boolean}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[src]);
@@ -98,9 +132,14 @@ function App(){
  const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
   let media:string|null=null;let mediaKind:'image'|'video'='image';
   if(file){
-   if(file.size>15_000_000)throw Error(t('Media file exceeds 15 MB'));
-   const res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':file.type},body:file});
-   const data=await res.json();if(!res.ok)throw Error(data.error||t('Media upload failed'));
+   let prepared:File;
+   try{prepared=await preparePhoto(file)}catch{throw Error(t('The photo could not be processed. Please choose another one.'))}
+   if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));
+   let res:Response;
+   try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})}
+   catch{throw Error(t('Upload failed. Check your connection and try again.'))}
+   const data=await res.json().catch(()=>({error:t('Upload failed. Check your connection and try again.')}));
+   if(!res.ok)throw Error(uploadError(data.error||t('Upload failed. Check your connection and try again.')));
    media=data.url;mediaKind=data.kind;
   }
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
@@ -158,9 +197,9 @@ function App(){
      <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
      <input ref={libraryInput} className="sw-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" aria-label={t('Choose from gallery')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
      <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()}>📷 {t('Take a photo')}</button>
-     <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}>▧ {t('Choose from gallery')}</button>
+     <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Choose from gallery')}</button>
     </div>
-    {file&&<div className="sw-selected-media"><span>{file.name} · {(file.size/1048576).toFixed(1)} MB</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>}
+    {file&&<div className="sw-selected-media"><span>{file.name} · {(file.size/1048576).toFixed(1)} MB{file.type.startsWith('image/')&&<small> · {t('Photo will be optimized before uploading')}</small>}</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>}
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
