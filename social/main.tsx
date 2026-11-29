@@ -282,7 +282,6 @@ function App(){
      }else setCandidates(found.candidates);
     })}}>
      <p className="sw-supported-intro">{t('Paste a URL to follow a website, RSS feed, newsletter or public profile. Feed will find the right source automatically.')}</p>
-     <div className="sw-supported-types"><strong>{t('You can follow')}</strong><span>RSS / Atom</span><span>SecondWatch</span><span>Substack</span><span>Bluesky</span><span>Mastodon</span><span>Apple Podcasts</span><span>Podcast RSS</span></div>
      <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
      <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, Apple Podcasts, a podcast RSS link or a website homepage. For Spotify/Amazon podcasts, paste their public RSS link.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
