@@ -59,3 +59,11 @@
 .sw-supported-types span{border-radius:100px;border:1px solid #d5c5ee;background:#f3ecff;color:#6236b8;padding:5px 9px;font-size:12px;font-weight:700}
 .sw-candidates button{display:flex;align-items:center;justify-content:space-between;gap:13px}
 .sw-candidates button>span:last-child{flex:none;padding:6px 9px;background:#eee5ff;border-radius:8px;font-size:12px}
+
+/* Profile editing lives in My profile, opened by the accessible pencil button. */
+.sw-profile-details{flex:1;min-width:0}
+.sw-profile-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sw-profile-edit-icon{display:inline-grid;place-items:center;min-width:38px;min-height:38px;padding:7px;border:1px solid var(--stroke);border-radius:10px;background:#fff;color:var(--purple-deep);cursor:pointer}
+.sw-profile-edit-icon:hover,.sw-profile-edit-icon:focus-visible{background:#eee5ff;border-color:#a481e3}
+.sw-profile-editor{margin-top:12px}
+.sw-profile-editor-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
