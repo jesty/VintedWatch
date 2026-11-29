@@ -136,7 +136,7 @@ async function atomicText(path:string,content:string){
  await mkdir(dirname(path),{recursive:true,mode:0o700});
  const tmp=path+'.'+randomUUID()+'.tmp';await writeFile(tmp,content,{mode:0o600});await rename(tmp,path);
 }
-async function generatePublicFiles(id:string,user:SocialUser){
+export async function generatePublicFiles(id:string,user:SocialUser){
  const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · SecondWatch';
  const items=postItems(id,user).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,100);
  const xml='<'+ '?xml version="1.0" encoding="UTF-8"?' +'>';
