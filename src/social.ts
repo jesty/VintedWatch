@@ -161,7 +161,7 @@ async function generatePublicFiles(id:string,user:SocialUser){
  ]);
 }
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
- const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
+ const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
  if(!match)return null;
  const id='u_'+match[1];const name=match[2]||'index.html';
  const file=join(PUBLIC,match[1],name.startsWith('post/')?name+'.html':name);
