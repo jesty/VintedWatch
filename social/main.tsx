@@ -136,6 +136,7 @@ function App(){
   return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl)};
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
+ const [editingProfile,setEditingProfile]=useState(false);
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
@@ -263,16 +264,16 @@ function App(){
      })}><span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
    </form>}
    {state&&section==='me'&&<>
-    <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div className="sw-profile-details"><div className="sw-profile-title"><h2>{state.profile.nick}</h2><button type="button" className="sw-profile-edit-icon" title={t('Edit profile')} aria-label={t('Edit profile')} aria-expanded={editingProfile} onClick={()=>setEditingProfile(v=>!v)}><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4L16.5 3.5z"/></svg></button></div><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    {editingProfile&&<form className="sw-form sw-card sw-profile-editor" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('profile','PUT',{nick,bio,link:homepage,displayName:nick});setEditingProfile(false)})}}>
+      <h2>{t('Edit profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
+    </form>}
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
     {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p></article>)}
    </>}
    {state&&section==='settings'&&<>
     <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
-    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
-      <h2>{t('Public profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Save profile')}</button>
-    </form>
     <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
    </>}
   </main>
