@@ -158,6 +158,14 @@ try{const savedSelection=JSON.parse(localStorage.getItem(scopedKey('selected'))|
 el('logout').onclick=async()=>{if(!confirm(t('Sign out?')))return;await request('/api/logout',{method:'POST'});localStorage.removeItem(LS_KEY);location.href='/'};
 async function addIncomingLink(){
  const params=new URLSearchParams(location.search);
+ const feedShare=params.get('feedShare');
+ let pendingFeed=feedShare;
+ if(!pendingFeed){try{pendingFeed=sessionStorage.getItem('secondwatch-pending-feed-share')}catch{}}
+ if(pendingFeed){
+  try{sessionStorage.removeItem('secondwatch-pending-feed-share')}catch{}
+  location.replace('/social/follow?add='+encodeURIComponent(pendingFeed));
+  return;
+ }
  const error=params.get('shareError');
  let incoming=params.get('add');
  if(!incoming){try{incoming=sessionStorage.getItem('vinted-watch-pending-share')}catch{}}
