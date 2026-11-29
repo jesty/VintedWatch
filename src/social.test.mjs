@@ -86,7 +86,7 @@ test('universal follow accepts Substack, Bluesky and Mastodon profile URLs',()=>
  assert.equal(sourceFromUrl('https://mastodon.social/@example').url,'https://mastodon.social/@example.rss');
  assert.equal(sourceFromUrl('https://mastodon.social/@example.rss').url,'https://mastodon.social/@example.rss');
  assert.equal(sourceFromUrl('https://blog.example.org/').url,'https://blog.example.org/');
- assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/example/id12345678').url,'https://podcasts.apple.com/us/podcast/example/id12345678');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/example/id12345678').url,'https://podcasts.apple.com/podcast/id12345678');
  assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/').type,'user');
  assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/rss.xml').type,'user');
 });
