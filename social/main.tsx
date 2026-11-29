@@ -88,13 +88,20 @@ function App(){
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
  const [darkMode,setDarkMode]=useState(()=>{
-  try{return localStorage.getItem('secondwatch-feed-theme')==='dark'}catch{return false}
+  try{
+   const shared=localStorage.getItem('secondwatch-theme');
+   return (shared??localStorage.getItem('secondwatch-feed-theme'))==='dark';
+  }catch{return false}
  });
  useEffect(()=>{
-  document.documentElement.dataset.feedTheme=darkMode?'dark':'light';
+  document.documentElement.dataset.secondwatchTheme=darkMode?'dark':'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content',darkMode?'#201729':'#ffffff');
-  try{localStorage.setItem('secondwatch-feed-theme',darkMode?'dark':'light')}catch{}
+  try{localStorage.setItem('secondwatch-theme',darkMode?'dark':'light')}catch{}
  },[darkMode]);
+ useEffect(()=>{
+  const sync=(e:StorageEvent)=>{if(e.key==='secondwatch-theme')setDarkMode(e.newValue==='dark')};
+  window.addEventListener('storage',sync);return ()=>window.removeEventListener('storage',sync);
+ },[]);
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<number|null>(null);
  const [createPicker,setCreatePicker]=useState(false);
