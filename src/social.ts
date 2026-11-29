@@ -223,7 +223,7 @@ async function applePodcastFeed(input:string):Promise<{url:string;name:string}>{
  const feed=parseFeed(await readHttp(feedUrl),feedUrl);
  return {url:feedUrl,name:clean(podcast.collectionName,100)||new URL(feedUrl).hostname};
 }
-function sourceFromUrl(input:unknown):Source{
+export function sourceFromUrl(input:unknown):Source{
  const raw=clean(input,2048),u=new URL(raw);
  if(!['https:','http:'].includes(u.protocol)||u.username||u.password||u.port)throw Error('Use a public HTTPS feed or profile URL');
  const host=u.hostname.toLowerCase(),path=decodeURIComponent(u.pathname);
