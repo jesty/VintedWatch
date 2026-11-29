@@ -8,7 +8,7 @@ import {XMLParser} from 'fast-xml-parser';
 const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
 process.env.VINTED_WATCH_DATA_DIR=tmp;
 process.env.PUBLIC_URL='https://secondwatch.example';
-const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,spotifyMatches,youtubeChannelIdFromHtml}=await import('./social.ts');
+const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,spotifyMatches,verifiedSpotifyAppleShow,youtubeChannelIdFromHtml}=await import('./social.ts');
 const id='u_'+'a'.repeat(40);
 const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
 const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
@@ -122,6 +122,10 @@ test('Spotify share links normalize to a podcast show, not an unsupported RSS li
  assert.equal(source.slug,'spotify-1oj2T9kgCk8uHTcrE8bV1B');
  assert.throws(()=>sourceFromUrl('https://open.spotify.com/episode/123'),/Spotify podcast show/);
  assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original podcast RSS/);
+});
+test('verified Spotify podcast cross-reference uses the known Apple show ID',()=>{
+ assert.equal(verifiedSpotifyAppleShow('1oj2T9kgCk8uHTcrE8bV1B'),'1648645980');
+ assert.equal(verifiedSpotifyAppleShow('unknown'),null);
 });
 test('Spotify directory matching requires exact show titles and public podcast RSS',()=>{
  const entries=[
