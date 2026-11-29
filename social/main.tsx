@@ -62,6 +62,7 @@ function App(){
  const [file,setFile]=useState<File|null>(null);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
+ const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(null);setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(null);setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
@@ -147,8 +148,20 @@ function App(){
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
       <h2>{t('Public profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Save profile')}</button>
     </form>
-    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('sources','POST',{url,name:sourceName});setUrl('');setSourceName('')})}}>
-      <h2>{t('Follow an RSS feed')}</h2><label>{t('RSS or Atom feed URL')}<input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com/feed.xml"/></label><label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label><button className="sw-primary" disabled={working}>{t('Add source')}</button>
+    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
+     const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
+     if(found.candidates.length===1){
+      await api('sources','POST',{url:found.candidates[0].url,name:sourceName||found.candidates[0].name});
+      setUrl('');setSourceName('');setCandidates([]);
+     }else setCandidates(found.candidates);
+    })}}>
+     <h2>{t('Follow an RSS feed')}</h2>
+     <label>{t('Website or RSS/Atom URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
+     <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
+     <button className="sw-primary" disabled={working}>{t('Discover and add source')}</button>
+     {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
+      await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);
+     })}>{c.name}<small>{c.url}</small></button>)}</div>}
     </form>
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
      const match=/\/social\/u\/([a-f0-9]{40})(?:\/|$)/.exec(followProfile);
