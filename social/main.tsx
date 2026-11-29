@@ -1,0 +1,142 @@
+import React,{useEffect,useState,useMemo,useCallback} from 'react';
+import {createRoot} from 'react-dom/client';
+
+type Entry={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story'};
+type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user';items:Entry[];error?:string};
+type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;createdAt:string};
+type Profile={nick:string;bio:string;link:string;displayName:string};
+type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
+type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
+const t=(v:string)=>window.SW_I18N?.t(v)||v;
+const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
+const route=()=>window.location.pathname;
+const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
+ const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const value=await res.json();
+ if(!res.ok)throw Error(value.error||'Request failed');
+ return value as T;
+};
+function Img({src,alt,wide=false}:{src?:string|null;alt:string;wide?:boolean}){
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>setFailed(false),[src]);
+ return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<div className={wide?'sw-image missing wide':'sw-image missing'} aria-label={alt}>▧</div>;
+}
+function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void}){
+ const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
+ const feed=feeds[f],story=feed?.items[i];
+ const next=useCallback(()=>{
+  if(!feed)return;
+  if(story)markSeen(feed.slug+':'+story.id);
+  if(i<Math.min(3,feed.items.length)-1)setI(i+1);
+  else if(f<feeds.length-1){setF(f+1);setI(0)}
+  else close();
+ },[feed,story,i,f,feeds,close,markSeen]);
+ const prev=()=>{if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(0)}};
+ useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/6500;setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i]);
+ useEffect(()=>{if(progress>=1)next()},[progress,next]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
+ if(!feed||!story)return null;
+ return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
+  <div className="sw-story-view">
+   <Img src={story.image} alt={story.title} wide/>
+   <div className="sw-story-shade"/>
+   <div className="sw-story-bars">{feed.items.slice(0,3).map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
+   <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
+   <div className="sw-story-content"><h2>{story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
+   <button className="sw-story-left" aria-label={t('Previous')} onClick={prev}/><button className="sw-story-right" aria-label={t('Next')} onClick={next}/>
+  </div>
+ </div>;
+}
+function App(){
+ const [state,setState]=useState<SocialState|null>(null);
+ const [loading,setLoading]=useState(true),[error,setError]=useState('');
+ const [page,setPage]=useState(route());
+ const [menu,setMenu]=useState(false);
+ const [activeFeed,setActiveFeed]=useState<string|null>(null);
+ const [viewer,setViewer]=useState<number|null>(null);
+ const [posting,setPosting]=useState(false);
+ const [kind,setKind]=useState<'post'|'story'>('post');
+ const [title,setTitle]=useState(''),[content,setContent]=useState(''),[image,setImage]=useState(''),[link,setLink]=useState('');
+ const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
+ const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
+ const [working,setWorking]=useState(false);
+ const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(null);setViewer(null);setMenu(false);window.scrollTo(0,0)},[]);
+ useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(null);setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
+ const reload=useCallback(async()=>{try{const next=await api<SocialState>('state');setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);setError('')}catch(e){setError((e as Error).message)}finally{setLoading(false)}},[]);
+ useEffect(()=>{void reload()},[reload]);
+ const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
+ const feeds=state?.feeds||[];
+ const stories=feeds.map(feed=>({...feed,items:feed.items.slice(0,3).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
+ const personal=feeds.find(f=>f.slug==='me');
+ const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>!activeFeed||x.feed.slug===activeFeed)||[],[state,activeFeed]);
+ const switchFeed=(slug:string)=>{setActiveFeed(slug);setPage('/social');window.history.pushState(null,'','/social');window.scrollTo(0,0)};
+ const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
+ const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{await api('posts','POST',{type:kind,title,text:content,image:image||null,link:link||null});setTitle('');setContent('');setImage('');setLink('');nav('/social/me')})};
+ const section=page.startsWith('/social/create')?'create':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
+ return <div className="sw-social-shell">
+  <header className="sw-globalbar">
+   <a className="sw-logo" href="/"><img src="/icon.svg" width="38" height="38" alt=""/>SecondWatch</a>
+   <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>nav('/social/create')} aria-label={t('Create')}>＋</button>
+    <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
+    {menu&&<nav className="sw-globalmenu">
+     <strong>SecondWatch</strong>
+     <a href="/">{t('Actions')}</a>
+     <button className="selected" onClick={()=>nav('/social')}>{t('Social')}</button>
+     <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
+     <button onClick={()=>nav('/social/settings')}>{t('Social settings')}</button>
+     <a href="/help">{t('Help & how it works')}</a>
+     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){await fetch('/api/logout',{method:'POST'});window.location.href='/'}}}>{t('Sign out')}</button>
+    </nav>}</div>
+   </div>
+  </header>
+  <main className="sw-social-main">
+   <div className="sw-section-heading"><div><p className="sw-eyebrow">SecondWatch / Social</p><h1>{section==='timeline'?(activeFeed?feeds.find(f=>f.slug===activeFeed)?.name||'Social':'Social'):section==='me'?t('My profile'):section==='create'?t('Create'):t('Social settings')}</h1></div>
+    <div className="sw-subnav"><button className={section==='timeline'?'selected':''} onClick={()=>nav('/social')}>{t('Timeline')}</button><button className={section==='me'?'selected':''} onClick={()=>nav('/social/me')}>{t('My profile')}</button></div>
+   </div>
+   {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
+   {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
+   {state&&section==='timeline'&&<>
+    {!activeFeed&&<div className="sw-stories">
+      {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer(i)} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.image} alt={f.name}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
+     </div>}
+    {activeFeed&&<div className="sw-filterbar"><button onClick={()=>setActiveFeed(null)}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
+    {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
+    <div className="sw-timeline">{timeline.map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
+     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)}>{feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='user'?t('Personal'):t('RSS')}</span></div>
+     {item.image&&<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>}
+     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div>
+    </article>)}</div>
+    {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
+   </>}
+   {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
+    <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
+    <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
+    <label>{t('Your message')}<textarea value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
+    <label>{t('Image URL')}<input type="url" value={image} onChange={e=>setImage(e.target.value)} placeholder="https://…"/></label>
+    <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
+    <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
+    <button className="sw-primary" disabled={working||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
+   </form>}
+   {state&&section==='me'&&<>
+    <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>nav('/social/create')}>＋ {t('Create')}</button></div>
+    {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
+    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&<Img src={p.image} alt={p.title||'Photo'} wide/>}<p>{p.text}</p></article>)}
+   </>}
+   {state&&section==='settings'&&<>
+    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
+      <h2>{t('Public profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Save profile')}</button>
+    </form>
+    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('sources','POST',{url,name:sourceName});setUrl('');setSourceName('')})}}>
+      <h2>{t('Follow an RSS feed')}</h2><label>{t('RSS or Atom feed URL')}<input type="url" required value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://example.com/feed.xml"/></label><label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label><button className="sw-primary" disabled={working}>{t('Add source')}</button>
+    </form>
+    <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('Your timeline includes public starter feeds.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
+   </>}
+  </main>
+  {viewer!==null&&<StoryScreen feeds={stories} feedStart={viewer} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
+  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}</footer>
+ </div>;
+}
+const root=document.getElementById('social-root');
+if(root)createRoot(root).render(<App/>);
