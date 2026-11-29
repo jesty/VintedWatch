@@ -41,7 +41,7 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.image} alt={story.title} wide/>}
+   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:story.image?<Img src={story.image} alt={story.title} wide/>:<div className="sw-story-text-art"><span>{story.title}</span></div>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.slice(0,3).map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
