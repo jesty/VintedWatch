@@ -321,7 +321,7 @@ function App(){
     })}}>
      <p className="sw-supported-intro">{t('Paste a URL to follow a website, RSS feed, newsletter or public profile. Feed will find the right source automatically.')}</p>
      <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
-     <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, Apple Podcasts, a podcast RSS link or a website homepage. For Spotify/Amazon podcasts, paste their public RSS link.')}</p>
+     <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, YouTube, Spotify or Apple Podcasts show links, podcast RSS, or a website. Amazon Music podcasts need their original public RSS.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
      <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
      {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
