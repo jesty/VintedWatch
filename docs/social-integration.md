@@ -37,8 +37,8 @@ Uploaded images are compressed to WebP; short MP4 and WebM files are supported (
 ## RSS ingestion
 
 - Default sources come from Social Engine: Il Post, Repubblica, Gazzetta and antirez's YouTube RSS.
-- Users can paste Substack publication, Mastodon profile, Bluesky profile, website or RSS/Atom URLs; the server chooses the source automatically and presents multiple candidates only if a site exposes several feeds.
-- Apple Podcasts show links are resolved to the original public RSS via the unauthenticated Apple iTunes Lookup API. Podcast RSS feeds also work directly regardless of listening app.
+- Users can paste Substack publication **or article** links, Mastodon profile **or public post** links, Bluesky profile **or post** links, website or RSS/Atom URLs; the server chooses the source automatically and presents multiple candidates only if a site exposes several feeds. Tracking parameters on recognized social links are ignored so a post share follows the author, not an individual post.
+- Apple Podcasts show and episode-sharing links are normalized to the show and resolved to the original public RSS via the unauthenticated Apple iTunes Lookup API. Podcast RSS feeds also work directly regardless of listening app.
 - Spotify and Amazon Music show links do not reliably expose the RSS URL and are not promised as direct follows: use the original public RSS URL. No private API, simulated login or browser scraping is used.
 - Bluesky presents original posts, excluding replies and reposts.
 - Entries are parsed on the server, sorted by publication time and rendered within the React timeline; the first three per source form swipeable/clickable stories.
