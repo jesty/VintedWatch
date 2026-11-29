@@ -85,6 +85,11 @@ function App(){
      <button className="selected" onClick={()=>nav('/social')}>{t('Social')}</button>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      <button onClick={()=>nav('/social/settings')}>{t('Social settings')}</button>
+     <label className="sw-menu-lang">{t('Language')}
+      <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
+       <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
+      </select>
+     </label>
      <a href="/help">{t('Help & how it works')}</a>
      <button onClick={async()=>{if(window.confirm(t('Sign out?'))){await fetch('/api/logout',{method:'POST'});window.location.href='/'}}}>{t('Sign out')}</button>
     </nav>}</div>
