@@ -76,10 +76,12 @@
    location.href='/';
   });
  }
+ let managementInitialized=false;
  function createManagement(){
   const button=document.getElementById('registerPasskey');
   const list=document.getElementById('passkeyList');
-  if(!button||!list)return;
+  if(!button||!list||managementInitialized)return;
+  managementInitialized=true;
   if(window.__VW_GUEST_MODE__){button.hidden=true;list.hidden=true;return}
   if(!supported()){button.hidden=true;list.textContent=t('Passkeys require a compatible browser and HTTPS');return}
   async function refresh(){
@@ -119,6 +121,15 @@
    button.addEventListener('click',()=>signup(button));
   });
   createManagement();
+  // Feed's React menu can mount after this script. Attach once when it appears.
+  if(!managementInitialized){
+   const observer=new MutationObserver(()=>{
+    createManagement();
+    if(managementInitialized)observer.disconnect();
+   });
+   observer.observe(document.body,{childList:true,subtree:true});
+   window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
+  }
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
