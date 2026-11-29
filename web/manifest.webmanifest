@@ -2,7 +2,7 @@
   "id": "/",
   "name": "SecondWatch",
   "short_name": "SecondWatch",
-  "description": "Independent search monitoring. Currently supports Vinted only.",
+  "description": "SecondWatch Actions monitors saved searches; SecondWatch Social brings RSS reading, stories and public microblogs together.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
