@@ -42,3 +42,9 @@
 .sw-camera-controls button{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.3}
 .sw-camera-controls svg{flex:none;display:inline-block}
 .sw-selected-media small{font-size:11px;opacity:.85}
+
+/* Selected camera/gallery media: inline preview before the message editor. */
+.sw-editor-preview{width:100%;border:1px solid var(--stroke);border-radius:14px;overflow:hidden;background:#f1eafb}
+.sw-editor-preview>img,.sw-editor-preview>video{display:block;width:100%;max-height:360px;object-fit:contain;background:#241435}
+.sw-preview-detail{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;color:var(--purple-deep);font-size:13px;overflow-wrap:anywhere}
+.sw-preview-detail span{min-width:0}.sw-preview-detail button{flex:none;border:0;background:#fff;color:var(--purple-deep);font-size:18px;font-weight:800;border-radius:8px;min-width:34px;min-height:34px}
