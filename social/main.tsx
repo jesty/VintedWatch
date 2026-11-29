@@ -128,9 +128,9 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   <div className="sw-section-heading"><div><p className="sw-eyebrow">SecondWatch / Social</p><h1>{section==='timeline'?(activeFeed?feeds.find(f=>f.slug===activeFeed)?.name||'Social':'Social'):section==='me'?t('My profile'):section==='create'?t('Create'):t('Social settings')}</h1></div>
-    {section!=='timeline'&&<button className="sw-back-to-feed" onClick={()=>nav('/social')}>← {t('Timeline')}</button>}
-   </div>
+   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?t('Create'):t('Social settings')}</h1>
+    <button className="sw-back-to-feed" onClick={()=>nav('/social')}>← {t('Timeline')}</button>
+   </div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
