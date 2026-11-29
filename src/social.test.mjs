@@ -8,7 +8,7 @@ import {XMLParser} from 'fast-xml-parser';
 const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
 process.env.VINTED_WATCH_DATA_DIR=tmp;
 process.env.PUBLIC_URL='https://secondwatch.example';
-const {generatePublicFiles,publicFile,parseFeed}=await import('./social.ts');
+const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl}=await import('./social.ts');
 const id='u_'+'a'.repeat(40);
 const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
 const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
@@ -68,5 +68,19 @@ test('RSS/Atom reader picks image enclosures, Media RSS and embedded HTML photos
 test('RSS image extraction ignores untrusted protocols',()=>{
  const xml=`<rss><channel><item><title>Unsafe image</title><link>https://example.org/article</link><description><![CDATA[<img src="javascript:alert(1)">]]></description></item></channel></rss>`;
  assert.equal(parseFeed(xml,'https://example.org/rss')[0].image,null);
+});
+test('universal follow accepts Substack, Bluesky and Mastodon profile URLs',()=>{
+ assert.equal(sourceFromUrl('https://writer.substack.com/').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social').type,'bluesky');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social').url,'https://bsky.app/profile/example.bsky.social');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example.rss').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://blog.example.org/').url,'https://blog.example.org/');
+ assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/').type,'user');
+ assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/rss.xml').type,'user');
+});
+test('universal follow rejects unsafe or malformed profile URLs',()=>{
+ assert.throws(()=>sourceFromUrl('javascript:alert(1)'),/public HTTPS/);
+ assert.throws(()=>sourceFromUrl('https://bsky.app/profile/'),/Bluesky/);
 });
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
