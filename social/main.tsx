@@ -136,7 +136,7 @@ function App(){
   return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl)};
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
- const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
+ const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [working,setWorking]=useState(false);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
@@ -197,7 +197,7 @@ function App(){
      <div className="sw-menu-divider"/>
      <strong>{t('Settings')}</strong>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
-     <button onClick={()=>nav('/social/settings')}>{t('Feed settings')}</button>
+     <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
@@ -209,7 +209,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Feed settings')}</h1></div>}
+   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -252,8 +252,9 @@ function App(){
       setUrl('');setSourceName('');setCandidates([]);nav('/social');
      }else setCandidates(found.candidates);
     })}}>
-     <label>{t('Website or RSS/Atom URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
+     <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://bsky.app/profile/… · https://site.substack.com · https://mastodon.social/@…"/></label>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
+     <p className="sw-hint">{t('Supports RSS, SecondWatch profiles, Substack, Bluesky and Mastodon.')}</p>
      <button className="sw-primary" disabled={working}>{t('Discover and add source')}</button>
      {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
       await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
@@ -270,16 +271,7 @@ function App(){
     <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(()=>api('profile','PUT',{nick,bio,link:homepage,displayName:nick}))}}>
       <h2>{t('Public profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Save profile')}</button>
     </form>
-    <form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
-     const match=/\/social\/u\/([a-f0-9]{40})(?:\/|$)/.exec(followProfile);
-     if(!match)throw Error(t('Enter a SecondWatch public profile URL'));
-     await api('follow','POST',{userId:'u_'+match[1]});setFollowProfile('');
-    })}}>
-     <h2>{t('Follow a SecondWatch author')}</h2>
-     <label>{t('Public profile URL')}<input type="url" required placeholder="https://secondwatch.example/social/u/…" value={followProfile} onChange={e=>setFollowProfile(e.target.value)}/></label>
-     <button className="sw-primary" disabled={working}>{t('Follow author')}</button>
-    </form>
-    <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('Your timeline includes public starter feeds.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
+    <div className="sw-card"><h2>{t('Followed sources')}</h2>{state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}{state.sources.map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}</div>
    </>}
   </main>
   {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
