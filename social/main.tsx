@@ -260,7 +260,7 @@ function App(){
      <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
      {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
       await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
-     })}<span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
+     })}><span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
    </form>}
    {state&&section==='me'&&<>
     <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div><h2>{state.profile.nick}</h2><p>{state.profile.bio||t('Your public microblog profile')}</p><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
