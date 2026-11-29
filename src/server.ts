@@ -16,6 +16,7 @@ import {getSharedVintedSearch} from './share.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
+import {uploadMedia,serveMedia} from './social-media.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
@@ -214,6 +215,11 @@ async function main(){ensureAuthConfig();
    passkeySignIn(res,verified);
    json(res,200,{ok:true});return;
   }
+  // Static user media is public, bounded and cached independently of the Actions image cache.
+  if(req.method==='GET'&&url.pathname.startsWith('/social/media/')){
+   if(await serveMedia(req,res,url.pathname))return;
+   json(res,404,{error:'Media not found'});return;
+  }
   // Public social profiles and RSS/Atom/JSON feeds are independent of login.
   if(req.method==='GET'&&/^\/social\/u\/([a-f0-9]{40})(?:\/|$)/.test(url.pathname)){
    const asset=await publicFile(url.pathname);
@@ -233,6 +239,7 @@ async function main(){ensureAuthConfig();
   if(url.pathname.startsWith('/api/social/')){
    if(!identity){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
    if(await handleSocial(req,res,url,identity))return;
   }
   if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
