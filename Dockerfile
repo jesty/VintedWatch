@@ -11,7 +11,9 @@ COPY package.json ./
 RUN npm install --include=dev --no-audit --no-fund
 
 COPY src ./src
+COPY social ./social
 COPY web ./web
 COPY tsconfig.json ./
+RUN npm run build:social
 EXPOSE 8080
 CMD ["npm", "start"]
