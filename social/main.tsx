@@ -106,7 +106,7 @@ function App(){
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
-   <a className="sw-logo" href="/social"><img src="/icon.svg" width="38" height="38" alt=""/>Social</a>
+   <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Social</a>
    <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>nav('/social/create')} aria-label={t('Create')}>＋</button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
