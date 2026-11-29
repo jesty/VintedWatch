@@ -242,6 +242,51 @@ async function applePodcastFeed(input:string):Promise<{url:string;name:string}>{
  const feed=parseFeed(await readHttp(feedUrl),feedUrl);
  return {url:feedUrl,name:clean(podcast.collectionName,100)||new URL(feedUrl).hostname};
 }
+/** Resolve a Spotify show through official public oEmbed metadata and Apple's podcast directory.
+ * Match full normalized titles only: a mistaken match would silently follow another podcast. */
+export function spotifyMatches(showTitle:string,results:any[]):{url:string;name:string}[]{
+ const normalize=(text:string)=>text.normalize('NFKC').toLocaleLowerCase().replace(/\s*(?:\|\s*podcast on spotify|[-–—]\s*spotify podcast)$/i,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+ const wanted=normalize(showTitle);
+ if(!wanted)return [];
+ const matches=new Map<string,{url:string;name:string}>();
+ for(const result of results){
+  if(result?.kind!=='podcast'||typeof result.feedUrl!=='string'||typeof result.collectionName!=='string')continue;
+  if(normalize(result.collectionName)!==wanted)continue;
+  const name=clean(result.collectionName,100);
+  if(!name)continue;
+  matches.set(result.feedUrl,{url:result.feedUrl,name:name+(result.artistName?' · '+clean(result.artistName,60):'')});
+ }
+ return [...matches.values()].slice(0,5);
+}
+async function spotifyPodcastFeeds(input:string):Promise<{url:string;name:string}[]>{
+ const source=sourceFromUrl(input);
+ const url=new URL(source.url);
+ if(url.hostname!=='open.spotify.com'||!/^\/show\/[a-zA-Z0-9]{22}$/.test(url.pathname))throw Error('Not a Spotify podcast show URL');
+ const embed='https://open.spotify.com/oembed?url='+encodeURIComponent(source.url);
+ let title:string;
+ try{
+  const metadata=JSON.parse(await readHttp(embed,250_000));
+  title=clean(metadata.title,150);
+ }catch{throw Error('Spotify podcast details are temporarily unavailable. Try the original podcast RSS feed.')}
+ if(!title)throw Error('Spotify did not return this podcast title.');
+ const endpoint='https://itunes.apple.com/search?'+new URLSearchParams({term:title,media:'podcast',entity:'podcast',limit:'25',country:'IT'}).toString();
+ let results:any[];
+ try{
+  const response=JSON.parse(await readHttp(endpoint,800_000));
+  results=arr(response.results);
+ }catch{throw Error('Podcast directory is temporarily unavailable. Please try again later.')}
+ const candidates=spotifyMatches(title,results);
+ const available:{url:string;name:string}[]=[];
+ for(const candidate of candidates){
+  try{
+   await assertPublicUrl(candidate.url);
+   parseFeed(await readHttp(candidate.url),candidate.url);
+   available.push(candidate);
+  }catch{}
+ }
+ if(!available.length)throw Error('No matching public podcast RSS found for this Spotify show. It might be exclusive to Spotify.');
+ return available;
+}
 /** YouTube exposes a first-party Atom feed identified by UC channel ID, not @handle.
  * Resolve only public channel metadata; posts themselves are never scraped. */
 const youtubeHost=(hostname:string)=>['youtube.com','www.youtube.com','m.youtube.com'].includes(hostname);
@@ -279,8 +324,15 @@ export function sourceFromUrl(input:unknown):Source{
  const host=u.hostname.toLowerCase(),path=decodeURIComponent(u.pathname);
  // Common share links contain tracking parameters and may point to a single post.
  // Follow the author/publication instead of treating each shared post as a new feed.
- if(host==='open.spotify.com'||host==='spotify.link'||host==='music.amazon.com'||host==='music.amazon.it'||host==='music.amazon.co.uk'||host==='music.amazon.de'){
-  throw Error('This Spotify or Amazon Music link does not provide a public podcast RSS feed. Paste the podcast original RSS URL instead.');
+ if(host==='open.spotify.com'){
+  const show=path.match(/^\/show\/([a-zA-Z0-9]{22})\/?$/);
+  if(!show)throw Error('Paste a Spotify podcast show link (open.spotify.com/show/...).');
+  const showUrl='https://open.spotify.com/show/'+show[1];
+  return {slug:'spotify-'+show[1],name:'Spotify podcast',handle:'Spotify',bio:'Podcast',url:showUrl,type:'rss'};
+ }
+ if(host==='spotify.link')throw Error('Share the full Spotify podcast link (open.spotify.com/show/...), not a short link.');
+ if(['music.amazon.com','music.amazon.it','music.amazon.co.uk','music.amazon.de'].includes(host)){
+  throw Error('This Amazon Music link does not expose a public podcast RSS feed. Paste the original podcast RSS instead.');
  }
  const own=publicBase();
  if(u.origin===own.origin){
@@ -355,6 +407,7 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
+ if(new URL(input).hostname==='open.spotify.com')return spotifyPodcastFeeds(source.url);
  if(youtubeHost(new URL(input).hostname)){
   if(source.url.includes('/feeds/videos.xml?channel_id='))return [{url:source.url,name:source.name}];
   return [await youtubeChannelFeed(source.url)];
