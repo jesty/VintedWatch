@@ -65,6 +65,16 @@ test('RSS/Atom reader picks image enclosures, Media RSS and embedded HTML photos
  assert.equal(photos.get('Enclosed'),'https://cdn.example/cover.png');
  assert.equal(photos.get('Content image'),'https://cdn.example/hero.webp');
 });
+test('RSS titles and descriptions decode decimal, hex and nested HTML entities',()=>{
+ const xml='<rss><channel><item>'+
+  '<title>Nei paesi dell&amp;#8217;euro &#x2014; ora</title>'+
+  '<link>https://ilpost.it/story</link>'+
+  '<description>Pagamenti &#8217; digitali &amp;amp; servizi &quot;online&quot;</description>'+
+  '</item></channel></rss>';
+ const item=parseFeed(xml,'https://ilpost.it/feed')[0];
+ assert.equal(item.title,'Nei paesi dell’euro — ora');
+ assert.equal(item.description,'Pagamenti ’ digitali & servizi "online"');
+});
 test('RSS image extraction ignores untrusted protocols',()=>{
  const xml=`<rss><channel><item><title>Unsafe image</title><link>https://example.org/article</link><description><![CDATA[<img src="javascript:alert(1)">]]></description></item></channel></rss>`;
  assert.equal(parseFeed(xml,'https://example.org/rss')[0].image,null);
