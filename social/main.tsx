@@ -88,6 +88,7 @@ function App(){
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<number|null>(null);
  const [createPicker,setCreatePicker]=useState(false);
+ const quickCameraInput=useRef<HTMLInputElement|null>(null);
  const cameraInput=useRef<HTMLInputElement|null>(null);
  const libraryInput=useRef<HTMLInputElement|null>(null);
  const [kind,setKind]=useState<'post'|'story'>('post');
@@ -218,6 +219,12 @@ function App(){
   <header className="sw-globalbar">
    <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Feed</a>
    <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>setCreatePicker(true)} aria-label={t('Create or follow a feed')} aria-haspopup="dialog">＋</button>
+    <input ref={quickCameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo for a post')} onChange={e=>{
+     const photo=e.target.files?.[0];e.target.value='';
+     if(!photo)return;
+     setKind('post');setTitle('');setContent('');setLink('');setFile(photo);nav('/social/create');
+    }}/>
+    <button type="button" className="sw-icon-btn" onClick={()=>quickCameraInput.current?.click()} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      <strong>SecondWatch</strong>
