@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {XMLParser} from 'fast-xml-parser';
+
+const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
+process.env.VINTED_WATCH_DATA_DIR=tmp;
+process.env.PUBLIC_URL='https://secondwatch.example';
+const {generatePublicFiles,publicFile}=await import('./social.ts');
+const id='u_'+'a'.repeat(40);
+const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
+const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
+ {id:postId,type:'post',title:'A new <post> & more',text:'Hi <script>alert(1)</script> & hello',image:null,link:null,createdAt:'2026-11-29T11:00:00.000Z',updatedAt:'2026-11-29T11:00:00.000Z'},
+ {id:'c'.repeat(36),type:'story',title:'A little story',text:'Today is fun',image:null,link:null,createdAt:'2026-11-28T11:00:00.000Z',updatedAt:'2026-11-28T11:00:00.000Z'}
+]};
+
+test('public personal RSS, Atom and JSON feeds are static and parseable',async()=>{
+ await generatePublicFiles(id,user);
+ const parser=new XMLParser({ignoreAttributes:false});
+ const publicRoot='social/u/'+'a'.repeat(40)+'/';
+ const rss=await publicFile('/'+publicRoot+'rss.xml');
+ assert.equal(rss.type,'application/rss+xml');
+ const rssBody=rss.content.toString('utf8');
+ const parsed=parser.parse(rssBody);
+ assert.equal(parsed.rss.channel.title,'Alice & Bob · SecondWatch');
+ assert.equal(parsed.rss.channel.item.length,2);
+ assert.equal(parsed.rss.channel.item[0].title,'A new <post> & more');
+ assert.equal(parsed.rss.channel.item[0].category,'post');
+ assert.match(rssBody,/guid isPermaLink="false"/);
+ assert.match(rssBody,/https:\/\/secondwatch.example\/social\/u\//);
+ const atom=await publicFile('/'+publicRoot+'atom.xml');
+ assert.equal(atom.type,'application/atom+xml');
+ assert.equal(parser.parse(atom.content.toString()).feed.entry.length,2);
+ const json=JSON.parse((await publicFile('/'+publicRoot+'feed.json')).content.toString());
+ assert.equal(json.items.length,2);
+ assert.match(json.feed_url,/\/feed.json$/);
+ const html=(await publicFile('/'+publicRoot)).content.toString();
+ assert.ok(html.includes('rel="alternate"'));
+ assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+ assert.ok(!html.includes('<script>alert(1)</script>'));
+ const single=await publicFile('/'+publicRoot+'post/'+postId);
+ assert.equal(single.type,'text/html');
+ assert.match(single.content.toString(),/A new &lt;post&gt;/);
+ const rss2=(await readFile(join(tmp,'social','public','a'.repeat(40),'rss.xml'))).toString();
+ assert.equal(rssBody,rss2);
+});
+test('unknown user profiles are not created on public RSS requests',async()=>{
+ assert.equal(await publicFile('/social/u/'+'f'.repeat(40)+'/rss.xml'),null);
+});
+test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
