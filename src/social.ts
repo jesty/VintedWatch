@@ -96,14 +96,14 @@ function feedImage(entry:any,articleUrl:string,feedUrl:string):string|null{
   imageCandidate(entry['image']);
  const content=[entry['content:encoded'],entry.description,entry.summary,entry.content]
   .map(val).join(' ');
- const img=/<img\\b[^>]*\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i.exec(content);
+ const img=/<img\b[^>]*\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(content);
  const candidate=raw||img?.[1]||img?.[2]||img?.[3]||'';
  if(!candidate)return null;
  try{
   return validMedia(new URL(candidate.replaceAll('&amp;','&'),articleUrl||feedUrl).href);
  }catch{return null}
 }
-function parseFeed(xml:string,feedUrl=''):Item[]{
+export function parseFeed(xml:string,feedUrl=''):Item[]{
  const doc=feedParser.parse(xml);
  const entries=[...arr(doc?.rss?.channel?.item),...arr(doc?.feed?.entry),...arr(doc?.['rdf:RDF']?.item)];
  if(!entries.length&&!doc?.rss&&!doc?.feed&&!doc?.['rdf:RDF'])throw Error('URL is not an RSS or Atom feed');
