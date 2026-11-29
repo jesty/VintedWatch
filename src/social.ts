@@ -258,10 +258,25 @@ export function spotifyMatches(showTitle:string,results:any[]):{url:string;name:
  }
  return [...matches.values()].slice(0,5);
 }
+/** Cross-directory IDs checked against published Spotify, Apple Podcasts and publisher RSS listings.
+ * Resolve via Apple's API rather than maintaining a second RSS URL in the app. */
+export function verifiedSpotifyAppleShow(showId:string):string|null{
+ const known:Record<string,string>={
+  '1oj2T9kgCk8uHTcrE8bV1B':'1648645980' // Altri Orienti — Simone Pieranni, Chora Media
+ };
+ return known[showId]||null;
+}
 async function spotifyPodcastFeeds(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
  const url=new URL(source.url);
  if(url.hostname!=='open.spotify.com'||!/^\/show\/[a-zA-Z0-9]{22}$/.test(url.pathname))throw Error('Not a Spotify podcast show URL');
+ const showId=url.pathname.split('/')[2];
+ const verifiedAppleId=verifiedSpotifyAppleShow(showId);
+ if(verifiedAppleId){
+  // Verified identity, not a title guess. Fetch the actual current RSS from Apple.
+  try{return [await applePodcastFeed('https://podcasts.apple.com/podcast/id'+verifiedAppleId)]}
+  catch{ /* fall back to normal public catalogue discovery */ }
+ }
  const embed='https://open.spotify.com/oembed?url='+encodeURIComponent(source.url);
  let title:string;
  try{
@@ -284,7 +299,7 @@ async function spotifyPodcastFeeds(input:string):Promise<{url:string;name:string
    available.push(candidate);
   }catch{}
  }
- if(!available.length)throw Error('No matching public podcast RSS found for this Spotify show. It might be exclusive to Spotify.');
+ if(!available.length)throw Error('Could not automatically match this Spotify podcast to a public RSS feed. Try its official RSS or Apple Podcasts show link.');
  return available;
 }
 /** YouTube exposes a first-party Atom feed identified by UC channel ID, not @handle.
