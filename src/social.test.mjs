@@ -8,7 +8,7 @@ import {XMLParser} from 'fast-xml-parser';
 const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
 process.env.VINTED_WATCH_DATA_DIR=tmp;
 process.env.PUBLIC_URL='https://secondwatch.example';
-const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl}=await import('./social.ts');
+const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,youtubeChannelIdFromHtml}=await import('./social.ts');
 const id='u_'+'a'.repeat(40);
 const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
 const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
@@ -102,6 +102,18 @@ test('shared posts and referral links follow the publication or author, not indi
  assert.equal(sourceFromUrl('https://mastodon.social/@example/112345678901234567?utm_source=share').url,'https://mastodon.social/@example.rss');
  assert.equal(sourceFromUrl('https://podcasts.apple.com/it/podcast/hello/id12345678?i=9999').url,'https://podcasts.apple.com/podcast/id12345678');
  assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/hello/id12345678?i=8888').url,'https://podcasts.apple.com/podcast/id12345678');
+});
+test('YouTube shared handles and channels resolve as a source, never @handle.rss',()=>{
+ const handle=sourceFromUrl('https://youtube.com/@antirez?si=eJSPRcfKqxh');
+ assert.equal(handle.type,'rss');
+ assert.equal(handle.url,'https://www.youtube.com/@antirez');
+ assert.notEqual(handle.url,'https://youtube.com/@antirez.rss');
+ const id='UC'+'a'.repeat(22);
+ assert.equal(sourceFromUrl('https://www.youtube.com/channel/'+id).url,'https://www.youtube.com/feeds/videos.xml?channel_id='+id);
+ assert.equal(sourceFromUrl('https://www.youtube.com/feeds/videos.xml?channel_id='+id).url,'https://www.youtube.com/feeds/videos.xml?channel_id='+id);
+ assert.equal(youtubeChannelIdFromHtml('<meta itemprop="channelId" content="'+id+'">'),id);
+ assert.equal(youtubeChannelIdFromHtml('<link rel="alternate" href="https://www.youtube.com/feeds/videos.xml?channel_id='+id+'">'),id);
+ assert.throws(()=>sourceFromUrl('https://youtube.com/watch?v=abc'),/YouTube channel/);
 });
 test('proprietary podcast application links explain the RSS requirement',()=>{
  assert.throws(()=>sourceFromUrl('https://open.spotify.com/show/4aBcde'),/original RSS/);
