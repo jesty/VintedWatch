@@ -263,21 +263,40 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  }
  const page=await readHttp(input);
  try{
-  parseFeed(page);
+  parseFeed(page,input);
   return [{url:input,name:new URL(input).hostname}];
  }catch{}
+ // HTML feed autodiscovery: look at <link rel="alternate" type="...rss/atom...">
+ // on the supplied homepage, regardless of the ordering of its attributes.
  const links=page.match(/<link\b[^>]*>/gi)||[];
  const out=new Map<string,string>();
+ function attr(tag:string,name:string):string{
+  const match=new RegExp('(?:^|\\s)'+name+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag);
+  return match?.[1]||match?.[2]||match?.[3]||'';
+ }
  for(const tag of links){
-  if(!/rel\s*=\s*["']?[^"'>]*alternate/i.test(tag))continue;
-  if(!/type\s*=\s*["']application\/(rss|atom)\+xml/i.test(tag))continue;
-  const href=tag.match(/href\s*=\s*["']([^"']+)["']/i)?.[1];
+  if(!attr(tag,'rel').split(/\s+/).includes('alternate'))continue;
+  if(!/application\/(?:rss|atom)\+xml|application\/xml|text\/xml/i.test(attr(tag,'type')))continue;
+  const href=attr(tag,'href');
   if(!href)continue;
   try{
    const url=new URL(href.replaceAll('&amp;','&'),input).href;
    await assertPublicUrl(url);
-   if(out.size<12)out.set(url,clean(tag.match(/title\s*=\s*["']([^"']*)["']/i)?.[1],100)||new URL(url).hostname);
+   if(out.size<12)out.set(url,clean(attr(tag,'title'),100)||new URL(url).hostname);
   }catch{}
+ }
+ if(!out.size){
+  // Substack publications on custom domains conventionally expose /feed.
+  const homepage=new URL(input);
+  if(homepage.pathname==='/'||homepage.pathname===''){
+   const candidate=new URL('/feed',homepage).href;
+   try{
+    await assertPublicUrl(candidate);
+    const rss=await readHttp(candidate);
+    parseFeed(rss,candidate);
+    out.set(candidate,homepage.hostname);
+   }catch{}
+  }
  }
  if(!out.size)throw Error('No RSS or Atom feeds found on this page');
  return [...out].map(([url,name])=>({url,name}));
