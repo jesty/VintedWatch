@@ -1,10 +1,11 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
+import PhotoEditor from './photo-editor';
 
 type Entry={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user';items:Entry[];error?:string};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string};
-type Profile={nick:string;bio:string;link:string;displayName:string};
+type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
@@ -89,6 +90,10 @@ function App(){
  const [viewer,setViewer]=useState<number|null>(null);
  const [createPicker,setCreatePicker]=useState(false);
  const quickCameraInput=useRef<HTMLInputElement|null>(null);
+ const avatarInput=useRef<HTMLInputElement|null>(null);
+ const messageInput=useRef<HTMLTextAreaElement|null>(null);
+ const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'}|null>(null);
+ const [avatarSaving,setAvatarSaving]=useState(false);
  const cameraInput=useRef<HTMLInputElement|null>(null);
  const libraryInput=useRef<HTMLInputElement|null>(null);
  const [kind,setKind]=useState<'post'|'story'>('post');
@@ -97,6 +102,12 @@ function App(){
  const [preparedFile,setPreparedFile]=useState<File|null>(null);
  const [mediaPreview,setMediaPreview]=useState<string|null>(null);
  const [previewBusy,setPreviewBusy]=useState(false);
+ useEffect(()=>{
+  if(page==='/social/create'&&file?.type.startsWith('image/')){
+   const frame=requestAnimationFrame(()=>messageInput.current?.focus());
+   return ()=>cancelAnimationFrame(frame);
+  }
+ },[page,file]);
  useEffect(()=>{
   let cancelled=false;
   let objectUrl:string|null=null;
@@ -197,6 +208,25 @@ function App(){
  const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>!activeFeed||x.feed.slug===activeFeed)||[],[state,activeFeed]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
+ const saveAvatar=async(photo:File)=>{
+  if(avatarSaving)return;
+  setAvatarSaving(true);setError('');
+  try{
+   const prepared=await preparePhoto(photo);
+   const response=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});
+   const data=await response.json();
+   if(!response.ok||data.kind!=='image')throw Error(uploadError(data.error||'Profile photo upload failed'));
+   await api('profile','PUT',{nick:state?.profile.nick||nick,bio:state?.profile.bio||'',link:state?.profile.link||'',displayName:state?.profile.displayName||nick,avatar:data.url});
+   setPhotoToEdit(null);
+   await reload();
+  }catch(e){setError((e as Error).message)}
+  finally{setAvatarSaving(false)}
+ };
+ const selectAvatar=(photo:File|null)=>{
+  if(!photo)return;
+  if(!photo.type.startsWith('image/')){setError(t('Choose an image'));return}
+  setPhotoToEdit({file:photo,target:'avatar'});
+ };
  const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
   let media:string|null=null;let mediaKind:'image'|'video'='image';
   if(file){
@@ -266,9 +296,9 @@ function App(){
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
     {file&&<div className="sw-editor-preview">
      {previewBusy?<div className="sw-preview-loading" role="status">{t('Preparing photo preview…')}</div>:mediaPreview&&(preparedFile?.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')} onError={()=>{setError(t('Unable to display this photo. Please select another image.'));setMediaPreview(null);setPreparedFile(null)}}/>)}
-     <div className="sw-preview-detail"><span>{file.name} · {((preparedFile||file).size/1048576).toFixed(1)} MB</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
+     <div className="sw-preview-detail"><span>{preparedFile?.type.startsWith('image/')?<button type="button" className="sw-preview-edit" disabled={previewBusy} onClick={()=>setPhotoToEdit({file:preparedFile||file,target:'post'})}>{t('Edit photo')}</button>:t('Video ready')}</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
     </div>}
-    <label>{t('Your message')}<textarea value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
+    <label>{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
     <div className="sw-camera-controls">
      <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
@@ -279,7 +309,7 @@ function App(){
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
-    <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim())}>{working?t('Publishing…'):t('Publish')}</button>
+    <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file)}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
    {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
      const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
@@ -298,9 +328,9 @@ function App(){
      })}><span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
    </form>}
    {state&&section==='me'&&<>
-    <div className="sw-profile sw-card"><div className="sw-profile-avatar">{state.profile.nick.slice(0,2).toUpperCase()}</div><div className="sw-profile-details"><div className="sw-profile-title"><h2>{state.profile.nick}</h2></div><p>{state.profile.bio||t('Your public microblog profile')}</p><div className="sw-profile-links"><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><button type="button" className="sw-profile-edit-link" aria-expanded={editingProfile} onClick={()=>setEditingProfile(v=>!v)}>{t('Edit')}</button></div><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    <div className="sw-profile sw-card"><button type="button" className="sw-profile-avatar sw-avatar-button" aria-label={t('Change profile photo')} title={t('Change profile photo')} onClick={()=>avatarInput.current?.click()}>{state.profile.avatar?<img src={state.profile.avatar} alt={t('Profile photo')}/>:state.profile.nick.slice(0,2).toUpperCase()}</button><div className="sw-profile-details"><div className="sw-profile-title"><h2>{state.profile.nick}</h2></div><p>{state.profile.bio||t('Your public microblog profile')}</p><div className="sw-profile-links"><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><button type="button" className="sw-profile-edit-link" aria-expanded={editingProfile} onClick={()=>setEditingProfile(v=>!v)}>{t('Edit')}</button></div><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
     {editingProfile&&<form className="sw-form sw-card sw-profile-editor" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('profile','PUT',{nick,bio,link:homepage,displayName:nick});setEditingProfile(false)})}}>
-      <h2>{t('Edit profile')}</h2><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
+      <h2>{t('Edit profile')}</h2><button className="sw-secondary" type="button" onClick={()=>avatarInput.current?.click()}>{t('Choose profile photo')}</button><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
     </form>}
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
@@ -316,6 +346,12 @@ function App(){
     </div>
    </>}
   </main>
+  <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
+  {photoToEdit&&<PhotoEditor key={photoToEdit.target+photoToEdit.file.name+photoToEdit.file.lastModified} file={photoToEdit.file} avatar={photoToEdit.target==='avatar'} onCancel={()=>setPhotoToEdit(null)} onApply={edited=>{
+   if(photoToEdit.target==='avatar'){void saveAvatar(edited)}
+   else{setFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
+  }}/>}
+  {avatarSaving&&<p className="sw-avatar-saving" role="status">{t('Saving profile photo…')}</p>}
   {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
     <div className="sw-create-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-create-title" onKeyDown={e=>{if(e.key==='Escape')setCreatePicker(false)}}>
      <div className="sw-row-between"><h2 id="sw-create-title">{t('What would you like to do?')}</h2><button className="sw-create-close" onClick={()=>setCreatePicker(false)} aria-label={t('Close')}>✕</button></div>
