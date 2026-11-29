@@ -32,7 +32,17 @@ export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:stri
   const raw=Buffer.concat(chunks);
   let extension:'webp'|'mp4'|'webm',bytes:Buffer;
   if(header.startsWith('image/')){
-   bytes=await sharp(raw,{limitInputPixels:30_000_000,animated:false}).rotate().resize(1280,1280,{fit:'inside',withoutEnlargement:true}).webp({quality:76,effort:4}).toBuffer();
+   // Full-resolution camera images commonly exceed 30 MP. libvips can shrink JPEGs
+   // while decoding; keep a bounded 150 MP safety limit for direct API uploads.
+   try{
+    bytes=await sharp(raw,{limitInputPixels:150_000_000,animated:false,sequentialRead:true})
+     .rotate().resize(1280,1280,{fit:'inside',withoutEnlargement:true})
+     .webp({quality:76,effort:4}).toBuffer();
+   }catch(error){
+    const detail=error instanceof Error?error.message:'';
+    if(/pixel limit|image too large/i.test(detail))throw Error('Photo resolution exceeds the supported limit. Try a smaller image.');
+    throw Error('The photo could not be processed. Please choose another one.');
+   }
    extension='webp';
   }else{
    const kind=videoType(raw);
@@ -54,7 +64,7 @@ export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:stri
   }
   const origin=(process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,'');
   result(res,201,{url:origin+'/social/media/'+id.slice(2)+'/'+key+'.'+extension,kind:extension==='webp'?'image':'video',size:bytes.length});
- }catch(error){const message=error instanceof Error?error.message:'Media upload failed';result(res,/unsupported|invalid|limit|empty|exceeds/i.test(message)?400:500,{error:message})}
+ }catch(error){const message=error instanceof Error?error.message:'Media upload failed';result(res,/unsupported|invalid|limit|empty|exceeds|could not be processed/i.test(message)?400:500,{error:message})}
 }
 export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:string):Promise<boolean>{
  const match=fileFromUrl(path);if(!match)return false;
