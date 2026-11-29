@@ -93,6 +93,13 @@ function App(){
  const [kind,setKind]=useState<'post'|'story'>('post');
  const [title,setTitle]=useState(''),[content,setContent]=useState(''),[link,setLink]=useState('');
  const [file,setFile]=useState<File|null>(null);
+ const [mediaPreview,setMediaPreview]=useState<string|null>(null);
+ useEffect(()=>{
+  if(!file){setMediaPreview(null);return}
+  const preview=URL.createObjectURL(file);
+  setMediaPreview(preview);
+  return ()=>URL.revokeObjectURL(preview);
+ },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState(''),[followProfile,setFollowProfile]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
@@ -166,9 +173,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Feed settings')}</h1>
-    <button className="sw-back-to-feed" onClick={()=>nav('/social')}>← {t('Timeline')}</button>
-   </div>}
+   {section!=='timeline'&&<div className="sw-section-heading"><h1>{section==='me'?t('My profile'):section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Feed settings')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -187,15 +192,18 @@ function App(){
    </>}
    {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
+    {file&&mediaPreview&&<div className="sw-editor-preview">
+     {file.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')}/>}
+     <div className="sw-preview-detail"><span>{file.name} · {(file.size/1048576).toFixed(1)} MB</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>
+    </div>}
     <label>{t('Your message')}<textarea value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
     <div className="sw-camera-controls">
      <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
-     <input ref={libraryInput} className="sw-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" aria-label={t('Choose from gallery')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
+     <input ref={libraryInput} className="sw-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" aria-label={t('Gallery')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
      <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()}>📷 {t('Take a photo')}</button>
-     <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Choose from gallery')}</button>
+     <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Gallery')}</button>
     </div>
-    {file&&<div className="sw-selected-media"><span>{file.name} · {(file.size/1048576).toFixed(1)} MB{file.type.startsWith('image/')&&<small> · {t('Photo will be optimized before uploading')}</small>}</span><button type="button" onClick={()=>setFile(null)} aria-label={t('Remove photo')}>✕</button></div>}
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
