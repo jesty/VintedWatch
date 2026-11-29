@@ -85,17 +85,35 @@ async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>v==null?'':typeof v==='object'?(typeof v['#text']==='string'?v['#text']:typeof v['@_href']==='string'?v['@_href']:''):String(v);
 const plain=(v:unknown)=>String(v??'').replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
-function parseFeed(xml:string):Item[]{
+/** RSS publishers often embed the lead photo in HTML instead of an enclosure. */
+function feedImage(entry:any,articleUrl:string,feedUrl:string):string|null{
+ const imageCandidate=(x:any):string=>val(arr(x)[0]?.['@_url']||arr(x)[0]?.['@_href']||arr(x)[0]);
+ const group=arr(entry['media:group'])[0];
+ const enclosure=arr(entry.enclosure).find(x=>String(x?.['@_type']||'').startsWith('image/'));
+ const raw=val(enclosure?.['@_url'])||imageCandidate(entry['media:thumbnail'])||
+  imageCandidate(entry['media:content'])||imageCandidate(group?.['media:thumbnail'])||
+  imageCandidate(group?.['media:content'])||imageCandidate(entry['itunes:image'])||
+  imageCandidate(entry['image']);
+ const content=[entry['content:encoded'],entry.description,entry.summary,entry.content]
+  .map(val).join(' ');
+ const img=/<img\\b[^>]*\\bsrc\\s*=\\s*(?:"([^"]+)"|'([^']+)'|([^\\s>]+))/i.exec(content);
+ const candidate=raw||img?.[1]||img?.[2]||img?.[3]||'';
+ if(!candidate)return null;
+ try{
+  return validMedia(new URL(candidate.replaceAll('&amp;','&'),articleUrl||feedUrl).href);
+ }catch{return null}
+}
+function parseFeed(xml:string,feedUrl=''):Item[]{
  const doc=feedParser.parse(xml);
  const entries=[...arr(doc?.rss?.channel?.item),...arr(doc?.feed?.entry),...arr(doc?.['rdf:RDF']?.item)];
  if(!entries.length&&!doc?.rss&&!doc?.feed&&!doc?.['rdf:RDF'])throw Error('URL is not an RSS or Atom feed');
  return entries.slice(0,40).map((v:any,i)=>{
   const candidates=arr(v.link);
   const link=val(candidates.find(x=>x?.['@_rel']==='alternate')||candidates.find(x=>x?.['@_href'])||v.link)||val(v.guid)||'';
-  const image=val(arr(v.enclosure).find(x=>String(x?.['@_type']||'').startsWith('image/'))?.['@_url'])||val(arr(v['media:thumbnail'])[0]?.['@_url'])||val(arr(v['media:content'])[0]?.['@_url']);
+  const image=feedImage(v,validMedia(link)||'',feedUrl);
   const date=val(v.pubDate)||val(v.published)||val(v.updated);
   const ts=Date.parse(date);
-  return {id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image:validMedia(image),link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
+  return {id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
 async function externalItems(source:Source):Promise<{items:Item[],error?:string}>{
@@ -104,7 +122,7 @@ async function externalItems(source:Source):Promise<{items:Item[],error?:string}
  const pending=rssInflight.get(source.url);if(pending)return pending;
  const work=(async()=>{
   try{
-   const xml=await readHttp(source.url);const items=parseFeed(xml);
+   const xml=await readHttp(source.url);const items=parseFeed(xml,source.url);
    const data={expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
   }catch(error){
    const data={expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
