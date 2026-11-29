@@ -86,6 +86,13 @@ function App(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
+ const [darkMode,setDarkMode]=useState(()=>{
+  try{return localStorage.getItem('secondwatch-feed-theme')==='dark'}catch{return false}
+ });
+ useEffect(()=>{
+  document.documentElement.dataset.feedTheme=darkMode?'dark':'light';
+  try{localStorage.setItem('secondwatch-feed-theme',darkMode?'dark':'light')}catch{}
+ },[darkMode]);
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<number|null>(null);
  const [createPicker,setCreatePicker]=useState(false);
@@ -264,6 +271,11 @@ function App(){
      <strong>{t('Settings')}</strong>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
+     <label className="sw-theme-toggle">
+      <span>{t('Dark mode')}</span>
+      <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
+      <span className="sw-theme-track" aria-hidden="true"><span className="sw-theme-thumb"/></span>
+     </label>
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
