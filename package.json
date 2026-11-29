@@ -12,7 +12,8 @@
     "test": "node --import tsx --test src/*.test.ts src/*.test.mjs",
     "typecheck": "tsc --noEmit",
     "build:social": "esbuild social/main.tsx --bundle --minify --format=iife --target=es2022 --jsx=automatic --outfile=web/social-app.js",
-    "check:social": "tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom --allowSyntheticDefaultImports --skipLibCheck social/main.tsx"
+    "check:social": "tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom --allowSyntheticDefaultImports --skipLibCheck social/main.tsx",
+    "prestart": "npm run build:social"
   },
   "dependencies": {
     "open": "^10.1.0",
