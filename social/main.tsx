@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
 
 type Entry={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
-type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user';items:Entry[];error?:string};
+type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Entry[];avatar?:string;error?:string};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
@@ -286,7 +286,7 @@ function App(){
     {activeFeed&&<div className="sw-filterbar"><button onClick={()=>setActiveFeed(null)}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
     {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
     <div className="sw-timeline">{timeline.map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
-     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)}>{feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='user'?t('Personal'):t('RSS')}</span></div>
+     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='user'?t('Personal'):t('RSS')}</span></div>
      {item.image&&(item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div>
     </article>)}</div>
