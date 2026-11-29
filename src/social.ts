@@ -321,7 +321,7 @@ export function sourceFromUrl(input:unknown):Source{
  }
  if(host.endsWith('.substack.com')&&(/^\/?$/.test(path)||path==='/feed'||path.startsWith('/p/')))u.pathname='/feed';
  // Mastodon native RSS follows a public account; a pasted post URL follows its author.
- if(/^\/@[a-zA-Z0-9_.-]+(?:\/\d+)?\/?$/.test(path))u.pathname=path.match(/^\/@[a-zA-Z0-9_.-]+/)![0]+'.rss';
+ if(!/^\/@[a-zA-Z0-9_.-]+\.rss\/?$/.test(path)&&/^\/@[a-zA-Z0-9_.-]+(?:\/\d+)?\/?$/.test(path))u.pathname=path.match(/^\/@[a-zA-Z0-9_.-]+/)![0]+'.rss';
  if(u.pathname!==path||host==='podcasts.apple.com'||host==='bsky.app')u.search='';
  // Ignore common referral/query trackers on recognized profile and Substack feeds.
  if(host.endsWith('.substack.com')&&u.pathname==='/feed')u.search='';
