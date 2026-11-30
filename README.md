@@ -1,6 +1,15 @@
 # SecondWatch
 
-Independent search monitoring with a purple magnifying-glass-and-clock identity. **Currently supports Vinted only.** SecondWatch is not affiliated with, endorsed by, sponsored by or associated with Vinted. External changes may prevent the service from working without notice. The software is provided as-is, without guarantees of accuracy or availability; to the maximum extent permitted by applicable law, its operators disclaim responsibility for losses arising from reliance on it.
+SecondWatch is a personal feed for news, creators, podcasts, public profiles, your own posts and followed searches. A search is followed just like a website or creator. Vinted is currently the supported search provider. SecondWatch is independent and not affiliated with Vinted; external services can change or stop working. The software is provided as-is, without guarantees of accuracy or availability.
+
+## Follow what matters
+
+- Use **+ → Follow a new feed or search**, scan a URL QR code, share a link from Android or use the bookmarklet. All use the same link recognition flow.
+- The two header icons independently show or hide feeds and searches, including stories. Both start enabled.
+- Results discovered in one scan of a search form one post with swipeable photos and details; each followed search has a story with its images in sequence. Story previews without usable images show source initials; the full-screen story uses a plain background.
+- **Menu → Followed** contains searchable lists of sources and searches, clickable URLs, name editing, removal, last fetch, estimated next fetch and individual update errors. Use the errors-only filter to troubleshoot. Use + to add new follows.
+- The timeline refreshes while open and renders more cached posts as you scroll. Phone push notifications are not yet implemented.
+- **My profile** in the menu lets you publish posts and stories and share your public RSS, Atom or JSON Feed.
 
 ## Official Docker image (GitHub Container Registry)
 
@@ -20,7 +29,7 @@ To deploy the image with persistent user data, pass `PUBLIC_URL` (the final HTTP
 
 ## Deploy your own SecondWatch on Railway (public GitHub source)
 
-SecondWatch is designed to be deployable as a **single Railway service** from this repository's root `Dockerfile`, with its **own HTTPS hostname**, **64-character generated session secret**, and **persistent volume** mounted at `/data`. This creates an independent installation of both **Feed** and **Auction**, with passkey sign-in and data belonging to that installation.
+SecondWatch is designed to be deployable as a **single Railway service** from this repository's root `Dockerfile`, with its **own HTTPS hostname**, **64-character generated session secret**, and **persistent volume** mounted at `/data`. This creates an independent installation of the unified feed, with passkey sign-in and data belonging to that installation.
 
 **[Railway self-hosting and template setup guide](docs/DEPLOY_RAILWAY.md)** — includes the exact variable values and first-run checklist.
 
@@ -28,7 +37,7 @@ The repository is currently private and the official one-click Railway template 
 
 ## Multiuser edition
 
-SecondWatch combines Feed and Auction with passkey (FIDO2/WebAuthn) sign-up and sign-in. Google/Facebook are no longer standard login options; legacy OAuth is available only for recovering an existing account before adding a passkey. Without a configured public URL and session secret, the app starts in a local, single-user mode. With OAuth configured, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
+SecondWatch uses one personal feed with passkey (FIDO2/WebAuthn) sign-up and sign-in. Google/Facebook are no longer standard login options; legacy OAuth is available only for recovering an existing account before adding a passkey. Without a configured public URL and session secret, the app starts in a local, single-user mode. In authenticated mode, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
 
 ## Setup
 
@@ -41,16 +50,16 @@ SecondWatch combines Feed and Auction with passkey (FIDO2/WebAuthn) sign-up and 
 5. Provide a strong stable `SESSION_SECRET` via a secret manager, not git.
 6. In production point `WATCH_DATA_DIR` to a mounted persistent directory. The previous name `VINTED_WATCH_DATA_DIR` continues to work for existing installations, but new installations should use `WATCH_DATA_DIR`. Never run multiple independent app instances sharing the same JSON files. This is a **single-process** scanner.
 
-If neither OAuth nor a complete PUBLIC_URL/SESSION_SECRET pair is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure OAuth and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
+If neither OAuth nor a complete PUBLIC_URL/SESSION_SECRET pair is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure passkeys and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
 
 ## Passkey authentication (FIDO2 / WebAuthn)
 
-Passkeys can be used **completely independently**: a person may create a new account and later sign in using only a passkey. Google/Facebook authentication remains available as an alternative and is not required.
+Passkeys can be used **completely independently**: a person may create a new account and later sign in using only a passkey. Google/Facebook is recovery-only for existing accounts.
 
-1. To create a standalone account, select **Create account with a passkey** on the public landing page and confirm on the device. Alternatively, sign in with Google/Facebook and link a passkey to your existing account.
-2. Once signed in, open **Settings → Add a passkey (optional)** to enroll additional devices/passkeys, using biometrics, PIN, or compatible security keys.
+1. To create a standalone account, select **Create account with a passkey** on the public landing page and confirm on the device. For legacy accounts, use recovery and link a passkey to the existing account.
+2. Once signed in, open **Menu → Devices** to enroll additional devices/passkeys, using biometrics, PIN, or compatible security keys.
 3. On a later visit, choose **Sign in with a passkey**. The registered passkey restores the **same user ID and saved searches**.
-4. Registered passkeys are listed in Settings and can be removed, but the last passkey on a standalone account cannot be removed. **There is no email/password recovery for standalone passkey accounts. Losing every registered passkey can permanently lock you out.** Create an additional passkey on another device or a synced passkey manager before relying exclusively on this login method.
+4. Registered passkeys are listed in Devices and can be removed, but the last passkey on a standalone account cannot be removed. **There is no email/password recovery for standalone passkey accounts. Losing every registered passkey can permanently lock you out.** Create an additional passkey on another device or a synced passkey manager before relying exclusively on this login method.
 
 The server checks challenge, origin, relying-party ID, user verification, cryptographic signature, and authenticator counter using `@simplewebauthn/server`. Only public credential material is saved in `shared/passkeys.json` on the persistent data volume, not any private key. Registration challenges are one-use and expire after five minutes. Passkeys require a secure origin (**HTTPS**, or localhost in development) and a compatible browser. The RP ID is derived from `PUBLIC_URL`: switching domains invalidates previously enrolled passkeys for the new domain. Keep `PUBLIC_URL`, `SESSION_SECRET`, and the persistent volume stable. The one-time challenges live in the Node process, so this implementation is for **one instance only**.
 
@@ -74,11 +83,11 @@ SCAN_INTERVAL_SECONDS=180    # delay after a full scan cycle
 SCAN_DELAY_SECONDS=5         # delay between successive URL fetches
 ```
 
-Changes require restarting the server. Users still have their own **display names**, filters, and sound preferences. Identical searches are merged into one scan using a canonical catalog URL: volatile parameters (`time`, `search_id`, `page`), unknown trackers, and the ordering of parameters or repeated filter values do not produce new fetches. A `/brand/<id>-<slug>` link and the equivalent catalog brand filter share the same scan. Each user keeps the URL they originally added for the external-link button. Existing shared URLs are merged in memory and saved without discarding the historical images/listings when the process boots.
+Changes require restarting the server. Users still have their own **display names** and feed filters. Identical searches are merged into one scan using a canonical catalog URL: volatile parameters (`time`, `search_id`, `page`), unknown trackers, and the ordering of parameters or repeated filter values do not produce new fetches. A `/brand/<id>-<slug>` link and the equivalent catalog brand filter share the same scan. Each user keeps the URL they originally added for the external-link button. Existing shared URLs are merged in memory and saved without discarding the historical images/listings when the process boots.
 
 Canonicalization deliberately retains supported filters such as brand, size, price, category, colors, condition, and search text. Adding a newly supported Vinted filter requires adding its name to the explicit allowlist in `src/urls.ts` so different filters do not accidentally collapse.
 
-**Important difference:** `Clear cache & refetch` in multiuser mode requests a fresh scan for the requesting account but **does not delete shared images, first-seen IDs, or listing cache**. This protects other users. A shared-cache purge should only be available to a trusted server administrator. The UI text reflects this.
+**Important difference:** `Clear cache & refetch` in multiuser mode requests a fresh scan for the requesting account but **does not delete shared images, first-seen IDs, or listing cache**. This protects other users. A shared-cache purge should only be available to a trusted server administrator. This remains a compatibility API, not a user-facing cache control.
 
 Existing legacy single-user data at `~/.vinted-ink-monitor/state.json` is **not auto-imported into an arbitrary account**. Back it up and explicitly migrate it to the correct user if necessary.
 
@@ -87,7 +96,7 @@ Existing legacy single-user data at `~/.vinted-ink-monitor/state.json` is **not 
 - OAuth requires provider credentials, configured callback URLs, and HTTPS in production; third-party provider approval may be needed for general public availability.
 - Facebook account information and IDs are validated server-side; only name and derived opaque ID are kept.
 - JSON files + memory are intended for a single Node process. For multiple replicas/large scale, move users and subscriptions to SQLite/Postgres and use a distributed scan lock/queue.
-- The current `Clear cache` action preserves shared data. For accurate large-scale isolation, use per-user notification event history in a database.
+- The compatibility cache-refetch endpoint preserves shared data. For accurate large-scale isolation, use per-user notification event history in a database.
 - Vinted may restrict automated access under its terms. Check permissions before providing this as a public service.
 
 ## Cross-country scan grouping (IT + FR)
@@ -103,17 +112,17 @@ The scheduler is strictly sequential and only scans unique canonical URLs. All o
 ## Authentication fallback
 
 - **Neither OAuth nor PUBLIC_URL+SESSION_SECRET configured:** automatic local single-user mode; no login page, no sign-out button, localhost only by default. Persistent data lives under `users/<stable-local-id>/state.json` and the existing shared cache. Legacy searches from `ROOT/state.json` are imported on first local boot if the local account has no searches.
-- **PUBLIC_URL and a 32+ character SESSION_SECRET configured:** multiuser authentication with standalone passkey signup/login, even without any OAuth credentials. Configured Google and/or Facebook providers also remain available as optional alternatives.
+- **PUBLIC_URL and a 32+ character SESSION_SECRET configured:** multiuser authentication with standalone passkey signup/login, even without any OAuth credentials. Configured legacy providers are recovery-only.
 - Do not expose guest mode publicly: every visitor would be the same user.
 
 
-## Installable PWA and sharing Vinted searches
+## Installable PWA and following links
 
-Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install SecondWatch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → SecondWatch**. The app receives the URL through `/share-target`, validates it on the server, and uses the existing per-user `/api/watches` endpoint. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are saved across the OAuth redirect in that tab.
+Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install SecondWatch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → SecondWatch**. The app receives the URL through `/share-target`, validates it on the server, and opens the same follow flow as manual input and uses the existing per-user `/api/watches` endpoint for searches. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are preserved across the sign-in flow in that tab.
 
-iOS/iPadOS: Web Share Target is **not supported** by Safari home-screen web apps. Continue to use **Add search**, the desktop bookmarklet, or a separately configured Apple Shortcut accepting URLs from the iOS share sheet and opening the hosted HTTPS app's `/share-target?url=<URL-encoded-Vinted-link>`. The shortcut is a workaround, not a native PWA share target.
+iOS/iPadOS: Web Share Target is **not supported** by Safari home-screen web apps. Continue to use **+ → Follow a new feed or search**, the desktop bookmarklet, or a separately configured Apple Shortcut accepting URLs from the iOS share sheet and opening the hosted HTTPS app's `/share-target?url=<URL-encoded-Vinted-link>`. The shortcut is a workaround, not a native PWA share target.
 
-Only allowlisted Vinted HTTPS catalog and brand-page URLs are accepted. Item/product pages, external hosts, HTTP URLs, and malformed shares are rejected with a notice. The GET share route never modifies data; saving uses the authenticated POST endpoint. Every user keeps their own search display names while sharing the canonical scanner and image cache. An Android installation requires a reachable HTTPS origin and the manifest and service worker.
+Only allowlisted Vinted HTTPS catalog and brand-page URLs are accepted as searches. Individual item URLs are rejected as searches; ordinary public web links use source discovery or a post draft. The GET share route never modifies data; saving uses the authenticated POST endpoint. Every user keeps their own search display names while sharing the canonical scanner and image cache. An Android installation requires a reachable HTTPS origin and the manifest and service worker.
 
 
 ## GitHub and versioning
@@ -135,12 +144,12 @@ The application is not deployed merely by publishing the source to GitHub.
 The repository includes a `Dockerfile` based on the official Playwright image matching the pinned `playwright@1.58.0` package. This includes Chromium and required OS libraries; **do not install Chromium at application startup**. Railway should use the Dockerfile builder.
 
 1. In Railway, add a **persistent volume** to the SecondWatch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `WATCH_DATA_DIR` is absent. Alternatively set `WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
-2. Configure Google OAuth for public access and set `PUBLIC_URL=https://YOUR-DOMAIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SESSION_SECRET`. Do not enable public guest access.
+2. Set `PUBLIC_URL=https://YOUR-DOMAIN` and `SESSION_SECRET` for passkey authentication. Legacy OAuth credentials are only needed for existing-account recovery. Do not enable public guest access.
 3. Set public networking / target port to match the actual `PORT` environment variable. The app binds to `0.0.0.0` automatically on Railway.
 4. Deploy a **single replica**, because the scanner uses in-memory state and JSON files. Keep the data and the image cache on the mounted volume.
 5. Check the startup log: `Data: /data` (or your chosen mount). If it still shows `/root/.vinted-ink-monitor`, the volume was not configured correctly.
 
-**Important:** Files written to the old ephemeral path `/root/.vinted-ink-monitor` are not copied automatically to the volume. If a previous deployment's filesystem is gone, these files may not be recoverable. If the **same browser and account** still holds the old `localStorage` preview, the home page shows **Restore searches** when server-side subscriptions are empty. This restores search URLs and custom names, not old images or scan history. Switching between guest mode and Google OAuth also changes the identity and does not migrate guest searches into the Google account.
+**Important:** Files written to the old ephemeral path `/root/.vinted-ink-monitor` are not copied automatically to the volume. If a previous deployment's filesystem is gone, these files may not be recoverable. Switching between guest mode and Google OAuth also changes the identity and does not migrate guest searches into the Google account.
 
 Do not create a new volume expecting Railway to migrate data from an old container. Back up the volume before making potentially destructive changes.
 

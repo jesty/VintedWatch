@@ -1,21 +1,22 @@
-# SecondWatch Auction + Feed — integrated on main
+# SecondWatch — unified feed
 
-`main` includes the React-based Feed section integrated into the existing SecondWatch Node.js/TypeScript server and account system, inspired by the features and interaction of `jesty/social-engine-dev`.
+The React feed is integrated into the existing Node.js server and account system.
 
 ## User-facing design
 
-- The app remains **SecondWatch**, with **Actions** (current Vinted search monitoring) and **Social** (RSS/Atom timeline + personal microblogging).
-- Switch sections through the ☰ menu on either page; authenticated account and session are shared.
-- **Actions is unchanged functionally.** Its existing vanilla HTML frontend is intentionally retained to avoid an unnecessary scraper/UI migration. A future React migration can take place separately.
-- **Social** is built with React 19 and esbuild and styled with SecondWatch's `#7446D9` purple, light backgrounds, rounded cards, icons and typography.
-- Social profile, timeline, story viewer, text and media post/story creation, source discovery, native author following, source filtering and management are available under `/social`.
-- Social UI strings use the existing five-language i18n catalogue; browser language and local override continue to work.
+- Follow news, creators, podcasts, public profiles and Vinted searches in one timeline. The signed-in root opens `/social`.
+- Independent RSS and search icon toggles filter posts and stories. Both are enabled by default.
+- One post per search and scan with swipeable results; one story per search with its images in sequence. Missing story images show source initials in previews only; full-screen stories have a plain background.
+- Plus → Follow a new feed or search; pasted links, shared links and scanned URL QR codes use the same classification and follow flow.
+- Menu → Followed contains searchable source and search lists, openable URLs, editing, removal, update timestamps and individual errors. My profile is a separate menu item.
+- Timeline refreshes while open and renders cached posts in batches of 40. Phone push is planned, not implemented.
+- The React 19 interface uses esbuild, SecondWatch purple and the shared five-language catalogue.
 
 ## Backend and authentication
 
 - The existing SecondWatch HTTP server serves the precompiled Social SPA and `/api/social/*` APIs.
-- **One login and one user ID** across sections. Google, Facebook and independent FIDO2/WebAuthn passkeys continue to work as before.
-- Personal content is isolated under `ROOT/social/users/u_<id>.json`; existing Actions user state and `shared/searches.json` are unchanged.
+- **One login and one user ID**. Passkeys are standard; Google/Facebook are legacy recovery only.
+- Personal content is isolated under `ROOT/social/users/u_<id>.json`; existing search subscription state and `shared/searches.json` are unchanged.
 - The initial implementation uses atomic JSON writes plus per-user mutation serialization, matching SecondWatch's current persistence strategy. SQLite is recommended before scaling to many concurrent users and a public social graph.
 - A minimal offline timeline snapshot is cached in account-scoped browser storage. The full offline publishing queue from Social Engine is **not yet migrated**.
 
@@ -36,7 +37,7 @@ Uploaded images are compressed to WebP; short MP4 and WebM files are supported (
 
 ## RSS ingestion
 
-- Default sources come from Social Engine: Il Post, Repubblica, Gazzetta and antirez's YouTube RSS.
+- Sources are selected by each user.
 - Users can paste Substack publication **or article** links, Mastodon profile **or public post** links, Bluesky profile **or post** links, website or RSS/Atom URLs; the server chooses the source automatically and presents multiple candidates only if a site exposes several feeds. Tracking parameters on recognized social links are ignored so a post share follows the author, not an individual post.
 - Apple Podcasts show and episode-sharing links are normalized to the show and resolved to the original public RSS via the unauthenticated Apple iTunes Lookup API. Podcast RSS feeds also work directly regardless of listening app.
 - Spotify and Amazon Music show links do not reliably expose the RSS URL and are not promised as direct follows: use the original public RSS URL. No private API, simulated login or browser scraping is used.
@@ -61,7 +62,7 @@ The Dockerfile compiles `social/main.tsx` during build and `npm start` ensures t
 
 ## Before merging to production
 
-- Review UI on Android/iOS and desktop; confirm real passkey/OAuth sign-in on both sections.
+- Review UI on Android/iOS and desktop; confirm real passkey sign-in and legacy recovery.
 - Smoke-test public RSS/Atom with an external reader (e.g. Feedly, NetNewsWire, Miniflux or FreshRSS).
 - Review and harden arbitrary external RSS fetches against DNS rebinding/SSRF before broad public deployment, and add operation-wide rate limiting for feed discovery/upload.
 - Add a proper account migration/import flow for any Social Engine data previously saved only in `localStorage` on its separate domain.
@@ -69,4 +70,4 @@ The Dockerfile compiles `social/main.tsx` during build and `npm start` ensures t
 - Plan moderation/content-abuse policy and persistent file backup before opening a public microblogging service.
 - Consider a relational database (SQLite on Railway volume initially) for larger multiuser relationships and update consistency.
 
-The integration was reviewed and merged into `main` (PR #1); subsequent changes were synced (PR #3). Railway production now deploys from `main`. For future changes, follow the current CI and production verification procedures.
+The unified feed is being tested on `feature/unified-feed-auctions`, currently connected to Railway. `main` remains the intended release branch. Verify CI, deployment and real devices before merging.

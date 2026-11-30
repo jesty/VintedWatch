@@ -1,6 +1,6 @@
 # Install SecondWatch from its Docker image
 
-SecondWatch's GitHub Actions workflow publishes OCI/Docker images to **GitHub Container Registry (GHCR)**. The application contains **Feed** (following and publishing) and **Auction** (Vinted search monitoring).
+SecondWatch's GitHub Actions workflow publishes OCI/Docker images to **GitHub Container Registry (GHCR)**. The application provides one feed for following sources and Vinted searches and publishing personal posts.
 
 **Image:** `ghcr.io/jesty/secondwatch`
 

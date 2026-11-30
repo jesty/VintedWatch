@@ -31,14 +31,16 @@ try{
  const [actions,js,css,state,missing]=await Promise.all([
   get('/'),get('/social-app.js'),get('/social.css'),get('/api/me'),get('/social/u/'+'a'.repeat(40)+'/rss.xml')
  ]);
- assert.equal(actions.status,200,'Original Actions page must remain accessible');
- assert.match(actions.text,/SecondWatch/);
+ assert.equal(actions.status,200,'Signed-in root must open unified Feed');
+ assert.match(actions.text,/social-root/);
+ assert.match((await get('/auction')).text,/social-root/);
+ assert.match((await get('/?add='+encodeURIComponent('https://www.vinted.it/catalog?search_text=coat'))).text,/social-root/);
  assert.equal(js.status,200,'React bundle must be served');
  assert.ok(js.text.length>20_000);
  assert.equal(css.status,200);
  assert.equal(state.status,200,'SecondWatch auth is shared with Social routes');
  assert.equal(missing.status,404,'Nonexistent public feeds must not be invented');
- console.log('SecondWatch smoke passed: Actions, Social React, assets, shared session, public RSS routing');
+ console.log('SecondWatch smoke passed: unified Feed, legacy redirects, Social React, assets, shared session, public RSS routing');
 }finally{
  child.kill('SIGTERM');
  await pause(350);

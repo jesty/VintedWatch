@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText,obviousFeedLink} from './share.js';
+import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText,obviousFeedLink,classifyFollowLink,isExplicitFeedLink} from './share.js';
 
 test('Android shares a filtered catalog URL',()=>{
  const p=new URLSearchParams({title:'Kapital',text:'Check this out!',url:'https://www.vinted.it/catalog?brand_ids%5B%5D=576107&order=newest_first'});
@@ -43,4 +43,20 @@ test('share routing preserves a caption and distinguishes feed URLs from web pag
  assert.equal(obviousFeedLink('https://www.youtube.com/@antirez'),true);
  assert.equal(obviousFeedLink('https://www.youtube.com/@antirez'),true);
  assert.equal(obviousFeedLink('https://example.org/articles/hello'),false);
+});
+
+test('manual paste, QR and Android share use the same classification',()=>{
+ for(const [url,kind] of [
+  ['https://www.vinted.it/catalog?search_text=coat','search'],
+  ['https://www.vinted.fr/brand/15357386-graphzero','search'],
+  ['https://www.vinted.it/items/123','unsupported-vinted'],
+  ['https://example.org/feed.xml','web'],
+  ['https://example.org/articles/hello','web']
+ ]){
+  assert.equal(classifyFollowLink(new URLSearchParams({url}))?.kind,kind);
+  assert.deepEqual(classifyFollowLink(new URLSearchParams({url})),classifyFollowLink(new URLSearchParams({text:'Look '+url})));
+ }
+ assert.equal(classifyFollowLink(new URLSearchParams({url:'javascript:alert(1)'})),null);
+ assert.equal(isExplicitFeedLink('https://www.youtube.com/@antirez'),true);
+ assert.equal(isExplicitFeedLink('https://www.youtube.com/watch?v=abc'),false);
 });
