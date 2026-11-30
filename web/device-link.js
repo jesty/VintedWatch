@@ -58,7 +58,7 @@
   const left=Math.max(0,Math.ceil((pair.expiresAt-Date.now())/1000));
   seconds.textContent=String(left);
   try{
-   const response=await fetch('/api/devices/status?'+new URLSearchParams({id:pair.id,secret:pair.secret}),{cache:'no-store'});
+   const response=await fetch('/api/devices/status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pair.id,secret:pair.secret}),cache:'no-store'});
    const info=await response.json();
    if(!response.ok)throw Error(info.error||'Link expired');
    if(info.status==='approved'){
