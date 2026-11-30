@@ -236,9 +236,11 @@ async function main(){ensureAuthConfig();
    const image=await QRCode.toDataURL(qrUrl,{width:320,margin:3,errorCorrectionLevel:'M'});
    json(res,201,{...pending,qr:image,existingSession:!!previous});return;
   }
-  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/status'){
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/status'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
    try{
-    const status=deviceLinkStatus(url.searchParams.get('id')||'',url.searchParams.get('secret')||'');
+    const status=deviceLinkStatus(String(input.id||''),String(input.secret||''));
     json(res,200,status);
    }catch(error){json(res,410,{error:(error as Error).message})}
    return;
