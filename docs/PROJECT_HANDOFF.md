@@ -101,6 +101,19 @@ These are **not claims of completed deployment or full device test**:
 - The immediate actions are follow by URL and public feeds, not a claim that the full open-source/self-hosting/algorithm/ADV roadmap is already implemented. Keep the closing "Not a promise to change the internet overnight" qualification.
 - Translations in `web/i18n.js`; regression assertion in `src/help-landing.test.ts`.
 
+## Login modernization: passkeys first, legacy OAuth recovery only (2026-11-30)
+
+- The user requested removing **Google and Facebook as normal authentication choices** while **not breaking access to any pre-existing Auction and Feed account data**. The public homepage and Help now show only passkey sign-up/sign-in and device pairing as standard methods.
+- Existing sessions signed with Google/Facebook remain valid until normal cookie expiration; existing identity IDs and all user data stay untouched. Do **not** forcibly log them out, delete OAuth account files, or change account IDs.
+- The homepage includes a discreet **Recover an existing account** link only if a legacy provider is configured. `GET /auth/recover` is a localized recovery-only page that offers the original providers for *existing* accounts and instructs the user to register a passkey on the same account before signing out. This path is temporary so existing users do not get locked out.
+- OAuth callback `src/auth.ts:oauthFinish` accepts an asynchronous existing-account verifier that executes **before** creating a new signed session. `src/server.ts` checks existing Auction user folders, WebAuthn passkeys, and `ROOT/social/users/<id>.json` for Feed-only accounts. OAuth callbacks **may not create new accounts**. The algorithm generating OAuth account IDs remains unchanged (`sha256(provider:subject)`); do not change it.
+- `social/devices.tsx` detects an active legacy session and shows an explicit warning to add a passkey before sign-out. WebAuthn registration under the existing session writes a credential owned by the *same* account ID, so future passkey logins use original posts, follows and searches.
+- Keep the fallback recovery option until all old users have migrated. The user asked to *remove Google/Facebook authentication*; once an explicit migration/sunset plan exists and affected users have moved, remove OAuth credentials and recovery endpoints separately. Never silently strand users without a passkey.
+- Homepage & Help are the same `web/help.html` template for visitors. They use `web/i18n.js` to choose browser language automatically (Italian, English, French, Spanish, Portuguese), with a flag picker at top right; user-selected language is saved in `secondwatch-language`. Also show language picker in legacy recovery.
+- Previously missing provider logos were loaded from `cdn.simpleicons.org`, which was blocked by the homepage CSP `img-src 'self' data:`. Feed provider icons are now **inline branded SVG** instead of remote images; do not reintroduce external images without proper security review.
+- Shared three-step onboarding with step 2 **Copy or Share the URL** lives after homepage claim before Feed and Auction. Browser bookmarklet uses `/share-target?url=` and supports both Feed discovery and Vinted Auction; ambiguous non-Vinted links ask the user.
+- `src/help-landing.test.ts` covers the homepage distinction, provider icons, translations, bookmarklet and legacy recovery. Run all CI checks for the final commit.
+
 ## Architecture / file lookup
 
 | Concern | Files |
