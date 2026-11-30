@@ -85,6 +85,15 @@ These are **not claims of completed deployment or full device test**:
 - English source UI with translations in `web/i18n.js`. Preserve the non-affiliation notice for Vinted and ensure provider logos represent examples, not affiliations/endorsements.
 - Regression checks in `src/help-landing.test.ts`; they verify product clarity, animation, examples, disclaimers, future-vs-current labels. If editing the help page, keep animation accessible and responsive.
 
+### Homepage refresh: Feed first, fictional news demo, mobile navigation
+
+- User explicitly requested the claim **"Your interest, your data. Everything in a safe place."**. Keep this copy until the user chooses a different English version; note the stylistic suggestion that plural "interests" is more idiomatic and "safe" could be too strong a security claim. The claim is in a global opening section, `#welcome`.
+- On the public homepage/Help `web/help.html`, the order is now **global claim → Feed section (`#social`) → Auction animated hero (`#auction`) → Auction instructions (`#how`, `#shortcuts`) → unified CTA**. The pre-existing Auction animation and its instructions remain mostly intact.
+- Two top chips **Feed · Follow news & creators** and **Auction · Watch Vinted searches** are always side-by-side (CSS `flex-wrap:nowrap` and `overflow-x:auto` on narrow screens) and appear **above** the claim.
+- The previous real publication example (la Repubblica) was deliberately removed from the public landing and the animated demo uses the **fictional** URL `https://www.myfaken.ews`. Do not insert this fictional domain into backend source discovery or claim it has a real public RSS endpoint. The news → Share → Feed onboarding demo is labeled illustrative, and its visual content and site name are entirely fictional.
+- The actual supported-source example list uses logos for Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, plus RSS/Atom. The real publication has been removed. The user's request for a similar video was satisfied by an inline looping CSS animation, with Replay/reduced-motion support; a separate video file is not needed unless explicitly requested.
+- Keep honest future-only tags on public release, algorithm controls, self-hosting and advertising management; do not imply those are shipped.
+
 ## Architecture / file lookup
 
 | Concern | Files |
