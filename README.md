@@ -9,10 +9,10 @@ SecondWatch can also be installed from the project's Docker image, built from th
 **Image:** `ghcr.io/jesty/secondwatch`
 
 ```bash
-docker pull ghcr.io/jesty/secondwatch:feature
+docker pull ghcr.io/jesty/secondwatch:main
 ```
 
-The `:feature` tag follows the current feature branch and is **not a stable release**. Every published build also has an immutable-by-convention `:sha-<commit>` tag. The `:latest` and semantic-version tags are reserved for tagged releases (`v1.2.3` etc.), not for daily development builds.
+The `:main` tag follows the current `main` branch and is **not a stable release**. Every published build also has an immutable-by-convention `:sha-<commit>` tag. The `:latest` and semantic-version tags are reserved for tagged releases (`v1.2.3` etc.), not for daily development builds.
 
 **Important:** GHCR packages are initially private by default. Until the owner changes the image package's visibility to **Public** in GitHub Package settings, anonymous `docker pull` will fail; the example above is usable by everyone **only after the package is published and made public**. No real image is claimed available before its publish workflow succeeds.
 
@@ -24,7 +24,7 @@ SecondWatch is designed to be deployable as a **single Railway service** from th
 
 **[Railway self-hosting and template setup guide](docs/DEPLOY_RAILWAY.md)** — includes the exact variable values and first-run checklist.
 
-The repository is currently private and the official one-click Railway template **has not been published**. After the repository is made public and a release branch is selected, the template can use this GitHub source directly. We will add the real **Deploy on Railway** button only after the template is tested and assigned a URL.
+The repository is currently private and the official one-click Railway template **has not been published**. After the repository is made public, the template can use the `main` branch of this GitHub source directly. We will add the real **Deploy on Railway** button only after the template is tested and assigned a URL.
 
 ## Multiuser edition
 
