@@ -94,6 +94,13 @@ These are **not claims of completed deployment or full device test**:
 - The actual supported-source example list uses logos for Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, plus RSS/Atom. The real publication has been removed. The user's request for a similar video was satisfied by an inline looping CSS animation, with Replay/reduced-motion support; a separate video file is not needed unless explicitly requested.
 - Keep honest future-only tags on public release, algorithm controls, self-hosting and advertising management; do not imply those are shipped.
 
+### Open-web mission statement in Feed landing
+
+- The user explicitly requested a small, opinionated manifesto explaining **the project's perspective** that platform capitalism successfully absorbed parts of the open web, moving independent communities into privately controlled platforms, and that SecondWatch aims, on a small scale, to return some control to people who create, read and share.
+- `web/help.html` includes the manifesto in `#social .feed-principles .feed-manifesto`, under "WHY WE'RE BUILDING THIS", with introductory **"We believe"** wording to distinguish the project's interpretation from settled or objectively established fact.
+- The immediate actions are follow by URL and public feeds, not a claim that the full open-source/self-hosting/algorithm/ADV roadmap is already implemented. Keep the closing "Not a promise to change the internet overnight" qualification.
+- Translations in `web/i18n.js`; regression assertion in `src/help-landing.test.ts`.
+
 ## Architecture / file lookup
 
 | Concern | Files |
