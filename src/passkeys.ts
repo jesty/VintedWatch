@@ -111,7 +111,7 @@ export async function registrationOptions(identity:Identity,res:ServerResponse){
  issueChallenge(res,{kind:'register',challenge:options.challenge,userId:identity.id});
  return options;
 }
-export async function verifyRegistration(identity:Identity,req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON){
+export async function verifyRegistration(identity:Identity,req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON,deviceName?:string){
  const challenge=takeChallenge(req,res,'register');
  if(challenge.userId!==identity.id)throw Error('Passkey registration belongs to another account');
  const result=await verifyRegistrationResponse({
@@ -126,7 +126,7 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
   id:credential.id,userId:identity.id,userName:identity.name,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),
   counter:credential.counter,transports:credential.transports,
-  createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),name:'New device',
+  createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),name:typeof deviceName==='string'&&deviceName.trim()?deviceName.trim().slice(0,60):'New device',
  });
  try{await persist()}catch(error){keys.pop();throw error}
  return credential.id;
