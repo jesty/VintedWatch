@@ -25,7 +25,9 @@ Every installation must use **its own** independent settings:
 | --- | --- |
 | `PUBLIC_URL=https://your-domain.example` | Must match the HTTPS origin used by browsers and passkeys |
 | `SESSION_SECRET=<random-secret>` | Generate a unique stable random secret of at least 32 characters; do not copy any existing instance's secret |
-| `VINTED_WATCH_DATA_DIR=/data` | All user data, passkeys, posts, media and scans on the persistent volume |
+| `WATCH_DATA_DIR=/data` | All user data, passkeys, posts, media and scans on the persistent volume |
+
+The legacy environment variable `VINTED_WATCH_DATA_DIR` is still accepted for existing deployments; do not move the volume or rename the underlying data directory when changing the variable name.
 | `OPEN_BROWSER=0` | Do not launch an interactive browser on the server |
 
 Generate a secret locally, for example `openssl rand -hex 32`. Put it in a private environment file or your hosting provider's secret manager; never check it into git or paste it into public logs.
@@ -44,7 +46,7 @@ docker run -d --name secondwatch --restart unless-stopped \
   -e PORT=3000 \
   -e PUBLIC_URL=https://secondwatch.example.com \
   -e SESSION_SECRET="<replace-with-your-unique-64-character-hex-secret>" \
-  -e VINTED_WATCH_DATA_DIR=/data \
+  -e WATCH_DATA_DIR=/data \
   -e OPEN_BROWSER=0 \
   -v secondwatch_data:/data \
   ghcr.io/jesty/secondwatch:feature
@@ -63,7 +65,7 @@ See [GitHub: package visibility](https://docs.github.com/en/packages/learn-githu
 
 ### Host a copy on other services
 
-- **Railway:** choose **Deploy from Docker Image** using `ghcr.io/jesty/secondwatch:<tag>`, attach a persistent volume at `/data`, create a Railway HTTPS domain, and set `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `VINTED_WATCH_DATA_DIR=/data` and a generated `SESSION_SECRET`. The [GitHub-source Railway template guide](DEPLOY_RAILWAY.md) is a separate option.
+- **Railway:** choose **Deploy from Docker Image** using `ghcr.io/jesty/secondwatch:<tag>`, attach a persistent volume at `/data`, create a Railway HTTPS domain, and set `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `WATCH_DATA_DIR=/data` and a generated `SESSION_SECRET`. The [GitHub-source Railway template guide](DEPLOY_RAILWAY.md) is a separate option.
 - **Render:** use a **web service** backed by the public GHCR image, add a **persistent disk** at `/data` on a plan that supports disks, configure an HTTPS Render domain and the same environment variables. Persistent disks and deployment behavior depend on Render plan; use one instance.
 - **Fly.io:** deploy the GHCR image to a single Fly Machine, mount a Fly Volume at `/data` (do not rely on the ephemeral root filesystem), configure the web service's internal port as 3000, and set the stable app URL in `PUBLIC_URL`. Volumes are region-bound: back them up.
 - **Coolify:** configure a Docker Image-based application with the GHCR image, a persistent volume at `/data`, a HTTPS domain and `PUBLIC_URL` matching it. Keep one replica. Docker Compose/self-managed VPS with Caddy is also possible.

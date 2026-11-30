@@ -27,10 +27,12 @@ Configure **service variables** in the template editor:
 | --- | --- | --- |
 | `PUBLIC_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | Railway substitutes the hostname of **the user's newly created service**. A bare hostname is not enough. |
 | `SESSION_SECRET` | `${{secret(64)}}` | Railway template secret generator; every installation needs an independent strong secret. |
-| `VINTED_WATCH_DATA_DIR` | `/data` | Must exactly match the persistent volume mount point. |
+| `WATCH_DATA_DIR` | `/data` | Must exactly match the persistent volume mount point. |
 | `OPEN_BROWSER` | `0` | No interactive browser launch on a server. |
 | `SCAN_INTERVAL_SECONDS` | `180` | Optional starting scan cadence. |
 | `SCAN_DELAY_SECONDS` | `5` | Optional delay between scans. |
+
+**What is `SESSION_SECRET`?** SecondWatch uses it to cryptographically sign and verify the browser's authenticated session cookie. It is not a passkey, not a password and not stored in a user's device; each deployment must generate its own random value. **Keep it unchanged across restarts/redeploys:** rotating it signs users out (previous cookies become invalid) but does not erase the stored profiles, watches or passkeys. Store it as a secret, never in the GitHub repository.
 
 **Do not copy** the production `SESSION_SECRET`, OAuth secrets, credentials, data volume or account files into the template. Do not set `VINTED_WATCH_ALLOW_GUEST_REMOTE=1`; production access should require passkeys. Do not configure Google or Facebook for new installs. Avoid adding `.env` files containing secrets to the repository.
 
@@ -38,7 +40,7 @@ Railway defines `RAILWAY_PUBLIC_DOMAIN` as a hostname, not a full URL, and can g
 
 ### Why the volume is required
 
-The app writes JSON, image caches, public profile files, uploaded media and passkey metadata to the application data directory. These files are **not** safely stored in a stateless Docker container. The default `src/multi-store.ts` path uses `VINTED_WATCH_DATA_DIR`, then Railway's `RAILWAY_VOLUME_MOUNT_PATH`, then a local development directory.
+The app writes JSON, image caches, public profile files, uploaded media and passkey metadata to the application data directory. These files are **not** safely stored in a stateless Docker container. The default `src/multi-store.ts` path uses `WATCH_DATA_DIR` first, then the legacy `VINTED_WATCH_DATA_DIR` (to preserve older installations), then Railway's `RAILWAY_VOLUME_MOUNT_PATH`, then a local development directory.
 
 A missing/misconfigured volume risks data loss during redeployment. Back up the volume before upgrades; also back up the **stable** `SESSION_SECRET` securely. Do not use multiple replicas with the same JSON store.
 
