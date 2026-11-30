@@ -281,7 +281,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 .feed-jump a{flex:0 0 auto;white-space:nowrap;line-height:1.35}
 .sw-main-claim{text-align:center;padding-top:58px;padding-bottom:64px}
 .sw-main-claim>.eyebrow{display:block;margin-bottom:13px}
-.sw-main-claim h1{text-align:left;font-size:clamp(35px,5.1vw,65px);line-height:1.085;max-width:930px;margin:0 auto 20px;letter-spacing:-.06em}
+.sw-main-claim h1{font-size:clamp(35px,5.1vw,65px);line-height:1.085;max-width:930px;margin:0 auto 20px;letter-spacing:-.06em}
 .sw-main-claim p{font-size:clamp(15px,1.55vw,19px);max-width:720px;color:#756785;margin:0 auto;line-height:1.7}
 .sw-claim-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:11px;margin-top:27px}
 #social{scroll-margin-top:20px}
@@ -362,29 +362,14 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 @media(max-width:480px){.sw-host-grid{grid-template-columns:1fr}.sw-host-card{padding:18px}.sw-host-card h3{margin-top:11px}.sw-host-card p{margin-bottom:13px}.sw-selfhost-head h2{font-size:31px}}
 
 .demo-filter-pair{display:flex;gap:4px;align-items:center}.demo-filter-pair span{display:inline-grid;place-items:center;background:#7446d9;color:#fff;border-radius:4px;min-width:19px;height:20px;font-size:13px}.demo-header-actions{color:#7446d9;font-weight:800}.feed-demo-appbar,.story-appbar{justify-content:space-between}
-
-/* The tutorial text and its animation switch as a single slide. */
-.demo-carousel{margin:64px 0 0;scroll-margin-top:24px}
-.demo-carousel .demo-slide{margin:0;min-width:0}
-.demo-carousel .demo-slide[hidden]{display:none!important}
-.demo-carousel .feed-share-copy h3{font-size:clamp(25px,3vw,34px);line-height:1.15;margin:10px 0 15px}
-.demo-carousel .hero-visual{margin:0;width:100%;max-width:none;transform:none}
-.demo-controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:20px auto 0}
-.demo-controls button{border:1px solid #dfd1f2;color:#6843a5;border-radius:10px;background:#fff;padding:9px 13px;font-size:13px;font-weight:750;cursor:pointer}
-.demo-controls button[aria-pressed="true"]{background:#7446d9;border-color:#7446d9;color:#fff}
-.demo-controls button:focus-visible{outline:2px solid #7446d9;outline-offset:3px}
-@media(min-width:801px){.demo-carousel .demo-slides{min-height:490px}}
-@media(max-width:800px){.demo-carousel{margin-top:42px}.demo-controls{gap:5px}.demo-controls button{padding:8px 9px;font-size:11px}}
-.publish-demo-stage{min-height:405px;border-radius:16px;background:radial-gradient(circle at 70% 20%,#fff,#ece5f8 70%);display:grid;place-items:center;padding:20px}.publish-demo-stage .feed-post-preview{width:min(100%,320px)}.publish-demo-playing .publish-progress span{animation:sw-feed-progress 12s linear infinite}.publish-demo-playing .feed-post-preview{animation:sw-publish-card 12s ease-in-out infinite}@keyframes sw-publish-card{0%{opacity:.25;transform:translateY(12px)}10%,100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.publish-demo-playing .feed-post-preview,.publish-demo-playing .publish-progress span{animation:none!important}.publish-progress span{width:100%}}
-.demo-carousel .demo-stage-toggle{position:relative;cursor:pointer;touch-action:manipulation}.demo-stage-toggle:focus-visible{outline:2px solid #7446d9;outline-offset:3px}.demo-carousel .demo-slide[data-paused="true"] *{animation-play-state:paused!important}.demo-play-feedback{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;transition:opacity .15s}.demo-play-feedback.visible{opacity:1}.demo-play-feedback svg{width:64px;height:64px;padding:17px;border-radius:50%;background:#24133dc9;color:white;box-shadow:0 6px 25px #0003}@media(prefers-reduced-motion:reduce){.demo-play-feedback{transition:none}}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
-<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
-<main>
+<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches">Searches</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
+<main><div class="wrap feed-jump" aria-label="Things to follow"><a href="#social">◉ News &amp; creators</a><a href="#searches">⌕ Follow searches</a></div>
 <section class="wrap sw-main-claim" id="welcome" aria-label="SecondWatch introduction">
  <span class="eyebrow">SECONDWATCH · FOLLOW WHAT MATTERS</span>
- <h1>Your interest,<br>Your algorithm,<br>Your data.<br>Everything in a good place.</h1>
+ <h1>Your interest, your algorithm, your data.<br>Everything in a good place.</h1>
  <p>Follow news, creators, podcasts and Vinted searches in one personal timeline. Follow a search just like a website or a creator.</p>
- <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#searches" data-demo-select="1">Follow searches ↓</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
+ <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#searches">Follow searches ↓</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
 </section>
 <section class="section feed-section" id="social"><div class="wrap">
  <div class="feed-intro-grid">
@@ -409,13 +394,11 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
    <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
   </div>
  </div>
- <section class="demo-carousel" id="tutorials" aria-label="Interactive tutorials" aria-roledescription="carousel">
- <div class="demo-slides">
-  <div class="demo-slide feed-share-showcase" data-demo-slide="news" id="share-link">
+ <div class="feed-share-showcase">
   <div class="feed-share-copy">
    <span class="eyebrow">Just share a link</span>
    <h3>Found a news site? Share it to Feed.</h3>
-   <p>On Android, install SecondWatch as a PWA, open a news website, tap your browser's <strong>Share</strong> action and choose <strong>SecondWatch</strong>. Feed discovers followable sources and adds them to your list. You can also paste the link in <strong>+</strong> or use the <a href="/help#desktop">SecondWatch bookmarklet</a> from a desktop browser.</p>
+   <p>On Android, install SecondWatch as a PWA, open a news website, tap your browser's <strong>Share</strong> action and choose <strong>SecondWatch</strong>. Feed discovers followable sources and adds them to your list. You can also paste the link in <strong>+</strong> or use the <a href="#desktop">SecondWatch bookmarklet</a> from a desktop browser.</p>
    <p class="feed-smallprint">Already following that source? You can create a post instead. If a link is ambiguous, Feed asks whether you want to follow it or publish it.</p>
    <div class="feed-sequence" aria-hidden="true"><span>1 · Open a site</span><span>2 · Share</span><span>3 · Follow</span></div>
   </div>
@@ -458,7 +441,31 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
    <p class="feed-demo-disclaimer">Fictional news website · Illustrative animation. The share menu varies by device and browser.</p>
   </div>
  </div>
-  <div class="demo-slide feed-share-showcase" data-demo-slide="search" id="searches" hidden><div class="feed-share-copy"><span class="eyebrow">Follow searches</span><h3>Follow a search like a creator.<br>New matches in your feed.</h3><p>Copy a Vinted catalog or brand search URL with your filters. New matches appear as posts, grouped by search and scan, with swipeable photos and details. Each search has a story with its images in sequence.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent service · Not affiliated with third-party brands or websites</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
+ <div class="feed-create">
+  <div class="feed-create-content">
+   <span class="eyebrow">And you can publish, too</span>
+   <h3>Your space to post. Your audience to build.</h3>
+   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
+   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
+   <a class="button" href="/social/create">Create your first post</a>
+  </div>
+  <div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div>
+ </div>
+ <div class="feed-principles">
+  <span class="eyebrow">The idea behind SecondWatch</span>
+  <h3>Social, without handing over the steering wheel.</h3>
+  <div class="feed-manifesto"><span class="feed-manifesto-label">WHY WE'RE BUILDING THIS</span><p>We believe today's social platforms are the result of a successful attempt by platform capitalism to absorb the open web: a shared space of independent sites, conversations and communities has increasingly become a set of private spaces controlled by a few companies. SecondWatch is our small attempt to put things back where they belong—in the hands of the people who read, create and share.</p><p class="feed-manifesto-note">Not a promise to change the internet overnight. A place to start: follow sources by link, publish your own content, and keep the open web in the picture.</p></div>
+  <p class="lede">You decide which sources matter. Today, Feed is built around the subscriptions you select. Our direction is a social experience where you control the algorithm, retain control of your content and choose how—and where—to run the service.</p>
+  <div class="feed-principle-grid">
+   <article><span aria-hidden="true">◉</span><strong>Your sources, your timeline</strong><p>Choose who and what to follow today. User-configurable ranking and algorithms are on the roadmap.</p><small class="feed-feature-label">Following available · Algorithm controls planned</small></article>
+   <article><span aria-hidden="true">⌘</span><strong>Open source, self-hosting</strong><p>Built with portability in mind. A public open-source release and easy self-hosting are part of the project vision.</p><small class="feed-feature-label">Planned · Not yet publicly released</small></article>
+   <article><span aria-hidden="true">↗</span><strong>Your content. Your data.</strong><p>Your posts already have open RSS, Atom and JSON feeds. Easier export and stronger data portability are goals for upcoming releases.</p><small class="feed-feature-label">Public feeds available · Export tools planned</small></article>
+   <article><span aria-hidden="true">✦</span><strong>Advertising on your terms</strong><p>The goal isn’t to promise an ad-free world: the long-term goal is to let people who run the service choose whether and how to manage ads.</p><small class="feed-feature-label">Future concept · Not available yet</small></article>
+  </div>
+ </div>
+</div></section>
+<section class="section soft" id="how"><div class="wrap"><span class="eyebrow">Getting started · One feed</span><h2>Three steps. That's it.</h2><p class="lede">Share or paste a link to follow a news source, creator, podcast or Vinted search in the same feed.</p><div class="steps"><article class="step"><div class="step-num">01</div><h3>Find something worth following</h3><p>Open a news site, a creator or podcast page, or a Vinted search with your favorite filters.</p></article><article class="step"><div class="step-num">02</div><h3>Copy or Share the URL</h3><p>Copy and paste the link in SecondWatch, share it from a supported mobile browser, or use the desktop bookmarklet. SecondWatch checks what kind of link it is.</p></article><article class="step"><div class="step-num">03</div><h3>Read, watch or publish</h3><p>SecondWatch follows supported sources and searches, or prepares a post from the link. If a link is ambiguous, you choose what to do.</p></article></div></div></section>
+<section class="wrap hero" id="searches"><div><h1>Follow a search like a creator.<br>New matches in your feed.</h1><p>Copy a Vinted catalog or brand search URL with your filters. New matches appear as posts, grouped by search and scan, with swipeable photos and details. Each search has a story with its images in sequence.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
  <div class="story-topline"><span class="story-kicker"><span class="story-pulse"></span> SEE HOW IT WORKS</span><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
  <div class="story-stage">
   <!-- One reusable original vector sneaker; only the shoe colors change. -->
@@ -495,49 +502,13 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <div class="story-progress" aria-hidden="true"><span></span></div>
  <p class="story-accessible">Illustrative animation: a browser shows a fictional marketplace called eVay. A search for blue running shoes displays red, black and grey running shoes instead. The user taps the three-dot browser menu, selects Share, and chooses SecondWatch to save the search URL. A few days later, a pair of blue running shoes appears in the SecondWatch feed. This is a fictional example, not a promise of results.</p>
  <span class="visual-note">Fictional eVay marketplace · illustrative demo (Android-style sharing)</span>
-</div></div>
-  <div class="demo-slide feed-share-showcase" data-demo-slide="publish" id="publish" hidden>
-  <div class="feed-create-content feed-share-copy">
-   <span class="eyebrow">And you can publish, too</span>
-   <h3>Your space to post. Your audience to build.</h3>
-   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
-   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
-   <a class="button" href="/social/create">Create your first post</a>
-  </div>
-  <div class="feed-demo-shell" id="publishDemo"><div class="feed-demo-top"><span><span class="feed-demo-led"></span> HOW FEED WORKS</span><button type="button" id="publishReplay">↻ Replay</button></div><div class="publish-demo-stage"><div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div></div><div class="feed-demo-progress publish-progress" aria-hidden="true"><span></span></div></div>
- </div>
- </div>
- <div class="demo-controls" role="group" aria-label="Tutorial controls">
-  <button type="button" data-demo-select="0" aria-pressed="true">Just share a link</button>
-  <button type="button" data-demo-select="1" aria-pressed="false">Follow searches</button>
-  <button type="button" data-demo-select="2" aria-pressed="false">And you can publish, too</button>
- </div>
-</section>
 </div></section>
-<!--HELP_ONLY_START-->
-<section class="section" id="principles"><div class="wrap">
- <div class="feed-principles">
-  <span class="eyebrow">The idea behind SecondWatch</span>
-  <h3>Social, without handing over the steering wheel.</h3>
-  <div class="feed-manifesto"><span class="feed-manifesto-label">WHY WE'RE BUILDING THIS</span><p>We believe today's social platforms are the result of a successful attempt by platform capitalism to absorb the open web: a shared space of independent sites, conversations and communities has increasingly become a set of private spaces controlled by a few companies. SecondWatch is our small attempt to put things back where they belong—in the hands of the people who read, create and share.</p><p class="feed-manifesto-note">Not a promise to change the internet overnight. A place to start: follow sources by link, publish your own content, and keep the open web in the picture.</p></div>
-  <p class="lede">You decide which sources matter. Today, Feed is built around the subscriptions you select. Our direction is a social experience where you control the algorithm, retain control of your content and choose how—and where—to run the service.</p>
-  <div class="feed-principle-grid">
-   <article><span aria-hidden="true">◉</span><strong>Your sources, your timeline</strong><p>Choose who and what to follow today. User-configurable ranking and algorithms are on the roadmap.</p><small class="feed-feature-label">Following available · Algorithm controls planned</small></article>
-   <article><span aria-hidden="true">⌘</span><strong>Open source, self-hosting</strong><p>Built with portability in mind. A public open-source release and easy self-hosting are part of the project vision.</p><small class="feed-feature-label">Planned · Not yet publicly released</small></article>
-   <article><span aria-hidden="true">↗</span><strong>Your content. Your data.</strong><p>Your posts already have open RSS, Atom and JSON feeds. Easier export and stronger data portability are goals for upcoming releases.</p><small class="feed-feature-label">Public feeds available · Export tools planned</small></article>
-   <article><span aria-hidden="true">✦</span><strong>Advertising on your terms</strong><p>The goal isn’t to promise an ad-free world: the long-term goal is to let people who run the service choose whether and how to manage ads.</p><small class="feed-feature-label">Future concept · Not available yet</small></article>
-  </div>
- </div>
-</div></section>
-<!--HELP_ONLY_END-->
-<section class="section soft" id="how"><div class="wrap"><span class="eyebrow">Getting started · One feed</span><h2>Three steps. That's it.</h2><p class="lede">Share or paste a link to follow a news source, creator, podcast or Vinted search in the same feed.</p><div class="steps"><article class="step"><div class="step-num">01</div><h3>Find something worth following</h3><p>Open a news site, a creator or podcast page, or a Vinted search with your favorite filters.</p></article><article class="step"><div class="step-num">02</div><h3>Copy or Share the URL</h3><p>Copy and paste the link in SecondWatch, share it from a supported mobile browser, or use the desktop bookmarklet. SecondWatch checks what kind of link it is.</p></article><article class="step"><div class="step-num">03</div><h3>Read, watch or publish</h3><p>SecondWatch follows supported sources and searches, or prepares a post from the link. If a link is ambiguous, you choose what to do.</p></article></div></div></section>
-<!--HELP_ONLY_START-->
+
 <section class="section soft" id="manage-followed"><div class="wrap"><span class="eyebrow">Make the feed yours</span><h2>Manage what you follow</h2><p class="lede">The two icons at the top are independent filters: RSS shows sources, the search icon shows searches. Turn both on to see everything. The filters apply to posts and stories.</p><div class="steps"><article class="step"><div class="step-num">◔</div><h3>Followed sources</h3><p>Open the menu and choose Followed. Find sources by name or URL, open their links, edit their names or remove them.</p></article><article class="step"><div class="step-num">⌕</div><h3>Followed searches</h3><p>Manage saved searches the same way. Use the plus button to follow a new feed or search.</p></article><article class="step"><div class="step-num">◷</div><h3>Update times and errors</h3><p>Both lists show the last fetch, estimated next fetch and individual update errors when available. Filter to see only errors. The feed refreshes while open and reveals more posts as you scroll.</p></article></div></div></section>
 <section class="section" id="shortcuts"><div class="wrap"><span class="eyebrow">Browser shortcuts · One feed</span><h2>Share a link from anywhere</h2><p class="lede">Use the same follow flow everywhere: paste, share, scan or use the bookmarklet.</p><div class="guide-cards">
 <article class="guide" id="mobile"><div class="guide-head"><span class="step-num">▣</span><h3>On mobile</h3></div><p><strong>Install SecondWatch as an app.</strong> On compatible Android browsers, you can share a news site, podcast or Vinted search directly to SecondWatch.</p><div class="preview"><div class="preview-label">Illustrative Android share-sheet preview</div><div class="phone"><div class="phone-top"></div><div class="phone-url">vinted.it/catalog?brand_ids...</div><div class="share-row"><span>Search results</span><span class="share-icon" aria-label="Share">↗</span></div><div class="share-sheet"><div class="tiny" style="margin-bottom:8px">Share link with…</div><div class="share-choice"><img src="/icon.svg" alt="">SecondWatch</div></div></div></div><ol><li>Open SecondWatch in Chrome on Android and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>, if offered.</li><li>Open a news website, podcast or creator profile, or a Vinted catalog or brand search.</li><li>Tap <strong>Share</strong> and select <strong>SecondWatch</strong>, if available.</li><li>SecondWatch follows Vinted searches or discovers public sources in the same feed. If a link is ambiguous, you choose whether to follow or create a post.</li></ol><div class="notice"><strong>iPhone / iPad or no SecondWatch in Share?</strong> Copy the URL, tap + and choose Follow a new feed or search. Share-target availability depends on your operating system and browser.</div></article>
 <article class="guide" id="desktop"><div class="guide-head"><span class="step-num">⌘</span><h3>On desktop</h3></div><p><strong>One bookmarklet for everything you follow.</strong> The same bookmarklet opens the follow flow for a Vinted search, news site, blog, podcast or creator. Other links can become posts.</p><div class="preview"><div class="preview-label">Illustrative browser preview</div><div class="browser-bar"><span>🔒</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">vinted.it/catalog?search_text=...</span><span>☆</span></div><div class="browser-bar" style="margin-top:7px;background:#fbf9fe;justify-content:space-between"><span class="bookmark">➕ Send to SecondWatch</span><span class="tiny">Bookmarks bar</span></div></div><ol><li>Show the bookmarks bar in Chrome, Edge, Firefox or Safari.</li><li>Drag the button below onto your bookmarks bar.</li><li>Open a Vinted search, a news website, podcast or any other web page, then click the bookmarklet.</li><li>SecondWatch follows a supported search or source, or lets you make a post from the link. If the choice is unclear, you decide.</li></ol><a id="bookmarklet" href="#desktop" class="button bookmarklet" draggable="true">➕ Send to SecondWatch</a><p class="tiny">Drag this link to your bookmarks bar. The bookmarklet uses the current page address; some browsers or protected pages may block bookmarklets. On phones, use Share when available.</p></article>
 </div></div></section>
-<!--HELP_ONLY_END-->
 <section class="section sw-selfhost" id="self-host"><div class="wrap">
  <div class="sw-selfhost-head">
   <div><span class="eyebrow">Self-host SecondWatch · Quick start</span><h2>Your feed. Your own server.</h2><p class="lede">Run your own independent SecondWatch installation, with your own users, data and settings. Choose a hosting service, connect the source or Docker image, and set up HTTPS and persistent storage.</p></div>
@@ -581,53 +552,18 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <p class="sw-selfhost-note">Self-hosting is being prepared for the public repository release. The installation guides may require GitHub access until the repository is made public. Each instance has its own data; accounts are not automatically transferred between servers.</p>
 </div></section>
 <section class="section soft sw-final-cta" id="get-started"><div class="wrap"><span class="eyebrow">One SecondWatch account</span><h2>Choose what you follow. Keep what you create.</h2><p class="lede">Follow sources and saved searches, and share your own content. Everything belongs to the same account and appears in one feed.</p><div class="cta"><div><h2>Ready to follow what matters?</h2><p>Sign in to follow your favorite sources, publish posts and monitor Vinted searches.</p></div><div class="auth-links"><!--FOOTER_ACTIONS--></div></div></div></section>
-</main><footer class="wrap legal"><strong>Independent service · Not affiliated with third-party brands or websites</strong><p>SecondWatch is an independent, unofficial service and is not affiliated with, endorsed by, sponsored by or associated with Vinted, Substack, Bluesky, Mastodon, YouTube, Spotify, Apple Podcasts, Google, Android, Chrome, Microsoft Edge, Firefox, Safari, Apple, GitHub, GitHub Container Registry (GHCR), Docker, Railway, Render, Fly.io and Coolify, or any other third-party brand, website, publisher or service mentioned or followed through SecondWatch. Names, logos and trademarks belong to their respective owners and are used for identification or illustration only. The demonstration websites myfaken.ews and eVay (evay.example) are fictional examples. Search following currently supports Vinted. Third-party services may change, restrict or discontinue access at any time. Content, listings, prices, images and updates may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service.</p></footer>
+</main><footer class="wrap legal"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Search following currently supports Vinted. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer>
 <script>
 const appOrigin=location.origin;
 const bookmarkCode="javascript:(()=>{var u=location.href;if(!/^https?:\\/\\//i.test(u)){alert('Open a web page first');return;}location.href="+JSON.stringify(appOrigin+"/share-target?url=")+"+encodeURIComponent(u)})()";
-document.getElementById('bookmarklet')?.setAttribute('href',bookmarkCode);
-const carousel=document.getElementById('tutorials');
-const slides=Array.from(carousel.querySelectorAll('[data-demo-slide]'));
-const demos=[document.getElementById('feedDemo'),document.getElementById('story'),document.getElementById('publishDemo')];
-const playing=['feed-demo-playing','story-playing','publish-demo-playing'];
-const progress=[demos[0].querySelector('.feed-demo-progress>span'),demos[1].querySelector('.story-progress span'),demos[2].querySelector('.publish-progress span')];
-const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let active=0,paused=false,feedbackTimer;
-const stages=demos.map(demo=>demo.querySelector('.feed-demo-stage,.story-stage,.publish-demo-stage'));
-const feedback=stages.map(stage=>{const el=document.createElement('span');el.className='demo-play-feedback';el.setAttribute('aria-hidden','true');stage.append(el);return el});
-function playbackLabel(){return paused?'Play demonstration':'Pause demonstration'}
-function resetPlayback(){clearTimeout(feedbackTimer);paused=false;slides.forEach(slide=>delete slide.dataset.paused);feedback.forEach(el=>el.classList.remove('visible'));stages.forEach(stage=>stage.setAttribute('aria-label',window.SW_I18N?.t(playbackLabel())||playbackLabel()))}
-function togglePlayback(index){
- if(index!==active||reduced.matches)return;
- paused=!paused;
- slides[index].dataset.paused=String(paused);
- const stage=stages[index],el=feedback[index];
- stage.setAttribute('aria-label',window.SW_I18N?.t(playbackLabel())||playbackLabel());
- el.innerHTML=paused?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3v18l15-9z"/></svg>';
- clearTimeout(feedbackTimer);el.classList.add('visible');feedbackTimer=setTimeout(()=>el.classList.remove('visible'),2000);
-}
-stages.forEach((stage,index)=>{stage.classList.add('demo-stage-toggle');stage.setAttribute('role','button');stage.tabIndex=0;stage.addEventListener('click',()=>togglePlayback(index));stage.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePlayback(index)}})});
-function showDemo(index){
- resetPlayback();
- active=(index+slides.length)%slides.length;
- demos.forEach((demo,i)=>demo.classList.remove(playing[i]));
- slides.forEach((slide,i)=>{slide.hidden=i!==active});
- carousel.querySelectorAll('[data-demo-select]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.demoSelect)===active)));
- void demos[active].offsetWidth;
- demos[active].classList.add(playing[active]);
-}
-// CSS animationiteration tracks the actual 16/24/12-second animation, not an independent timer.
-progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&!paused&&!reduced.matches)showDemo(active+1)}));
-document.querySelectorAll('[data-demo-select]').forEach(button=>button.addEventListener('click',event=>{
- const index=Number(button.dataset.demoSelect);showDemo(index);
- if(button.tagName==='A'){event.preventDefault();history.replaceState(null,'',button.getAttribute('href'));carousel.scrollIntoView({block:'start'});}
-}));
-document.getElementById('storyReplay').addEventListener('click',()=>showDemo(1));
-document.getElementById('feedDemoReplay').addEventListener('click',()=>showDemo(0));
-document.getElementById('publishReplay').addEventListener('click',()=>showDemo(2));
-window.addEventListener('hashchange',()=>{if(location.hash==='#searches')showDemo(1);else if(location.hash==='#publish')showDemo(2);else if(location.hash==='#share-link')showDemo(0)});
-showDemo(location.hash==='#searches'?1:location.hash==='#publish'?2:0);
-if(['#searches','#publish'].includes(location.hash))requestAnimationFrame(()=>carousel.scrollIntoView({block:'start'}));
+document.getElementById('bookmarklet').setAttribute('href',bookmarkCode);
+const story=document.getElementById('story');
+function replayStory(){story.classList.remove('story-playing');void story.offsetWidth;story.classList.add('story-playing')}
+story.classList.add('story-playing');
+document.getElementById('storyReplay').addEventListener('click',replayStory);
+const feedDemo=document.getElementById('feedDemo');
+function replayFeedDemo(){feedDemo.classList.remove('feed-demo-playing');void feedDemo.offsetWidth;feedDemo.classList.add('feed-demo-playing')}
+if(feedDemo){replayFeedDemo();document.getElementById('feedDemoReplay').addEventListener('click',replayFeedDemo)}
 
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script>
