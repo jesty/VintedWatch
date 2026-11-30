@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const dir=mkdtempSync(join(tmpdir(),'sw-family-'));process.env.VINTED_WATCH_DATA_DIR=dir;
+const store=await import('./family-store.js');
+const a='u_'+'a'.repeat(40),b='u_'+'b'.repeat(40);
+test('existing installation cannot be claimed by first visitor; explicit operator proof required',()=>{store.initializeFamilies([a,b]);assert.equal(store.signupAllowed(),false);assert.throws(()=>store.claimFirstAccount(a));process.env.FAMILY_ADMIN_SETUP_TOKEN='test-token-long-enough-for-setup-0000';assert.throws(()=>store.claimExistingAdmin(b,'wrong'));store.claimExistingAdmin(a,process.env.FAMILY_ADMIN_SETUP_TOKEN);assert.equal(store.familyView(a).instanceAdmin,true);assert.throws(()=>store.claimExistingAdmin(b,process.env.FAMILY_ADMIN_SETUP_TOKEN));});
+test('profiles and device grants are isolated from adult and minor membership',()=>{store.makeFamily(a,'Family');const work=store.addOwnProfile(a,'Work');const adult=store.inviteMember(a,'Adult','adult');assert.equal(store.profileAllowed(adult,work),false);assert.equal(store.profileAllowed(a,adult),false);assert.deepEqual(store.allowedProfileScope(a,[work]),[work]);assert.throws(()=>store.allowedProfileScope(a,[adult]));assert.equal(store.defaultProfile(a,[work]),work);assert.equal(store.profileAllowed(a,a,[work]),false);assert.equal(store.familyView(a,[work]).instanceAdmin,false);assert.equal(store.familyView(a,[work]).profiles.length,1);assert.equal(store.pairingPrincipal(a,adult).id,adult);store.finishFamilyPairing(adult);assert.throws(()=>store.pairingPrincipal(a,adult));store.departFamily(adult);assert.equal(store.profileAllowed(adult,adult),true);assert.equal(store.familyView(adult).family,null);});
+test.after(()=>rmSync(dir,{recursive:true,force:true}));

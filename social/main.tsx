@@ -23,10 +23,12 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
-declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean}}
+declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
 const route=()=>window.location.pathname;
+const profilePath=(path:string)=>{const u=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__&&window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)u.searchParams.set('profile',window.__VW_ACCOUNT_ID__);return u.pathname+u.search};
+const privateImage=(src:string)=>src.startsWith('/api/images/')?profilePath(src):src;
 const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
 const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
  const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json','X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:body===undefined?undefined:JSON.stringify(body)});
@@ -71,7 +73,7 @@ function sourceInitials(name:string):string{
 function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;alt:string;wide?:boolean;fallback?:string;blankOnError?:boolean}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[src]);
- return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:blankOnError?null:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
+ return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={privateImage(src)} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:blankOnError?null:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
 }
 function AuctionCarousel({item,onShare}:{item:Entry;onShare:(item:Entry)=>void}){
  const slides=item.slides||[item];
@@ -139,6 +141,8 @@ function App(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
+ const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
+ useEffect(()=>{if(menu&&!window.__VW_GUEST_MODE__)void fetch('/api/family',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>setOwnProfiles(v?.profiles||[])).catch(()=>{})},[menu]);
  const [darkMode,setDarkMode]=useState(()=>{
   try{
    const shared=localStorage.getItem('secondwatch-theme');
@@ -237,7 +241,7 @@ function App(){
  const nav=useCallback((path:string)=>{const next=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)next.searchParams.set('profile',window.__VW_ACCOUNT_ID__||'');window.history.pushState(null,'',next.pathname+next.search);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
  const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
   const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
-  const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image?shareUrl(entry.image,location.origin):null};
+  const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image&&!entry.image.startsWith('/api/images/')?shareUrl(entry.image,location.origin):null};
   const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(mobile&&typeof navigator.share==='function'){
    try{await navigator.share({title:post.title,text:post.title,url:post.url});return}catch(e){if((e as Error).name==='AbortError')return}
@@ -278,7 +282,7 @@ function App(){
  },[page,working,viewer,reload]);
  useEffect(()=>{
   if('serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
-  const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',location.pathname)}
+  const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',profilePath(location.pathname))}
   try{const pending=sessionStorage.getItem('secondwatch-pending-feed-share')||sessionStorage.getItem('vinted-watch-pending-share');if(pending){sessionStorage.removeItem('secondwatch-pending-feed-share');sessionStorage.removeItem('vinted-watch-pending-share');if(!params.has('add'))location.replace('/social/follow?'+new URLSearchParams({add:pending}).toString())}}catch{}
  },[]);
 
@@ -320,7 +324,7 @@ function App(){
   const params=new URLSearchParams(window.location.search);
   const shared=params.get('add');
   if(!shared)return;
-  window.history.replaceState(null,'','/social/follow');
+  window.history.replaceState(null,'',profilePath('/social/follow'));
   void followLink(shared,(params.get('note')||'').slice(0,5000));
  },[page,followLink]);
 
@@ -332,12 +336,12 @@ function App(){
   const params=new URLSearchParams(query);
   if(!params.has('upload')&&!params.has('text')&&!params.has('url'))return;
   sharedComposerHandled.current=query;
-  window.history.replaceState(null,'','/social/create');
+  window.history.replaceState(null,'',profilePath('/social/create'));
   setKind('post');setTitle('');setContent((params.get('text')||'').slice(0,5000));
   setLink(params.get('url')||'');setError('');setFile(null);
   const token=params.get('upload');
   if(token&&/^[a-f0-9-]{36}$/.test(token)){
-   void fetch('/api/social/shared-file/'+token).then(async response=>{
+   void fetch('/api/social/shared-file/'+token,{headers:{'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''}}).then(async response=>{
     if(!response.ok)throw Error('Shared file expired. Share it again.');
     const type=response.headers.get('content-type')||'application/octet-stream';
     const name=decodeURIComponent(response.headers.get('x-shared-filename')||'shared-file');
@@ -388,7 +392,7 @@ function App(){
    const prepared=preparedFile;
    if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));
    let res:Response;
-   try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})}
+   try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared})}
    catch{throw Error(t('Upload failed. Check your connection and try again.'))}
    const data=await res.json().catch(()=>({error:t('Upload failed. Check your connection and try again.')}));
    if(!res.ok)throw Error(uploadError(data.error||t('Upload failed. Check your connection and try again.')));
@@ -413,6 +417,7 @@ function App(){
     <button type="button" className="sw-icon-btn" onClick={()=>quickCameraInput.current?.click()} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
+     {ownProfiles.length>1&&<label className="sw-menu-lang">{t('Current profile')}<select value={window.__VW_ACCOUNT_ID__} onChange={e=>location.assign('/social?profile='+encodeURIComponent(e.target.value))}>{ownProfiles.map(p=><option key={p.id} value={p.id}>{t(p.name)}</option>)}</select></label>}
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      {!window.__VW_GUEST_MODE__&&<button onClick={()=>nav('/social/family')}>{t('Family and profiles')}</button>}
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
@@ -422,7 +427,7 @@ function App(){
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
       <span className="sw-theme-track" aria-hidden="true"><span className="sw-theme-thumb"/></span>
      </label>
-     <button onClick={()=>nav('/social/devices')}>🔑 {t('Devices')}</button>
+     {!window.__VW_RESTRICTED__&&<button onClick={()=>nav('/social/devices')}>🔑 {t('Devices')}</button>}
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
@@ -500,7 +505,7 @@ function App(){
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
     {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
-   {section==='devices'&&<Devices t={t}/>}
+   {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
    {state&&section==='algorithm'&&<div className="sw-card sw-algorithm">
     <p>{t('Choose how your timeline is organized. Settings are saved to your account.')}</p>

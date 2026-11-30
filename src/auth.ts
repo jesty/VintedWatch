@@ -3,7 +3,7 @@ import type {IncomingMessage, ServerResponse} from 'node:http';
 import {OAuth2Client} from 'google-auth-library';
 import {newSession,activeSession,legacySession,revokeCurrentSession} from './device-sessions.js';
 
-export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string;sessionId?:string};
+export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string;sessionId?:string;profileScope?:string[]};
 export const LOCAL_USER_ID='u_'+createHash('sha256').update('vinted-watch:single-user-local').digest('hex').slice(0,40);
 export function guestMode(){return !Object.values(providers).some(x=>x.clientId&&x.secret)&&!(publicUrl&&secret)}
 export function localIdentity():Identity{return {id:LOCAL_USER_ID,name:'Local user',provider:'local'}}
@@ -35,7 +35,7 @@ export function session(req:IncomingMessage,res?:ServerResponse):Identity|null{
  if(!decoded.sid&&res)setCookie(res,cookieName,encode({...decoded,sid:record.id}),Math.max(1,Math.floor((decoded.exp-Date.now())/1000)));
  return {id:decoded.id,name:decoded.name,provider:decoded.provider,
   ...(decoded.provider==='passkey'&&typeof decoded.credentialId==='string'?{credentialId:decoded.credentialId}:{}),
-  sessionId:record.id};
+  sessionId:record.id,...(Array.isArray(decoded.profileScope)?{profileScope:decoded.profileScope}: {})};
 }
 export function logout(res:ServerResponse,req?:IncomingMessage){
  if(req){

@@ -192,3 +192,5 @@ After any meaningful change, update this handoff with **what changed, what's nex
 - User approved explicit family creation, quick profile switching, per-person credentials, adult privacy, admin/adult/minor roles, QR authorization, adult departure preserving data, and instance-admin-only new accounts. See `docs/FAMILY_ACCOUNTS.md`. Pure authorization model/tests added; not wired into authentication or persisted yet. Existing installation ownership is a migration blocker; do not infer it from first login after upgrade.
 
 - Family registry/API and Family and profiles screen added. Existing deployment requires explicit administrator setup token. Profile data routes use validated per-tab header; device/passkey routes remain principal-scoped. New member QR selects pending principal. Remaining: scoped credentials, native share/image profile routing, full integration tests and real-device verification.
+
+- Credential scope, quick profile selector, profile-aware uploads/images, migration and access tests added. Native share defaults to the first authorized profile; no parental controls yet. Check CI and physical device pairing before merge.

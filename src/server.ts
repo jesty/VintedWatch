@@ -21,7 +21,7 @@ import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.j
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
-import {initializeFamilies,signupAllowed,claimFirstAccount,claimExistingAdmin,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal} from './family-store.js';
+import {initializeFamilies,signupAllowed,claimFirstAccount,claimExistingAdmin,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
@@ -218,8 +218,9 @@ async function main(){ensureAuthConfig();
    const note=sharedPostText(shared.params);
    if(target?.kind==='search'||target?.kind==='unsupported-vinted'||(!shared.file&&link)){redirect(res,'/social/follow?'+new URLSearchParams({add:target!.url,...(note?{note}:{})}).toString());return}
    if(shared.file){
-    const token=stashSharedFile(identity.id,shared.file);
-    redirect(res,'/social/create?'+new URLSearchParams({upload:token,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
+    const selected=defaultProfile(identity.id,identity.profileScope);
+    const token=stashSharedFile(selected,shared.file);
+    redirect(res,'/social/create?'+new URLSearchParams({upload:token,profile:selected,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
    }
    redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());return;
   }
@@ -239,6 +240,7 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){
    await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url,async id=>{
     const existing=await listUserIds();
+    if(!isPrimaryAccount(id))return false;
     if(existing.includes(id)||(await listPasskeys(id)).length>0)return true;
     // Feed-only accounts may have data under social/users without an Auction record.
     try{const record=await stat(join(ROOT,'social','users',id+'.json'));return record.isFile()}
@@ -279,6 +281,7 @@ async function main(){ensureAuthConfig();
    const input=await body(req,256*1024);
    const pairId=String(input.id||''),secret=String(input.secret||'');
    const owner=linkRegistrationOwner(pairId,secret,false);
+   // Pending independent members may only enroll their first credential once.
    try{
     const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON,typeof input.name==='string'?input.name:undefined);
     finishDeviceLink(pairId,secret);
@@ -303,6 +306,7 @@ async function main(){ensureAuthConfig();
    const pairId=String(input.id||''),secret=String(input.secret||'');
    const owner=linkRegistrationOwner(pairId,secret,false);
    const verified=await verifyAuthentication(req,res,input.credential as AuthenticationResponseJSON,owner.id);
+   if(owner.profileScope&&(!verified.profileScope||verified.profileScope.some(p=>!owner.profileScope!.includes(p))))throw Error('Existing passkey has broader access than approved');
    if(verified.id!==owner.id)throw Error('The passkey belongs to another account. No accounts or data were changed.');
    finishDeviceLink(pairId,secret);
    finishFamilyPairing(owner.id);
@@ -352,17 +356,19 @@ async function main(){ensureAuthConfig();
   }
   const principal=GUEST?localIdentity():session(req,res);
   // A profile is a request-scoped data identity, never an authentication identity.
-  const selected=req.headers['x-secondwatch-profile'];
+  const selected=req.headers['x-secondwatch-profile']||(url.pathname.startsWith('/api/images/')?url.searchParams.get('profile'):null);
   let identity=principal;
-  if(!GUEST&&principal&&typeof selected==='string'&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/family')&&!url.pathname.startsWith('/api/devices')&&!url.pathname.startsWith('/api/passkeys')&&url.pathname!=='/api/logout'){
-   if(!profileAllowed(principal.id,selected)){json(res,403,{error:'Profile access denied'});return}
-   identity={...principal,id:selected,name:profileName(principal.id,selected,principal.name)};
+  if(!GUEST&&principal&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/family')&&!url.pathname.startsWith('/api/devices')&&!url.pathname.startsWith('/api/passkeys')&&url.pathname!=='/api/logout'){
+   const active=typeof selected==='string'&&selected?selected:defaultProfile(principal.id,principal.profileScope);
+   if(!profileAllowed(principal.id,active,principal.profileScope)){json(res,403,{error:'Profile access denied'});return}
+   identity={...principal,id:active,name:profileName(principal.id,active,principal.name)};
   }
   if(!GUEST&&url.pathname.startsWith('/api/family')){
    if(!principal){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   if(req.method==='GET'&&url.pathname==='/api/family'){json(res,200,familyView(principal.id));return}
+   if(req.method==='GET'&&url.pathname==='/api/family'){json(res,200,familyView(principal.id,principal.profileScope));return}
    if(req.method==='POST'){
+    if(principal.profileScope){json(res,403,{error:'Restricted passkey cannot manage accounts'});return}
     const input=await body(req);
     if(url.pathname==='/api/family/setup')claimExistingAdmin(principal.id,input.token);
     else if(url.pathname==='/api/family/create')makeFamily(principal.id,input.name);
@@ -378,8 +384,11 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
    const input=await body(req);
+   if(identity.profileScope){json(res,403,{error:'Restricted passkey cannot approve devices'});return}
    const target=pairingPrincipal(identity.id,input.target);
-   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target})});return;
+   const scope=allowedProfileScope(target.id,input.profiles);
+   if(target.id!==identity.id&&scope)throw Error('New family members require an unrestricted personal credential');
+   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target,profileScope:scope})});return;
   }
   if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/algorithm)?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
    if(!identity){
@@ -387,9 +396,9 @@ async function main(){ensureAuthConfig();
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
    }
    const requested=url.searchParams.get('profile');
-   const active=!GUEST&&requested&&profileAllowed(identity.id,requested)?requested:identity.id;
+   const active=!GUEST&&requested&&profileAllowed(identity.id,requested,identity.profileScope)?requested:defaultProfile(identity.id,identity.profileScope);
    const boot=JSON.stringify(active).replaceAll('<','\\u003c');
-   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};</script></head>`));
    return;
   }
   if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
@@ -432,6 +441,7 @@ async function main(){ensureAuthConfig();
   const id=identity.id;
   // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
   // authorize several laptops/phones while remaining a single credential.
+  if(!GUEST&&identity.profileScope&&(url.pathname.startsWith('/api/passkeys')||url.pathname.startsWith('/api/devices'))){json(res,403,{error:'Restricted passkey cannot manage devices'});return}
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
    json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
   }

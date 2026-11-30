@@ -10,8 +10,8 @@ import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplew
 import type {Identity} from './auth.js';
 import {ROOT} from './multi-store.js';
 
-type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean;name?:string};
-type Challenge={kind:'register'|'signup'|'login';challenge:string;userId?:string;expires:number};
+type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean;name?:string;profileScope?:string[]};
+type Challenge={kind:'register'|'signup'|'login';challenge:string;userId?:string;profileScope?:string[];expires:number};
 const storagePath=join(ROOT,'shared','passkeys.json');
 const tokenName=(process.env.PUBLIC_URL||'').startsWith('https://')?'__Host-sw_passkey':'sw_passkey';
 const isSecure=(process.env.PUBLIC_URL||'').startsWith('https://');
@@ -76,7 +76,7 @@ function persist():Promise<void>{
 export async function listPasskeyPrincipals(){return [...new Set((await load()).map(k=>k.userId))]}
 export async function listPasskeys(userId:string,currentCredentialId?:string){
  const keys=await load();
- return keys.filter(k=>k.userId===userId).map(k=>({id:k.id,createdAt:k.createdAt,name:k.name||'Device '+k.createdAt.slice(0,10),current:!!currentCredentialId&&k.id===currentCredentialId}));
+ return keys.filter(k=>k.userId===userId).map(k=>({id:k.id,createdAt:k.createdAt,name:k.name||'Device '+k.createdAt.slice(0,10),current:!!currentCredentialId&&k.id===currentCredentialId,profileScope:k.profileScope}));
 }
 export async function renamePasskey(userId:string,keyId:string,name:string){
  const value=name.trim().slice(0,60);
@@ -93,7 +93,7 @@ export async function deletePasskey(userId:string,keyId:string,currentCredential
  const keys=await load();
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
- if(keys.filter(k=>k.userId===userId).length<=1)throw Error('Keep at least one passkey for this account');
+ if(keys.filter(k=>k.userId===userId&&!k.profileScope).length<=1&&!keys[index].profileScope)throw Error('Keep at least one passkey for this account');
  const [removed]=keys.splice(index,1);
  try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
@@ -109,12 +109,12 @@ export async function registrationOptions(identity:Identity,res:ServerResponse){
   authenticatorSelection:{residentKey:'required',userVerification:'required'},
   supportedAlgorithmIDs:[-7,-257],
  });
- issueChallenge(res,{kind:'register',challenge:options.challenge,userId:identity.id});
+ issueChallenge(res,{kind:'register',challenge:options.challenge,userId:identity.id,profileScope:identity.profileScope});
  return options;
 }
 export async function verifyRegistration(identity:Identity,req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON,deviceName?:string){
  const challenge=takeChallenge(req,res,'register');
- if(challenge.userId!==identity.id)throw Error('Passkey registration belongs to another account');
+ if(challenge.userId!==identity.id||JSON.stringify(challenge.profileScope)!==JSON.stringify(identity.profileScope))throw Error('Passkey registration belongs to another account');
  const result=await verifyRegistrationResponse({
   response:data,expectedChallenge:challenge.challenge,expectedOrigin:origin(),expectedRPID:rpID(),
   requireUserVerification:true,
@@ -124,7 +124,7 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
  const keys=await load();
  if(keys.some(k=>k.id===credential.id))throw Error('This passkey is already registered');
  keys.push({
-  id:credential.id,userId:identity.id,userName:identity.name,
+  id:credential.id,userId:identity.id,userName:identity.name,profileScope:challenge.profileScope,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),
   counter:credential.counter,transports:credential.transports,
   createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),name:typeof deviceName==='string'&&deviceName.trim()?deviceName.trim().slice(0,60):'New device',
@@ -197,5 +197,5 @@ export async function verifyAuthentication(req:IncomingMessage,res:ServerRespons
  const previousCounter=key.counter;
  key.counter=verified.authenticationInfo.newCounter;
  try{await persist()}catch(error){key.counter=previousCounter;throw error}
- return {id:key.userId,name:key.userName,provider:'passkey',credentialId:key.id};
+ return {id:key.userId,name:key.userName,provider:'passkey',credentialId:key.id,profileScope:key.profileScope};
 }
