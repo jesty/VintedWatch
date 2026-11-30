@@ -54,9 +54,9 @@ node scripts/smoke-social.mjs
 ## Passkeys and Devices: security-critical
 
 - **Menu → Devices** is a shared page, `/social/devices`, used from Feed and Auction.
-- A signed-out new device selects **Add this device** (`/devices/add`) and shows a **30-second QR**. Existing, authenticated device scans QR and explicitly approves; the new device then creates a WebAuthn credential for the **existing account ID**, verified server-side. The pairing secret is *not* embedded in QR; QR has public request ID only. New-device proof stays local.
+- A signed-out new device selects **Add this device** (`/devices/add`) and shows a **120-second QR**. Existing, authenticated device scans QR and explicitly approves; the new device then creates a WebAuthn credential for the **existing account ID**, verified server-side. The pairing secret is *not* embedded in QR; QR has public request ID only. New-device proof stays local.
 - The active credential ID is embedded in the signed session; **never allow removing the credential used for this session or the account's last passkey**. Device/passkey labels are editable.
-- Pairing requests currently use an **in-memory Map**, thus single-instance only; a process restart invalidates pending requests. Enrollment window after approval is two minutes. Treat the 30-second QR expiry as enforced server-side.
+- Pairing requests currently use an **in-memory Map**, thus single-instance only; a process restart invalidates pending requests. Enrollment window after approval is two minutes. Treat the 120-second QR expiry as enforced server-side.
 - New devices may have another account already: show explicit warning that data are **not merged or transferred** and could become inaccessible if their old passkey is lost. No account data are automatically deleted. Never promise irreversible destruction when implementation only switches sessions.
 - All new requests and WebAuthn registration must be origin-checked, one-time, authenticated/approved where appropriate, and have tests. **Do not introduce a “merge accounts” or delete-account behavior casually.**
 - Review the open work and caveats in [docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md) before changes.
