@@ -6,8 +6,8 @@
 
 - **App:** SecondWatch. One product with two sections: **Auction** (Vinted search monitoring) and **Feed** (React personal following, posts, stories, RSS and public profiles).
 - **GitHub:** `jesty/VintedWatch`, private.
-- **Mandatory working branch for this ongoing project:** `feature/social-react-integration`. **Do not edit, merge into, reset, or push to `main` unless the user specifically requests it.** Pull request: https://github.com/jesty/VintedWatch/pull/1
-- **Production:** Railway at https://secondwatch.up.railway.app. The connected Railway service deploys automatically from `feature/social-react-integration`. Do not change production settings, secrets, attached volume, or deployment branch.
+- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Make new changes on `main` unless the user explicitly requests a separate branch or pull request.
+- **Production:** Railway at https://secondwatch.up.railway.app, automatically deploying `main`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
 - **User language:** Italian. Prefer concise, action-focused communication, then verify GitHub CI and Railway deployment. Never claim a deployment or test succeeded without checking.
 
 ## Stack and main entry points
@@ -63,7 +63,7 @@ node scripts/smoke-social.mjs
 
 ## Working method
 
-1. Fetch latest files and SHA **from the required feature branch**.
+1. Fetch latest files and SHA **from `main`**.
 2. Make narrowly-scoped commits; avoid conflicting concurrent writes and preserve all current routes.
 3. Run/inspect TypeScript, React build, tests, smoke and Railway deploy. Fix regressions before declaring finished.
 4. Update `docs/PROJECT_HANDOFF.md` whenever product decisions, architecture, open issues or constraints materially change.
