@@ -42,3 +42,13 @@ test('landing distinguishes working Feed features from future open-source and ad
  assert.match(html,/Public feeds available · Export tools planned/);
  assert.match(html,/not affiliated with Vinted/i);
 });
+
+test('public Feed page describes its open-web mission as a project viewpoint',async()=>{
+ const html=await help();
+ assert.match(html,/WHY WE'RE BUILDING THIS/);
+ assert.match(html,/We believe today's social platforms/);
+ assert.match(html,/platform capitalism to absorb the open web/);
+ assert.match(html,/our small attempt to put things back where they belong/);
+ assert.match(html,/Not a promise to change the internet overnight/);
+ assert.ok(html.indexOf('feed-manifesto')<html.indexOf('id="auction"'));
+});
