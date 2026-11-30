@@ -15,10 +15,13 @@ const uid='u_'+ 'a'.repeat(40);
 const incoming=(cookie='',ua='Mozilla/5.0 (Windows NT 10.0) AppleWebKit/537.36 Chrome/131.0')=>({
  headers:{cookie,'user-agent':ua}
 }) as unknown as IncomingMessage;
-const response=()=>({
- cookies:[] as string[],
- appendHeader(_header:string,value:string){this.cookies.push(value)}
-}) as unknown as ServerResponse&{cookies:string[]};
+const response=()=>{
+ const cookies:string[]=[];
+ return {
+  cookies,
+  appendHeader(_header:string,value:string){cookies.push(value)}
+ } as unknown as ServerResponse&{cookies:string[]};
+};
 
 test('a single synced credential can create multiple distinct revocable browser sessions',()=>{
  const first=response(),second=response();
