@@ -6,7 +6,7 @@
 
 Tell the new agent:
 
-> Work on private GitHub repository `jesty/VintedWatch`, branch `feature/social-react-integration` only. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; don't touch `main`.
+> Work on GitHub repository `jesty/VintedWatch`, branch `main`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the canonical branch.
 
 Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
 
@@ -118,26 +118,33 @@ These are **not claims of completed deployment or full device test**:
 
 - User decided **use the future public GitHub repository as the Railway template source** rather than a separate prebuilt/private Docker image. Repository is still private until the user explicitly changes visibility. **Do not change its visibility, merge to `main`, change production Railway credentials, or publish a public template before the user makes the repository public.**
 - Created `docs/DEPLOY_RAILWAY.md` and linked it from `README.md`. This is the exact template blueprint for a single source-GitHub service using the existing root `Dockerfile`, public Railway HTTPS domain, attached persistent volume `/data`, `WATCH_DATA_DIR=/data` (preferred; old `VINTED_WATCH_DATA_DIR` still accepted), `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `SESSION_SECRET=${{secret(64)}}`, `OPEN_BROWSER=0`. Do not reuse the production volume or secret; avoid deploying as guest on a public host.
-- The active complete version lives only on `feature/social-react-integration`. Future public release/template source should only point at `main` **after** explicit tested release/merge; otherwise reference the correct public branch explicitly. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
+- The complete Feed/Auction version has been merged to `main`, which is now the source of production Railway and future public templates. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
 - **Do not add `railway.json` or `railway.toml` just for the public template:** Railway's Config as Code is deprecated for newly created services. The existing root Dockerfile is detected automatically. Configure the volume/domain/variables in the template editor.
 - Only implement production-facing UI button once a working template URL and clean-install test exist.
 
 ## GHCR public Docker image preparation and alternative hosts (2026-11-30)
 
-- User requested an image **anyone can download** through GitHub (GHCR) and, previously, deployment alternatives to Railway. Added `.github/workflows/publish-container.yml` to build/push the existing Playwright-based Docker image to `ghcr.io/jesty/secondwatch`, from the current feature branch and `v*` tags. The mutable development tag is `:feature`; release tags are semantic versions plus `:latest`, not produced by feature commits. Workflow uses `GITHUB_TOKEN` with `packages: write` and uses the root Dockerfile.
+- User requested an image **anyone can download** through GitHub (GHCR) and, previously, deployment alternatives to Railway. Added `.github/workflows/publish-container.yml` to build/push the existing Playwright-based Docker image to `ghcr.io/jesty/secondwatch`, from `main` and `v*` tags. The mutable development tag is `:main`; release tags are semantic versions plus `:latest`, not produced by feature commits. Workflow uses `GITHUB_TOKEN` with `packages: write` and uses the root Dockerfile.
 - **Critical caveat:** GitHub Container Registry packages are created **private by default**. The user/account owner must change the package visibility through **GitHub profile → Packages → secondwatch → Package settings → Change visibility → Public**. Only after that can external users pull anonymously. The current connected GitHub tools cannot change package visibility, so do **not** claim anonymous download works unless externally verified. This is separate from changing the repository visibility; DO NOT change the repository visibility without user action.
-- Documented `ghcr.io/jesty/secondwatch:feature` and `docker pull` in README. Detailed `docs/DEPLOY_DOCKER.md` includes Docker run with TLS reverse proxy, persistent `/data`, server-only secret, and alternatives **Railway, Render, Fly.io, Coolify**. The existing `docs/DEPLOY_RAILWAY.md` remains the separate public-GitHub-source template guide (user also wants source installs).
+- Documented `ghcr.io/jesty/secondwatch:main` and `docker pull` in README. Detailed `docs/DEPLOY_DOCKER.md` includes Docker run with TLS reverse proxy, persistent `/data`, server-only secret, and alternatives **Railway, Render, Fly.io, Coolify**. The existing `docs/DEPLOY_RAILWAY.md` remains the separate public-GitHub-source template guide (user also wants source installs).
 - Only `linux/amd64` is published currently. The image includes Playwright Chromium and is large. If adding arm64, verify the upstream Playwright image supports it and configure multi-architecture builds.
 - **No LICENSE file is currently present.** Public container distribution is not an explicit open-source license. Ask user to choose a license before publicly claiming the project is OSS. Do not silently add an arbitrary license.
 - **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
-- The active development branch remains `feature/social-react-integration` and production Railway deploys from it. Do not touch `main`.
+- The canonical development branch and Railway production source are now `main`; the former feature branch has been retired.
 
 ## Public homepage self-host Quick Start (2026-11-30)
 
 - `web/help.html` serves both the public logged-out homepage and Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after Feed + Auction explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
-- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:feature`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `feature/social-react-integration`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
-- **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned `main`/release links instead of the feature branch.
+- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:main`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `main`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
+- **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned release links for stable installs.
 - Styling supports desktop cards and mobile stacking; all new text has translations in `web/i18n.js` (EN/IT/FR/ES/PT). Regression test in `src/help-landing.test.ts` covers providers, honest link statuses, required configuration and localization.
+
+## Canonical branch update (2026-11-30)
+
+- After integration PR #1 and sync PR #3 were merged, **`main` is the canonical development branch** and Railway production builds directly from `main`, keeping its original `/data` persistent volume, hostname, and environment variables.
+- The previous integration branch is retired; any workflow, homepage, installation guide, documentation, or image tag must reference `main`, never the old branch.
+- The GitHub Container Registry workflow should publish the rolling `:main` image and version tags on releases; public package visibility still needs owner verification.
+- `WATCH_DATA_DIR` is the preferred persistent data-root variable; `VINTED_WATCH_DATA_DIR` remains a compatibility fallback so deployed data do not move.
 
 ## Architecture / file lookup
 
@@ -160,9 +167,9 @@ These are **not claims of completed deployment or full device test**:
 
 ## Repository and deployment
 
-- **Branch to edit:** `feature/social-react-integration`, not `main`. PR https://github.com/jesty/VintedWatch/pull/1
+- **Branch to edit:** `main`. Integration PR #1 and final sync PR #3 have both been merged.
 - **Railway live URL:** https://secondwatch.up.railway.app
-- The Railway service is configured to automatically deploy feature branch commits with persistent `/data` volume.
+- The Railway service is configured to automatically deploy `main` commits with persistent `/data` volume.
 - Main commands: `npm run typecheck`, `npm run check:social`, `npm run build:social`, `npm test`, `node scripts/smoke-social.mjs`.
 - Check actual deployment status by commit hash; do not infer success from a previous successful build. Do not edit production secrets or data.
 - Preserve `src/social.ts` and the existing user storage instead of adding independent social databases.
