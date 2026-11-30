@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#7446d9"><title>SecondWatch · Add this device</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:light;--surface:#fff;--back:#f8f6fc;--text:#31213d;--secondary:#786b8b;--stroke:#ded3ec;--accent:#7446d9;font:16px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;background:var(--back);color:var(--text);padding:20px;display:grid;place-items:center}
+main{width:min(100%,520px);border:1px solid var(--stroke);border-radius:18px;background:var(--surface);padding:24px;box-shadow:0 12px 40px #22113817}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}header a{color:var(--accent);text-decoration:none;font-weight:650}
+h1{font-size:26px;margin:6px 0 12px}p{margin:6px 0 14px}.muted{color:var(--secondary)}button{border:0;border-radius:10px;padding:12px 16px;min-height:44px;background:var(--accent);color:#fff;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:not-allowed}button.secondary{background:var(--back);border:1px solid var(--stroke);color:var(--text)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:15px}
+#code{display:block;width:min(100%,280px);height:auto;max-height:280px;margin:14px auto;background:#fff;padding:6px;border-radius:10px}
+#seconds{font-size:19px;font-weight:700;color:var(--accent)}#alert{border-radius:10px;background:#f3e7d4;border:1px solid #d5ac6c;padding:12px;margin:10px 0;color:#583b0e}
+#status{border-radius:10px;background:var(--back);padding:11px;margin:12px 0}#error{border-radius:10px;background:#ffe8eb;color:#8f1833;padding:11px;margin:10px 0}
+[hidden]{display:none!important}
+:root[data-secondwatch-theme="dark"]{color-scheme:dark;--surface:#241c31;--back:#15101d;--text:#f2ecfc;--secondary:#baaeca;--stroke:#453753;--accent:#b79aff}
+:root[data-secondwatch-theme="dark"] #alert{background:#46341b;color:#ffe4b2;border-color:#96733d}
+:root[data-secondwatch-theme="dark"] #error{background:#452632;color:#ffb6c4}
+</style>
+<script>try{if((localStorage.getItem('secondwatch-theme')??localStorage.getItem('secondwatch-feed-theme'))==='dark')document.documentElement.dataset.secondwatchTheme='dark'}catch{}</script>
+<script defer src="/device-link.js"></script>
+</head><body><main>
+<header><strong>SecondWatch</strong><a href="/">← Back to login</a></header>
+<h1>Add this device</h1>
+<p>On the new device, display this QR code. On your <strong>already signed-in device</strong>, open <strong>Settings → Devices → Scan QR</strong> and approve the request.</p>
+<img id="code" alt="30-second device linking QR" hidden>
+<p id="timer" class="muted" hidden>QR expires in <strong id="seconds">30</strong> s</p>
+<p id="status" role="status">Ready to generate a 30-second code.</p>
+<p id="error" role="alert" hidden></p>
+<div id="alert" hidden><strong>Warning: existing account on this device.</strong><p>Pairing switches this device to the main account. Existing Auction and Feed data from its old account are <strong>not transferred</strong> and may become permanently inaccessible if you lose the old passkey. The old account is not deleted automatically. Continue?</p></div>
+<div class="actions">
+<button type="button" id="start">Generate 30-second QR</button>
+<button type="button" id="continue" hidden>Continue and create passkey</button>
+<button type="button" class="secondary" id="cancel" hidden>Keep existing account</button>
+</div>
+<p class="muted">Approval alone never creates a passkey. Your device will request biometric/passkey verification before it joins the main account.</p>
+</main></body></html>
