@@ -124,7 +124,7 @@ test('homepage quick start presents real self-hosting guides without fake live d
  assert.match(section,/GitHub-source template planned/);
  assert.match(section,/not yet a verified one-click installer/);
  assert.match(section,/PUBLIC_URL=https:\/\/your-domain/);
- assert.match(section,/VINTED_WATCH_DATA_DIR=\/data/);
+ assert.match(section,/WATCH_DATA_DIR=\/data/);
  assert.match(section,/SESSION_SECRET=your-private-secret/);
  assert.match(section,/ghcr\.io\/jesty\/secondwatch:feature/);
  assert.match(section,/Each instance has its own data/);
@@ -132,4 +132,14 @@ test('homepage quick start presents real self-hosting guides without fake live d
  assert.match(lang,/Ogni installazione richiede tre cose/);
  assert.match(html,/href="#self-host"/);
  assert.doesNotMatch(section,/href="https:\/\/railway\.com\/deploy\//);
+});
+
+test('WATCH_DATA_DIR is the preferred storage variable with a safe legacy fallback',async()=>{
+ const source=await readFile(new URL('./multi-store.ts',import.meta.url),'utf8');
+ const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
+ const example=await readFile(new URL('../.env.example',import.meta.url),'utf8');
+ assert.match(source,/process\.env\.WATCH_DATA_DIR\|\|process\.env\.VINTED_WATCH_DATA_DIR\|\|process\.env\.RAILWAY_VOLUME_MOUNT_PATH/);
+ assert.match(server,/!process\.env\.WATCH_DATA_DIR&&!process\.env\.VINTED_WATCH_DATA_DIR/);
+ assert.match(example,/WATCH_DATA_DIR=\.\/data/);
+ assert.doesNotMatch(example,/^VINTED_WATCH_DATA_DIR=/m);
 });
