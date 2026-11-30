@@ -476,7 +476,7 @@ function App(){
     </div>
    </div>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
-  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}<p>{t('Independent service · Not affiliated with Vinted')}</p></footer>
+  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}<p>{t('Independent service · Not affiliated with third-party brands or websites')}</p></footer>
  </div>;
 }
 const root=document.getElementById('social-root');

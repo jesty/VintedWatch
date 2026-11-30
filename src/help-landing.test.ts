@@ -45,7 +45,8 @@ test('landing distinguishes working Feed features from future open-source and ad
  assert.match(html,/Future concept · Not available yet/);
  assert.match(html,/Algorithm controls planned/);
  assert.match(html,/Public feeds available · Export tools planned/);
- assert.match(html,/not affiliated with Vinted/i);
+ assert.match(html,/Not affiliated with third-party brands or websites/);
+ for(const name of ['Vinted','Substack','Bluesky','Mastodon','YouTube','Spotify','Apple Podcasts','GitHub','Docker','Railway','Render','Fly.io','Coolify']) assert.ok(html.slice(html.indexOf('<footer class="wrap legal">')).includes(name));
 });
 
 test('public Feed page describes its open-web mission as a project viewpoint',async()=>{
