@@ -10,11 +10,11 @@ import {
 const alice={id:'u_'+ 'a'.repeat(40),name:'Main account',provider:'passkey' as const};
 const bob={id:'u_'+ 'b'.repeat(40),name:'Previous account',provider:'passkey' as const};
 
-test('device linking uses separate secret, 30s QR and 2m approved enrollment window',()=>{
+test('device linking uses separate secret, 120s QR and 2m approved enrollment window',()=>{
  const pending=startDeviceLink();
  assert.match(pending.id,/^[a-zA-Z0-9_-]{32}$/);
  assert.ok(pending.secret.length>=32);
- assert.ok(pending.expiresAt>Date.now()+25_000&&pending.expiresAt<=Date.now()+30_000);
+ assert.ok(pending.expiresAt>Date.now()+115_000&&pending.expiresAt<=Date.now()+120_000);
  assert.equal(deviceLinkStatus(pending.id,pending.secret).status,'pending');
  assert.throws(()=>deviceLinkStatus(pending.id,'wrong'),/expired or invalid/);
  assert.throws(()=>linkRegistrationOwner(pending.id,pending.secret,true),/not approved/);
@@ -44,6 +44,6 @@ test('device onboarding browser script parses and never puts the private pairing
  assert.ok(code.includes("'/api/devices/status'"));
  assert.ok(!code.includes("'/api/devices/status?'"));
  const page=await readFile(new URL('../web/device-add.html',import.meta.url),'utf8');
- assert.match(page,/30-second/);
+ assert.match(page,/120-second/);
  assert.match(page,/id="code"/);
 });
