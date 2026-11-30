@@ -7,7 +7,7 @@ test('landing and Help keep Vinted Auction guide and add a distinct Feed journey
  const html=await help();
  assert.match(html,/Your saved searches/);
  assert.match(html,/Three steps\. That's it\./);
- assert.match(html,/Search on Vinted/);
+ assert.match(html,/Vinted search/);
  assert.match(html,/Your interest, your algorithm, your data/);
  assert.match(html,/Everything in a good place/);
  assert.match(html,/id="social"/);
