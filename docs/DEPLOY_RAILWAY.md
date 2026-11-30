@@ -32,6 +32,8 @@ Configure **service variables** in the template editor:
 | `SCAN_INTERVAL_SECONDS` | `180` | Optional starting scan cadence. |
 | `SCAN_DELAY_SECONDS` | `5` | Optional delay between scans. |
 
+**What is `SESSION_SECRET`?** SecondWatch uses it to cryptographically sign and verify the browser's authenticated session cookie. It is not a passkey, not a password and not stored in a user's device; each deployment must generate its own random value. **Keep it unchanged across restarts/redeploys:** rotating it signs users out (previous cookies become invalid) but does not erase the stored profiles, watches or passkeys. Store it as a secret, never in the GitHub repository.
+
 **Do not copy** the production `SESSION_SECRET`, OAuth secrets, credentials, data volume or account files into the template. Do not set `VINTED_WATCH_ALLOW_GUEST_REMOTE=1`; production access should require passkeys. Do not configure Google or Facebook for new installs. Avoid adding `.env` files containing secrets to the repository.
 
 Railway defines `RAILWAY_PUBLIC_DOMAIN` as a hostname, not a full URL, and can generate a per-installation secret with `${{secret(64)}}`. The app uses `PUBLIC_URL` to validate secure WebAuthn origins, relying-party IDs and signed cookies. **Generate the public domain before deploying and check the variable resolves**.
