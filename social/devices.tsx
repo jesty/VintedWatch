@@ -61,6 +61,6 @@ export default function Devices({t}:{t:T}){
    <button id="registerPasskey" type="button" className="sw-secondary">{t('Add passkey on this device')}</button>
    <div id="passkeyList" aria-live="polite" className="sw-devices-list"/>
   </section>
-  {scanner&&<QrScanner onClose={()=>setScanner(false)} onFollow={acceptQr} t={t}/>}
+  {scanner&&<QrScanner onClose={()=>setScanner(false)} onFollow={acceptQr} t={t} description={t('Scan the QR code displayed on the new device.')} resultHelp={t('Review the device request before approving it.')} actionLabel={t('Review device request')}/>}
  </div>;
 }
