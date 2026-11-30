@@ -108,3 +108,28 @@ test('public Help and homepage auto-detect language and show local source logos'
  assert.match(html,/class="feed-source-grid"/);
  assert.doesNotMatch(html,/https:\/\/cdn\.simpleicons\.org/);
 });
+
+test('homepage quick start presents real self-hosting guides without fake live deployment',async()=>{
+ const html=await help();
+ const lang=await readFile(new URL('../web/i18n.js',import.meta.url),'utf8');
+ const start=html.indexOf('id="self-host"');
+ const finish=html.indexOf('id="get-started"');
+ assert.ok(start>0&&finish>start,'self-hosting overview must appear before the final CTA');
+ const section=html.slice(start,finish);
+ for(const provider of ['Railway','Render','Fly.io','Coolify']){
+  assert.match(section,new RegExp('<h3>'+provider.replace('.','\\.')+'</h3>'));
+ }
+ assert.match(section,/DEPLOY_RAILWAY\.md/);
+ assert.match(section,/DEPLOY_DOCKER\.md/);
+ assert.match(section,/GitHub-source template planned/);
+ assert.match(section,/not yet a verified one-click installer/);
+ assert.match(section,/PUBLIC_URL=https:\/\/your-domain/);
+ assert.match(section,/VINTED_WATCH_DATA_DIR=\/data/);
+ assert.match(section,/SESSION_SECRET=your-private-secret/);
+ assert.match(section,/ghcr\.io\/jesty\/secondwatch:feature/);
+ assert.match(section,/Each instance has its own data/);
+ assert.match(lang,/SecondWatch sul tuo server · Avvio rapido/);
+ assert.match(lang,/Ogni installazione richiede tre cose/);
+ assert.match(html,/href="#self-host"/);
+ assert.doesNotMatch(section,/href="https:\/\/railway\.com\/deploy\//);
+});
