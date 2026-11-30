@@ -271,6 +271,38 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  .feed-product-card{transition:none}
 }
 
+
+/* Homepage: one claim, Feed first, Auction clearly separated below. */
+.feed-jump{
+ display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;justify-content:center;
+ gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+ padding-top:18px;padding-bottom:7px;margin-bottom:0;max-width:1120px;
+}
+.feed-jump a{flex:0 0 auto;white-space:nowrap;line-height:1.35}
+.sw-main-claim{text-align:center;padding-top:58px;padding-bottom:64px}
+.sw-main-claim>.eyebrow{display:block;margin-bottom:13px}
+.sw-main-claim h1{font-size:clamp(35px,5.1vw,65px);line-height:1.085;max-width:930px;margin:0 auto 20px;letter-spacing:-.06em}
+.sw-main-claim p{font-size:clamp(15px,1.55vw,19px);max-width:720px;color:#756785;margin:0 auto;line-height:1.7}
+.sw-claim-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:11px;margin-top:27px}
+#social{scroll-margin-top:20px}
+#auction{scroll-margin-top:24px;border-top:1px solid #e8def3}
+#auction.hero{max-width:none;padding-left:max(26px,calc((100vw - 1068px)/2));padding-right:max(26px,calc((100vw - 1068px)/2));background:#fff;box-sizing:border-box}
+#auction.hero h1{font-size:clamp(35px,4.7vw,58px)}
+#auction.hero>div:first-child::before{content:'SECONDWATCH AUCTION';display:block;font-size:12px;letter-spacing:.11em;font-weight:850;color:#754ac8;margin-bottom:14px}
+.feed-demo-newshead strong{font-family:Georgia,serif;font-size:17px}
+.feed-demo-newspaper-mark,.feed-demo-follow-icon{background:#236e97}
+.feed-demo-category{color:#236e97}
+@media(max-width:800px){#auction.hero{padding-left:26px;padding-right:26px}}
+@media(max-width:600px){
+ .feed-jump{margin-bottom:0;padding:13px 17px 7px;justify-content:flex-start;gap:7px}
+ .feed-jump a{font-size:11px;padding:8px 10px}
+ .sw-main-claim{padding-top:38px;padding-bottom:45px}
+ .sw-main-claim h1{font-size:clamp(31px,8.5vw,43px)}
+ .sw-main-claim p{font-size:15px}
+ #auction.hero{padding-left:17px;padding-right:17px}
+ .sw-claim-actions .button{font-size:13px}
+}
+
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#auction">Auction</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
 <main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#social">◉ Feed · Follow news &amp; creators</a><a href="#auction">⌕ Auction · Watch Vinted searches</a></div>
