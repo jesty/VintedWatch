@@ -23,7 +23,10 @@ test('landing and Help keep Vinted Auction guide and add a distinct Feed journey
  assert.match(html,/<div class="wrap feed-jump"[^>]*>\s*<a href="#social"/);
  assert.match(html,/\.feed-jump\{[\s\S]*?flex-wrap:nowrap/);
  assert.match(html,/\.feed-jump a\{flex:0 0 auto;white-space:nowrap/);
- assert.match(html,/src="https:\/\/cdn\.simpleicons\.org\//);
+ assert.doesNotMatch(html,/cdn\.simpleicons\.org/);
+ for(const name of ['Substack','Bluesky','Mastodon','YouTube','Spotify','Apple Podcasts']){
+  assert.ok(html.includes('aria-label="'+name+' logo"'),name+' icon should be embedded directly');
+ }
  assert.match(html,/id="feedDemo"/);
  assert.match(html,/id="feedDemoReplay"/);
  assert.match(html,/feed-demo-news/);
@@ -77,4 +80,31 @@ test('three-step guide is shared by Feed and Auction, not only Vinted',async()=>
  assert.match(shared,/<strong>Auction<\/strong>/);
  assert.match(html,/One bookmarklet for Auction and Feed/);
  assert.match(html,/Browser shortcuts · Feed &amp; Auction/);
+});
+
+test('public login uses passkeys while legacy provider sign-in is recovery-only',async()=>{
+ const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
+ const auth=await readFile(new URL('./auth.ts',import.meta.url),'utf8');
+ assert.doesNotMatch(server,/providers\.google\?'<a class="button" href="\/auth\/google"/);
+ assert.doesNotMatch(server,/providers\.facebook\?'<a class="button secondary" href="\/auth\/facebook"/);
+ assert.match(server,/Recover an existing account/);
+ assert.match(server,/auth\/recover/);
+ assert.match(server,/await oauthFinish\([\s\S]*?async id=>/);
+ assert.match(server,/existing\.includes\(id\)/);
+ assert.match(auth,/existingAccountOnly&&\!await existingAccountOnly\(id\)/);
+ assert.match(auth,/\['google','facebook','passkey'\]/);
+ const devices=await readFile(new URL('../social/devices.tsx',import.meta.url),'utf8');
+ assert.match(devices,/Before signing out, register a passkey below/);
+});
+
+test('public Help and homepage auto-detect language and show local source logos',async()=>{
+ const html=await help();
+ const lang=await readFile(new URL('../web/i18n.js',import.meta.url),'utf8');
+ assert.match(html,/src="\/i18n\.js"/);
+ assert.match(lang,/navigator\.languages/);
+ assert.match(lang,/secondwatch-language/);
+ assert.match(lang,/sw-language-header/);
+ assert.match(lang,/flags\[lang\]/);
+ assert.match(html,/class="feed-source-grid"/);
+ assert.doesNotMatch(html,/https:\/\/cdn\.simpleicons\.org/);
 });
