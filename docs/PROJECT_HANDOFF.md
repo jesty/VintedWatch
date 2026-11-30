@@ -64,6 +64,18 @@ These are **not claims of completed deployment or full device test**:
 8. Test that `/social/devices?approve=...` is preserved when a signed-in device navigates there; the React page reads the query once, then clears it on success/reject. Use actual mobile PWA tests when possible.
 9. Passkey cloud-sync nuance: a passkey can sync across hardware. 'Device' is a user-facing label for credential, not guaranteed cryptographic proof of a physical device. Avoid asserting one key always equals one physical device.
 
+## Devices: separate signed-in browser sessions from registered passkeys (2026-11-30)
+
+**Why:** Logging in on a laptop with a passkey on a phone does not create an additional WebAuthn credential. Both browsers can use the same synced/cross-device credential while having **separate authenticated sessions**. The user explicitly wants Devices to show the laptop too.
+
+- Backend `src/device-sessions.ts` tracks server-enforced, revocable **browser sessions** with random session IDs in signed HttpOnly cookies. Stored at `ROOT/shared/device-sessions.json`, with atomic writes. No secret tokens, full user-agent or IP addresses are exposed to browser UI. `src/auth.ts` issues these for passkey/OAuth login; existing valid legacy cookies are migrated on next authenticated use (and a revoked legacy token cannot silently re-create a session).
+- API `GET /api/devices/sessions`, `PATCH /api/devices/sessions/:id`, `DELETE /api/devices/sessions/:id`. Users may rename or revoke other browser sessions; revoking the current one is intentionally blocked (sign out instead). Every subsequent authenticated request must validate the session ID against the server-side active registry.
+- UI `social/devices.tsx` includes **Active sessions** (with labels, last seen, current device and revoke actions) and **Registered passkeys** separately. A passkey may be used for several sessions and appears only once in credential list; revocation of a session does *not* remove the passkey.
+- User expectation: old logged-in browsers appear **after their next request**; the system cannot retroactively discover every earlier device. Browser user-agent labels are **approximate**, and a browser session is not a hardware-verified device identity.
+- Tests: `src/device-sessions.test.ts` covers two sessions using one passkey and server-enforced revocation.
+
+**Review notes:** Sessions are persisted synchronously in a JSON store, matching existing single-process deployment. Do not run multiple Railway replicas without adding an atomic shared datastore. Expiry is tied to the 30-day signed session cookie. Privacy: do not record precise IPs or fingerprint devices. Test revocation and cookie upgrade on actual browsers, especially Android PWA and laptop. Do not promise that deleting a passkey closes all previously signed-in sessions.
+
 ## Architecture / file lookup
 
 | Concern | Files |
