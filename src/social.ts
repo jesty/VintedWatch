@@ -546,7 +546,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const html=await readHttp(target,500_000);
     const tags=html.match(/<meta\b[^>]*>/gi)||[];
     const attr=(tag:string,key:string)=>{
-     const v=new RegExp('(?:^|\s)'+key+'\s*=\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\s>]+))','i').exec(tag);
+     const v=new RegExp('(?:^|\\s)'+key+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag);
      return v?.[1]||v?.[2]||v?.[3]||'';
     };
     for(const tag of tags){
