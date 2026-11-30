@@ -58,3 +58,24 @@ export function obviousFeedLink(raw:string):boolean{
    ||/\.(rss|atom|xml)$/.test(path)||/\/social\/u\/[a-f0-9]{40}\//.test(path);
  }catch{return false}
 }
+
+export const isExplicitFeedLink=(raw:string):boolean=>{
+ try{
+  const u=new URL(raw),h=u.hostname.toLowerCase(),p=u.pathname.toLowerCase();
+  return h==='bsky.app'||h.endsWith('.substack.com')||h==='podcasts.apple.com'
+   ||(h==='open.spotify.com'&&p.startsWith('/show/'))
+   ||(['youtube.com','www.youtube.com','m.youtube.com'].includes(h)&&/^\/(?:@|channel\/|user\/|c\/)/.test(p))
+   ||/\/(?:rss(?:\.xml)?|atom(?:\.xml)?|feed(?:\.xml|\.json)?)\/?$/.test(p)
+   ||/\.(?:rss|atom|xml)$/.test(p)
+   ||/\/social\/u\/[a-f0-9]{40}\//.test(p);
+ }catch{return false}
+};
+
+export type FollowLink={kind:'search'|'web'|'unsupported-vinted';url:string};
+export function classifyFollowLink(params:URLSearchParams):FollowLink|null {
+ const search=getSharedVintedSearch(params);
+ if(search)return {kind:'search',url:search};
+ const link=getSharedWebLink(params);
+ if(!link)return null;
+ return {kind:isVintedLink(link)?'unsupported-vinted':'web',url:link};
+}

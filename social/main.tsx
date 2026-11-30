@@ -4,6 +4,7 @@ import PhotoEditor from './photo-editor';
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
+import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 
 type Entry={slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
@@ -12,10 +13,10 @@ type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:stri
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
 async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
-function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,onAdd}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void;onAdd?:()=>void}){
+function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void}){
  const [query,setQuery]=useState('');const [editing,setEditing]=useState<string|null>(null);const [name,setName]=useState('');
  const filtered=rows.filter(row=>[row.name,row.url,row.extra].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
- return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2>{onAdd&&<button type="button" className="sw-secondary" onClick={onAdd}>{t('Add search')}</button>}</div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className="sw-source sw-followed-row" key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<small role="status">{t('Some feeds are unavailable')}</small>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
+ return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className="sw-source sw-followed-row" key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<small role="status">{t('Some feeds are unavailable')}</small>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
@@ -23,17 +24,6 @@ const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
 const route=()=>window.location.pathname;
 const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
-const isExplicitFeedLink=(raw:string):boolean=>{
- try{
-  const u=new URL(raw),h=u.hostname.toLowerCase(),p=u.pathname.toLowerCase();
-  return h==='bsky.app'||h.endsWith('.substack.com')||h==='podcasts.apple.com'
-   ||(h==='open.spotify.com'&&p.startsWith('/show/'))
-   ||(['youtube.com','www.youtube.com','m.youtube.com'].includes(h)&&/^\/(?:@|channel\/|user\/|c\/)/.test(p))
-   ||/\/(?:rss(?:\.xml)?|atom(?:\.xml)?|feed(?:\.xml|\.json)?)\/?$/.test(p)
-   ||/\.(?:rss|atom|xml)$/.test(p)
-   ||/\/social\/u\/[a-f0-9]{40}\//.test(p);
- }catch{return false}
-};
 const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
  const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
  const value=await res.json();
@@ -197,7 +187,6 @@ function App(){
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [editingProfile,setEditingProfile]=useState(false);
  const [followedWatches,setFollowedWatches]=useState<FollowedWatch[]>([]);
- const [searchUrl,setSearchUrl]=useState('');const [addingSearch,setAddingSearch]=useState(false);
  const reloadWatches=useCallback(async()=>{const result=await watchApi<{watches:FollowedWatch[]}>('state');setFollowedWatches(result.watches)},[]);
  useEffect(()=>{if(!page.startsWith('/social/settings'))return;let stopped=false;const refresh=()=>void reloadWatches().catch(e=>{if(!stopped)setError((e as Error).message)});refresh();const timer=setInterval(refresh,15000);return ()=>{stopped=true;clearInterval(timer)}},[page,reloadWatches]);
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
@@ -205,7 +194,6 @@ function App(){
  const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
  const [alreadyFollowingNotice,setAlreadyFollowingNotice]=useState(false);
  const [working,setWorking]=useState(false);
- const sharedLinkHandled=useRef<string|null>(null);
  const sharedComposerHandled=useRef<string|null>(null);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
  const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
@@ -228,61 +216,47 @@ function App(){
  },[cacheKey]);
  useEffect(()=>{void reload()},[reload]);
 
- // Sharing to the installed PWA is the same paste-and-follow flow as the form.
- // Consume the URL once, so React rerenders and refreshes do not create duplicates.
+ // The form, QR scanner and PWA share all enter this same decision flow.
+ const followLink=useCallback(async(raw:string,note='',displayName='')=>{
+  const classified=classifyFollowLink(new URLSearchParams({url:raw}));
+  setCandidates([]);setSharedChoice(null);setError('');setAlreadyFollowingNotice(false);
+  if(!classified){setError(t('Enter a valid URL'));return}
+  const link=classified.url;
+  setUrl(link);setWorking(true);
+  const draft=(duplicate=false)=>{setAlreadyFollowingNotice(duplicate);setKind('post');setTitle('');setContent(note);setFile(null);setLink(link);nav('/social/create')};
+  const done=async()=>{setUrl('');setSourceName('');setCandidates([]);await reload();nav('/social')};
+  try{
+   if(classified.kind==='unsupported-vinted'){setError(t('Share a Vinted catalog or brand search, not an item page'));return}
+   if(classified.kind==='search'){
+    try{await watchApi('watches','POST',{url:link});await done()}catch(e){setError((e as Error).message)}
+    return;
+   }
+   const homepage=['','/','/index.html'].includes(new URL(link).pathname);
+   try{
+    const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:link});
+    const current=await api<SocialState>('state');
+    if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){draft(true);return}
+    if(found.candidates.length===1&&(homepage||isExplicitFeedLink(link))){
+     await api('sources','POST',{url:found.candidates[0].url,name:displayName||found.candidates[0].name});await done();
+    }else if(found.candidates.length){setCandidates(found.candidates);setSharedChoice({url:link,note,reason:'multiple'})}
+    else throw Error('No followable feed found at this URL');
+   }catch(e){
+    if(/Already following this feed|Already following this user/i.test((e as Error).message)){draft(true);return}
+    if(homepage&&!isExplicitFeedLink(link)){setSharedChoice({url:link,note,reason:'uncertain'})}
+    else if(!isExplicitFeedLink(link))draft();
+    else setError((e as Error).message);
+   }
+  }finally{setWorking(false)}
+ },[nav,reload]);
+ // Consume the URL before starting work, so rerenders cannot repeat a follow.
  useEffect(()=>{
   if(!page.startsWith('/social/follow'))return;
   const params=new URLSearchParams(window.location.search);
   const shared=params.get('add');
-  const note=(params.get('note')||'').slice(0,5000);
-  if(!shared||sharedLinkHandled.current===shared)return;
-  sharedLinkHandled.current=shared;
+  if(!shared)return;
   window.history.replaceState(null,'','/social/follow');
-  setUrl(shared);setCandidates([]);setSharedChoice(null);setError('');setWorking(true);
-  void (async()=>{
-   try{
-    const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:shared});
-    // When this publication is already followed, a new share means a post,
-    // not a duplicate follow or an "Already following this feed" error.
-    const current=await api<SocialState>('state');
-    if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){
-     setAlreadyFollowingNotice(true);
-     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
-     nav('/social/create');
-     return;
-    }
-    // The homepage of a publication is a follow request. A single article
-    // may also advertise the publisher's RSS: ask instead of following blindly.
-    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
-    if(found.candidates.length===1&&(homepage||isExplicitFeedLink(shared))){
-     await api('sources','POST',{url:found.candidates[0].url,name:found.candidates[0].name});
-     await reload();
-     nav('/social');
-    }else if(found.candidates.length){
-     setCandidates(found.candidates);
-     setSharedChoice({url:shared,note,reason:'multiple'});
-    }else throw Error('No followable feed found at this URL');
-   }catch(e){
-    if(/Already following this feed|Already following this user/i.test((e as Error).message)){
-     setAlreadyFollowingNotice(true);
-     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
-     nav('/social/create');
-     return;
-    }
-    // A blocked homepage or unavailable directory is uncertain, not proof
-    // that the publication lacks RSS. Let the person decide.
-    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
-    if(homepage&&!isExplicitFeedLink(shared)){
-     setCandidates([]);
-     setSharedChoice({url:shared,note,reason:'uncertain'});
-    }else if(!isExplicitFeedLink(shared)){
-     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
-     nav('/social/create');
-    }else setError((e as Error).message);
-   }
-   finally{setWorking(false)}
-  })();
- },[page,nav,reload]);
+  void followLink(shared,(params.get('note')||'').slice(0,5000));
+ },[page,followLink]);
 
  // Handle file, plain text, or URL sent through the Android PWA share sheet.
  useEffect(()=>{
@@ -389,7 +363,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -430,15 +404,9 @@ function App(){
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
     <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim())}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
-   {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
-     const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
-     if(found.candidates.length===1){
-      await api('sources','POST',{url:found.candidates[0].url,name:sourceName||found.candidates[0].name});
-      setUrl('');setSourceName('');setCandidates([]);nav('/social');
-     }else setCandidates(found.candidates);
-    })}}>
-     <p className="sw-supported-intro">{t('Paste a URL to follow a website, RSS feed, newsletter or public profile. Feed will find the right source automatically.')}</p>
-     <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
+   {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();if(!working)void followLink(url,sharedChoice?.url===url?sharedChoice.note:'',sourceName)}}>
+     <p className="sw-supported-intro">{t('Paste a feed, website, profile or Vinted search URL. SecondWatch will choose the right action.')}</p>
+     <label>{t('Feed or search URL')}<input type="text" inputMode="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([]);setSharedChoice(null)}} placeholder="https://example.com"/></label>
      <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, YouTube, Spotify or Apple Podcasts show links, podcast RSS, or a website. Amazon Music podcasts need their original public RSS.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
      <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
@@ -464,8 +432,7 @@ function App(){
    {state&&section==='settings'&&<>
     <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
     <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error}})} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
-    <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error}))} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})} onAdd={()=>setAddingSearch(v=>!v)}/>
-    {addingSearch&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await watchApi('watches','POST',{url:searchUrl});setSearchUrl('');setAddingSearch(false);await reloadWatches()})}}><label>{t('Vinted search URL')}<input type="url" required value={searchUrl} onChange={e=>setSearchUrl(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Add search')}</button><button type="button" className="sw-secondary" onClick={()=>setAddingSearch(false)}>{t('Cancel')}</button></form>}
+    <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error}))} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})}/>
    </>}
   </main>
   <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
@@ -479,7 +446,7 @@ function App(){
   {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
     <div className="sw-create-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-create-title" onKeyDown={e=>{if(e.key==='Escape')setCreatePicker(false)}}>
      <div className="sw-row-between"><h2 id="sw-create-title">{t('What would you like to do?')}</h2><button className="sw-create-close" onClick={()=>setCreatePicker(false)} aria-label={t('Close')}>✕</button></div>
-     <button className="sw-create-option" onClick={()=>nav('/social/follow')}><span className="sw-create-option-icon">◉</span><span><strong>{t('Follow a new RSS feed')}</strong><small>{t('Enter a website or RSS URL')}</small></span></button>
+     <button className="sw-create-option" onClick={()=>nav('/social/follow')}><span className="sw-create-option-icon">◉</span><span><strong>{t('Follow a new feed or search')}</strong><small>{t('Enter a feed or Vinted search URL')}</small></span></button>
      <button className="sw-create-option" onClick={()=>{setCreatePicker(false);setShowScanner(true)}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 11h3v3H8zM15 11h2v2h-2zM15 16h2"/></svg></span><span><strong>{t('Scan QR code')}</strong><small>{t('Follow a link using your camera')}</small></span></button>
      <button className="sw-create-option" onClick={()=>startPost('post')}><span className="sw-create-option-icon">✎</span><span><strong>{t('New post')}</strong><small>{t('Write a message for your feed')}</small></span></button>
      <button className="sw-create-option" onClick={()=>startPost('story')}><span className="sw-create-option-icon">▣</span><span><strong>{t('New story')}</strong><small>{t('Share a moment with your followers')}</small></span></button>

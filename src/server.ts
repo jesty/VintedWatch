@@ -16,7 +16,7 @@ import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
 import {auctionFeeds} from './auction-feed.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
-import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText} from './share.js';
+import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText} from './share.js';
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
@@ -197,12 +197,9 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&url.pathname==='/icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(iconSvg);return}
   if(req.method==='GET'&&['/icon-192.png','/icon-512.png','/secondwatch-192.png','/secondwatch-512.png'].includes(url.pathname)){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(url.pathname.endsWith('192.png')?icon192:icon512);return}
   if(req.method==='GET'&&url.pathname==='/share-target'){
-   const search=getSharedVintedSearch(url.searchParams);
-   const link=getSharedWebLink(url.searchParams);
+   const target=classifyFollowLink(url.searchParams);
    const note=sharedPostText(url.searchParams);
-   if(search)redirect(res,'/?add='+encodeURIComponent(search));
-   else if(link&&isVintedLink(link))redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));
-   else if(link)redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());
+   if(target)redirect(res,'/social/follow?'+new URLSearchParams({add:target.url,...(note?{note}:{})}).toString());
    else if(note)redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());
    else redirect(res,'/?shareError='+encodeURIComponent('No supported link or file was shared'));
    return;
@@ -213,12 +210,10 @@ async function main(){ensureAuthConfig();
    if(!identity){redirect(res,'/');return}
    let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
    try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
-   const search=getSharedVintedSearch(shared.params);
-   const link=getSharedWebLink(shared.params);
+   const target=classifyFollowLink(shared.params);
+   const link=target?.url;
    const note=sharedPostText(shared.params);
-   if(search){redirect(res,'/?add='+encodeURIComponent(search));return}
-   if(link&&isVintedLink(link)){redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));return}
-   if(!shared.file&&link){redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());return}
+   if(target?.kind==='search'||target?.kind==='unsupported-vinted'||(!shared.file&&link)){redirect(res,'/social/follow?'+new URLSearchParams({add:target!.url,...(note?{note}:{})}).toString());return}
    if(shared.file){
     const token=stashSharedFile(identity.id,shared.file);
     redirect(res,'/social/create?'+new URLSearchParams({upload:token,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
