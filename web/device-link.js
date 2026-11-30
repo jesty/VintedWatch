@@ -102,4 +102,7 @@
  next.addEventListener('click',()=>void enroll());
  cancel.addEventListener('click',()=>{clearInterval(interval);pair=null;reset();status.textContent='Link cancelled. Your existing account is unchanged.'});
  window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
+ // The login action "Add this device" shows the first QR immediately.
+ // The button remains available to renew it after 30 seconds.
+ void startPair();
 })();
