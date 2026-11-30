@@ -8,8 +8,8 @@ test('landing and Help keep Vinted Auction guide and add a distinct Feed journey
  assert.match(html,/Your saved searches/);
  assert.match(html,/Three steps\. That's it\./);
  assert.match(html,/Search on Vinted/);
- assert.match(html,/Your interest, your data/);
- assert.match(html,/Everything in a safe place/);
+ assert.match(html,/Your interest, your algorithm, your data/);
+ assert.match(html,/Everything in a good place/);
  assert.match(html,/id="social"/);
  assert.match(html,/href="\/social\/follow"/);
  assert.match(html,/href="\/social\/create"/);
@@ -51,4 +51,14 @@ test('public Feed page describes its open-web mission as a project viewpoint',as
  assert.match(html,/our small attempt to put things back where they belong/);
  assert.match(html,/Not a promise to change the internet overnight/);
  assert.ok(html.indexOf('feed-manifesto')<html.indexOf('id="auction"'));
+});
+
+test('bookmarklet works for both Auction search links and Feed shares',async()=>{
+ const html=await help();
+ assert.match(html,/One bookmarklet for Auction and Feed/);
+ assert.match(html,/Send to SecondWatch/);
+ assert.match(html,/share-target\?url=/);
+ assert.match(html,/getSharedWebLink|share-target\?url=/);
+ assert.doesNotMatch(html,/Open a Vinted catalog or brand page first.*return;/);
+ assert.match(html,/Follow a source|followable sources/);
 });
