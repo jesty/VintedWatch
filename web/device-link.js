@@ -4,7 +4,7 @@
 (()=>{
  'use strict';
  const el=id=>document.getElementById(id);
- const start=el('start'),next=el('continue'),cancel=el('cancel'),alertBox=el('alert'),
+ const start=el('start'),next=el('continue'),existing=el('existing'),cancel=el('cancel'),alertBox=el('alert'),
   code=el('code'),timer=el('timer'),seconds=el('seconds'),status=el('status'),errorBox=el('error');
  let pair=null,interval=0,checking=false,approved=false,confirmed=false,registering=false;
  const api=async(path,payload)=>{
@@ -36,7 +36,7 @@
  }
  function reset(){
   approved=false;confirmed=false;registering=false;
-  alertBox.hidden=true;next.hidden=true;cancel.hidden=true;code.hidden=true;timer.hidden=true;
+  alertBox.hidden=true;next.hidden=true;existing.hidden=true;cancel.hidden=true;code.hidden=true;timer.hidden=true;
   start.hidden=false;start.disabled=false;
  }
  async function startPair(){
@@ -64,7 +64,7 @@
    if(info.status==='approved'){
     clearInterval(interval);approved=true;code.hidden=true;timer.hidden=true;
     status.textContent='Your existing device approved the request. Create a passkey on this new device.';
-    next.hidden=false;start.hidden=true;
+    next.hidden=false;existing.hidden=false;start.hidden=true;
     if(info.existingAccount){
      alertBox.hidden=false;cancel.hidden=false;
      next.textContent='I understand · Continue';
@@ -82,24 +82,54 @@
    error(e.message);
   }finally{checking=false}
  }
+ function acknowledge(){
+  if(confirmed)return true;
+  if(!confirm('Important: linking this device does NOT merge data from another account previously used here. That other account is not deleted, but its data may become permanently inaccessible if you lose its original passkey. This device will show the main account\'s data after linking. Do you want to continue?'))return false;
+  confirmed=true;alertBox.hidden=true;cancel.hidden=true;
+  return true;
+ }
+ function isDuplicateCredential(error){
+  return error?.name==='InvalidStateError'||/already registered with the relying party|already (?:exists|registered)|contains one of the credentials/i.test(error?.message||'');
+ }
  async function enroll(){
-  if(!approved||!pair||registering)return;
-  if(!confirmed){
-   if(!confirm('Important: linking this device does NOT merge data from another account previously used here. That other account is not deleted, but its data may become permanently inaccessible if you lose its original passkey. This device will show the main account\'s data after linking. Do you want to continue?'))return;
-   confirmed=true;alertBox.hidden=true;cancel.hidden=true;
-  }
-  registering=true;next.disabled=true;status.textContent='Authenticate using your new device passkey or biometrics…';error('');
+  if(!approved||!pair||registering||!acknowledge())return;
+  registering=true;next.disabled=true;existing.disabled=true;status.textContent='Create a new passkey using your device biometrics…';error('');
   try{
    const options=await api('/api/devices/link/options',{id:pair.id,secret:pair.secret});
    const credential=await navigator.credentials.create({publicKey:withBuffers(options)});
-   if(!credential)throw Error('Passkey authentication was cancelled');
-   await api('/api/devices/link/verify',{id:pair.id,secret:pair.secret,credential:credentialJSON(credential)});
-   status.textContent='New device added! Your original account and data remain unchanged.';
+   if(!credential)throw Error('Passkey operation cancelled');
+   await api('/api/devices/link/verify',{id:pair.id,secret:pair.secret,credential:credentialJSON(credential),name:el('deviceName')?.value?.trim().slice(0,60)||''});
+   status.textContent='New passkey added to the main account. Your original data remain unchanged.';
    location.assign('/social/devices');
-  }catch(e){registering=false;next.disabled=false;error(e.message);status.textContent='Registration failed. Restart pairing if the approval has expired.'}
+  }catch(e){
+   if(isDuplicateCredential(e)){
+    error('Questo dispositivo ha già una passkey SecondWatch sincronizzata. Non serve crearne un duplicato: scegli «Accedi con una passkey già disponibile».');
+    status.textContent='La passkey esistente deve appartenere all’account principale approvato.';
+   }else{
+    error(e?.message||'Unable to register passkey');
+    status.textContent='Registrazione non completata. Puoi provare l’accesso con una passkey esistente oppure generare un nuovo QR.';
+   }
+  }finally{registering=false;next.disabled=false;existing.disabled=false;start.hidden=false;start.disabled=false}
+ }
+ async function useExisting(){
+  if(!approved||!pair||registering||!acknowledge())return;
+  registering=true;next.disabled=true;existing.disabled=true;error('');
+  status.textContent='Seleziona e verifica la passkey già presente su questo dispositivo…';
+  try{
+   const options=await api('/api/devices/link/existing/options',{id:pair.id,secret:pair.secret});
+   const credential=await navigator.credentials.get({publicKey:withBuffers(options)});
+   if(!credential)throw Error('Passkey authentication cancelled');
+   await api('/api/devices/link/existing/verify',{id:pair.id,secret:pair.secret,credential:credentialJSON(credential)});
+   status.textContent='Questo dispositivo è già autorizzato con la passkey sincronizzata. Account e dati invariati.';
+   location.assign('/social/devices');
+  }catch(e){
+   error(e?.name==='NotAllowedError'?'Nessuna passkey compatibile selezionata. Scegli una passkey dell’account principale o prova a crearne una nuova.':e?.message||'Unable to sign in with existing passkey');
+   status.textContent='L’accesso non è stato completato. Non è stato modificato nessun account.';
+  }finally{registering=false;next.disabled=false;existing.disabled=false;start.hidden=false;start.disabled=false}
  }
  start.addEventListener('click',()=>void startPair());
  next.addEventListener('click',()=>void enroll());
+ existing.addEventListener('click',()=>void useExisting());
  cancel.addEventListener('click',()=>{clearInterval(interval);pair=null;reset();status.textContent='Link cancelled. Your existing account is unchanged.'});
  window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
  // The login action "Add this device" shows the first QR immediately.
