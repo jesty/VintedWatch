@@ -221,6 +221,14 @@ function App(){
   void (async()=>{
    try{
     const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:shared});
+    // When this publication is already followed, a new share means a post,
+    // not a duplicate follow or an "Already following this feed" error.
+    const current=await api<SocialState>('state');
+    if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){
+     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
+     nav('/social/create');
+     return;
+    }
     // The homepage of a publication is a follow request. A single article
     // may also advertise the publisher's RSS: ask instead of following blindly.
     const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
@@ -233,6 +241,11 @@ function App(){
      setSharedChoice({url:shared,note,reason:'multiple'});
     }else throw Error('No followable feed found at this URL');
    }catch(e){
+    if(/Already following this feed|Already following this user/i.test((e as Error).message)){
+     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
+     nav('/social/create');
+     return;
+    }
     // A blocked homepage or unavailable directory is uncertain, not proof
     // that the publication lacks RSS. Let the person decide.
     const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
