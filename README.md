@@ -16,7 +16,7 @@ The `:feature` tag follows the current feature branch and is **not a stable rele
 
 **Important:** GHCR packages are initially private by default. Until the owner changes the image package's visibility to **Public** in GitHub Package settings, anonymous `docker pull` will fail; the example above is usable by everyone **only after the package is published and made public**. No real image is claimed available before its publish workflow succeeds.
 
-To deploy the image with persistent user data, pass `PUBLIC_URL` (the final HTTPS origin), a stable random `SESSION_SECRET` (at least 32 characters), and mount a persistent volume at `/data` with `VINTED_WATCH_DATA_DIR=/data`. See [Docker/GHCR self-hosting guide](docs/DEPLOY_DOCKER.md). Deploying a fresh image does not migrate accounts from any other instance.
+To deploy the image with persistent user data, pass `PUBLIC_URL` (the final HTTPS origin), a stable random `SESSION_SECRET` (at least 32 characters), and mount a persistent volume at `/data` with `WATCH_DATA_DIR=/data`. See [Docker/GHCR self-hosting guide](docs/DEPLOY_DOCKER.md). Deploying a fresh image does not migrate accounts from any other instance.
 
 ## Deploy your own SecondWatch on Railway (public GitHub source)
 
@@ -39,7 +39,7 @@ SecondWatch combines Feed and Auction with passkey (FIDO2/WebAuthn) sign-up and 
    - Google: `${PUBLIC_URL}/auth/google/callback` (configure OAuth web application in Google Cloud Console).
    - Facebook: `${PUBLIC_URL}/auth/facebook/callback` (configure Facebook Login for Web and valid OAuth redirect URI in Meta Developers).
 5. Provide a strong stable `SESSION_SECRET` via a secret manager, not git.
-6. In production point `VINTED_WATCH_DATA_DIR` to a mounted persistent directory. Never run multiple independent app instances sharing the same JSON files. This is a **single-process** scanner.
+6. In production point `WATCH_DATA_DIR` to a mounted persistent directory. The previous name `VINTED_WATCH_DATA_DIR` continues to work for existing installations, but new installations should use `WATCH_DATA_DIR`. Never run multiple independent app instances sharing the same JSON files. This is a **single-process** scanner.
 
 If neither OAuth nor a complete PUBLIC_URL/SESSION_SECRET pair is configured, login is entirely bypassed. Guest access is deliberately localhost-only by default: deploying it publicly without auth would expose everyone’s searches and administrative actions. For mobile/remote use, configure OAuth and HTTPS. An explicit `VINTED_WATCH_ALLOW_GUEST_REMOTE=1` override exists solely for a trusted private network (e.g. behind Tailscale). The app only enables configured identity providers otherwise. Accounts are identified by their provider-specific stable subject; different Google and Facebook identities are **not linked** automatically.
 
@@ -57,7 +57,7 @@ The server checks challenge, origin, relying-party ID, user verification, crypto
 ## Storage
 
 ```
-${VINTED_WATCH_DATA_DIR:-~/.vinted-ink-monitor}/
+${WATCH_DATA_DIR:-~/.vinted-ink-monitor}/
   users/u_<sha256 prefix>/state.json         # own subscriptions and custom display names
   shared/searches.json                       # canonical URLs, scan cache, global scan timing
   shared/images/<sha256>                     # shared downloaded photos
@@ -134,7 +134,7 @@ The application is not deployed merely by publishing the source to GitHub.
 
 The repository includes a `Dockerfile` based on the official Playwright image matching the pinned `playwright@1.58.0` package. This includes Chromium and required OS libraries; **do not install Chromium at application startup**. Railway should use the Dockerfile builder.
 
-1. In Railway, add a **persistent volume** to the SecondWatch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `VINTED_WATCH_DATA_DIR` is absent. Alternatively set `VINTED_WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
+1. In Railway, add a **persistent volume** to the SecondWatch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `WATCH_DATA_DIR` is absent. Alternatively set `WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
 2. Configure Google OAuth for public access and set `PUBLIC_URL=https://YOUR-DOMAIN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `SESSION_SECRET`. Do not enable public guest access.
 3. Set public networking / target port to match the actual `PORT` environment variable. The app binds to `0.0.0.0` automatically on Railway.
 4. Deploy a **single replica**, because the scanner uses in-memory state and JSON files. Keep the data and the image cache on the mounted volume.
