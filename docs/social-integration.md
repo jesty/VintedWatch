@@ -1,6 +1,6 @@
-# SecondWatch Actions + Social — integration branch
+# SecondWatch Auction + Feed — integrated on main
 
-This branch integrates a React-based Social section into the existing SecondWatch Node.js/TypeScript server and account system, inspired by the features and interaction of `jesty/social-engine-dev`.
+`main` includes the React-based Feed section integrated into the existing SecondWatch Node.js/TypeScript server and account system, inspired by the features and interaction of `jesty/social-engine-dev`.
 
 ## User-facing design
 
@@ -57,7 +57,7 @@ node scripts/smoke-social.mjs
 npm start
 ```
 
-The Dockerfile compiles `social/main.tsx` during build and `npm start` ensures the bundle exists for local launches. No extra service or port is required on Railway; retain the **existing persistent volume** (`VINTED_WATCH_DATA_DIR=/data`) and a single Node replica.
+The Dockerfile compiles `social/main.tsx` during build and `npm start` ensures the bundle exists for local launches. No extra service or port is required on Railway; retain the **existing persistent volume** (`WATCH_DATA_DIR=/data`, with `VINTED_WATCH_DATA_DIR` supported as a legacy fallback) and a single Node replica.
 
 ## Before merging to production
 
@@ -65,8 +65,8 @@ The Dockerfile compiles `social/main.tsx` during build and `npm start` ensures t
 - Smoke-test public RSS/Atom with an external reader (e.g. Feedly, NetNewsWire, Miniflux or FreshRSS).
 - Review and harden arbitrary external RSS fetches against DNS rebinding/SSRF before broad public deployment, and add operation-wide rate limiting for feed discovery/upload.
 - Add a proper account migration/import flow for any Social Engine data previously saved only in `localStorage` on its separate domain.
-- Decide whether to retain/enhance Social Engine's advanced story fonts/gradient editor, video editor and full offline publishing queue. This branch implements working core publishing, stories and offline **reading**, not every editor detail.
+- Decide whether to retain/enhance Social Engine's advanced story fonts/gradient editor, video editor and full offline publishing queue. The current `main` implementation includes working core publishing, stories and offline **reading**, not every editor detail.
 - Plan moderation/content-abuse policy and persistent file backup before opening a public microblogging service.
 - Consider a relational database (SQLite on Railway volume initially) for larger multiuser relationships and update consistency.
 
-This is intentionally a **review branch**: do not merge without acceptance testing. The existing `main` deployment is unchanged.
+The integration was reviewed and merged into `main` (PR #1); subsequent changes were synced (PR #3). Railway production now deploys from `main`. For future changes, follow the current CI and production verification procedures.
