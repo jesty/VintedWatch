@@ -1,7 +1,7 @@
 name: TypeScript validation
 on:
   push:
-    branches: [main]
+    branches: [main, feature/social-react-integration]
   pull_request:
 
 jobs:
@@ -14,3 +14,7 @@ jobs:
           node-version: '22'
       - run: npm install --include=dev --no-audit --no-fund
       - run: npm run typecheck
+      - run: npm run check:social
+      - run: npm run build:social
+      - run: npm test
+      - run: node scripts/smoke-social.mjs

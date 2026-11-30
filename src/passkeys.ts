@@ -10,7 +10,7 @@ import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplew
 import type {Identity} from './auth.js';
 import {ROOT} from './multi-store.js';
 
-type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean};
+type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean;name?:string};
 type Challenge={kind:'register'|'signup'|'login';challenge:string;userId?:string;expires:number};
 const storagePath=join(ROOT,'shared','passkeys.json');
 const tokenName=(process.env.PUBLIC_URL||'').startsWith('https://')?'__Host-sw_passkey':'sw_passkey';
@@ -73,15 +73,26 @@ function persist():Promise<void>{
  writeQueue=task;
  return task;
 }
-export async function listPasskeys(userId:string){
+export async function listPasskeys(userId:string,currentCredentialId?:string){
  const keys=await load();
- return keys.filter(k=>k.userId===userId).map(k=>({id:k.id,createdAt:k.createdAt}));
+ return keys.filter(k=>k.userId===userId).map(k=>({id:k.id,createdAt:k.createdAt,name:k.name||'Device '+k.createdAt.slice(0,10),current:!!currentCredentialId&&k.id===currentCredentialId}));
 }
-export async function deletePasskey(userId:string,keyId:string):Promise<boolean>{
+export async function renamePasskey(userId:string,keyId:string,name:string){
+ const value=name.trim().slice(0,60);
+ if(!value)throw Error('Device name cannot be empty');
+ const keys=await load(),key=keys.find(k=>k.id===keyId&&k.userId===userId);
+ if(!key)throw Error('Passkey not found');
+ const old=key.name;
+ key.name=value;
+ try{await persist()}catch(error){key.name=old;throw error}
+ return {id:key.id,name:key.name};
+}
+export async function deletePasskey(userId:string,keyId:string,currentCredentialId?:string):Promise<boolean>{
+ if(currentCredentialId&&keyId===currentCredentialId)throw Error('You cannot remove the passkey used on this device.');
  const keys=await load();
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
- if(keys[index].standalone&&keys.filter(k=>k.userId===userId).length<=1)throw Error('Keep at least one passkey for this account');
+ if(keys.filter(k=>k.userId===userId).length<=1)throw Error('Keep at least one passkey for this account');
  const [removed]=keys.splice(index,1);
  try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
@@ -100,7 +111,7 @@ export async function registrationOptions(identity:Identity,res:ServerResponse){
  issueChallenge(res,{kind:'register',challenge:options.challenge,userId:identity.id});
  return options;
 }
-export async function verifyRegistration(identity:Identity,req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON){
+export async function verifyRegistration(identity:Identity,req:IncomingMessage,res:ServerResponse,data:RegistrationResponseJSON,deviceName?:string){
  const challenge=takeChallenge(req,res,'register');
  if(challenge.userId!==identity.id)throw Error('Passkey registration belongs to another account');
  const result=await verifyRegistrationResponse({
@@ -115,9 +126,10 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
   id:credential.id,userId:identity.id,userName:identity.name,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),
   counter:credential.counter,transports:credential.transports,
-  createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),
+  createdAt:new Date().toISOString(),standalone:keys.some(k=>k.userId===identity.id&&k.standalone),name:typeof deviceName==='string'&&deviceName.trim()?deviceName.trim().slice(0,60):'New device',
  });
  try{await persist()}catch(error){keys.pop();throw error}
+ return credential.id;
 }
 /**
  * Independent sign-up: registration begins without an existing OAuth identity.
@@ -153,22 +165,28 @@ export async function finishStandaloneRegistration(req:IncomingMessage,res:Serve
   id:credential.id,userId:pending.userId,userName,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),
   counter:credential.counter,transports:credential.transports,
-  createdAt:new Date().toISOString(),standalone:true,
+  createdAt:new Date().toISOString(),standalone:true,name:'First device',
  };
  keys.push(record);
  try{await persist()}catch(error){const index=keys.indexOf(record);if(index>=0)keys.splice(index,1);throw error}
- return {id:pending.userId,name:userName,provider:'passkey'};
+ return {id:pending.userId,name:userName,provider:'passkey',credentialId:credential.id};
 }
-export async function authenticationOptions(res:ServerResponse){
- const options=await generateAuthenticationOptions({rpID:rpID(),userVerification:'required',allowCredentials:[]});
+export async function authenticationOptions(res:ServerResponse,approvedAccountId?:string){
+ const keys=approvedAccountId?(await load()).filter(k=>k.userId===approvedAccountId):[];
+ if(approvedAccountId&&!keys.length)throw Error('The approved account has no existing passkey');
+ const options=await generateAuthenticationOptions({
+  rpID:rpID(),userVerification:'required',
+  allowCredentials:approvedAccountId?keys.map(k=>({id:k.id,transports:k.transports})):[]
+ });
  issueChallenge(res,{kind:'login',challenge:options.challenge});
  return options;
 }
-export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON):Promise<Identity>{
+export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON,approvedAccountId?:string):Promise<Identity>{
  const pending=takeChallenge(req,res,'login');
  const keys=await load();
  const key=keys.find(k=>k.id===data.id);
  if(!key)throw Error('Passkey not registered. Create an account with passkey or use a linked account.');
+ if(approvedAccountId&&key.userId!==approvedAccountId)throw Error('This passkey belongs to a different account. No accounts or data were changed.');
  const verified=await verifyAuthenticationResponse({
   response:data,expectedChallenge:pending.challenge,expectedOrigin:origin(),expectedRPID:rpID(),
   credential:{id:key.id,publicKey:new Uint8Array(Buffer.from(key.publicKey,'base64url')),counter:key.counter,transports:key.transports},
@@ -178,5 +196,5 @@ export async function verifyAuthentication(req:IncomingMessage,res:ServerRespons
  const previousCounter=key.counter;
  key.counter=verified.authenticationInfo.newCounter;
  try{await persist()}catch(error){key.counter=previousCounter;throw error}
- return {id:key.userId,name:key.userName,provider:'passkey'};
+ return {id:key.userId,name:key.userName,provider:'passkey',credentialId:key.id};
 }

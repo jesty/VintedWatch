@@ -1,20 +1,26 @@
 import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm} from 'node:fs/promises';
+import {readFile,mkdir,rm,stat} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
+import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey} from './passkeys.js';
+import {listSessions,renameSession,revokeSession} from './device-sessions.js';
+import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
+import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
-import {getSharedVintedSearch} from './share.js';
+import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText} from './share.js';
+import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
+import {publicFile,handleSocial} from './social.js';
+import {uploadMedia,serveMedia} from './social-media.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
@@ -118,16 +124,21 @@ async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trig
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
 function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
+function socialHtml(res:ServerResponse,content:string){
+ res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; form-action 'self'"});
+ res.end(content);
+}
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
  const signin=[
-  providers.google?'<a class="button" href="/auth/google">Continue with Google</a>':'',
-  providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':'',
   '<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>',
-  '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>'
+  '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
+  '<a class="button secondary" href="/devices/add">📱 Add this device</a>',
+  providers.google||providers.facebook?'<a class="legacy-recovery-link" href="/auth/recover">Recover an existing account</a>':''
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
@@ -159,26 +170,144 @@ async function importLegacyGuest(){
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
  if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
- const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
+ const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
-  // Android PWA Web Share Target (GET does not write state; the signed-in UI POSTs to /api/watches).
+  // Android PWA sharing routes Vinted searches to Actions and other public links to Feed.
+  // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
-  if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
+  if(req.method==='GET'&&url.pathname==='/device-link.js'){
+   res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(deviceLinkScript);return;
+  }
+  if(req.method==='GET'&&url.pathname==='/devices/add'){
+   socialHtml(res,deviceAddTemplate);return;
+  }
+  if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
+  if(req.method==='GET'&&['/social.css','/social-app.js'].includes(url.pathname)){
+   const content=await readFile(join(WEB_DIR,url.pathname.slice(1)));
+   res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'});
+   res.end(content);return;
+  }
   if(req.method==='GET'&&url.pathname==='/i18n.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(i18nScript);return}
   if(req.method==='GET'&&url.pathname==='/sw.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/','X-Content-Type-Options':'nosniff'});res.end(sw);return}
   if(req.method==='GET'&&url.pathname==='/icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(iconSvg);return}
   if(req.method==='GET'&&['/icon-192.png','/icon-512.png','/secondwatch-192.png','/secondwatch-512.png'].includes(url.pathname)){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(url.pathname.endsWith('192.png')?icon192:icon512);return}
   if(req.method==='GET'&&url.pathname==='/share-target'){
    const search=getSharedVintedSearch(url.searchParams);
-   redirect(res,search?'/?add='+encodeURIComponent(search):'/?shareError='+encodeURIComponent('Only Vinted catalog and brand searches can be shared'));
+   const link=getSharedWebLink(url.searchParams);
+   const note=sharedPostText(url.searchParams);
+   if(search)redirect(res,'/?add='+encodeURIComponent(search));
+   else if(link&&isVintedLink(link))redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));
+   else if(link)redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());
+   else if(note)redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());
+   else redirect(res,'/?shareError='+encodeURIComponent('No supported link or file was shared'));
+   return;
+  }
+  if(req.method==='POST'&&url.pathname==='/share-target'){
+   if(!correctOrigin(req)){res.writeHead(403);res.end('Share origin not allowed');return}
+   const identity=GUEST?localIdentity():session(req,res);
+   if(!identity){redirect(res,'/');return}
+   let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
+   try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
+   const search=getSharedVintedSearch(shared.params);
+   const link=getSharedWebLink(shared.params);
+   const note=sharedPostText(shared.params);
+   if(search){redirect(res,'/?add='+encodeURIComponent(search));return}
+   if(link&&isVintedLink(link)){redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));return}
+   if(!shared.file&&link){redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());return}
+   if(shared.file){
+    const token=stashSharedFile(identity.id,shared.file);
+    redirect(res,'/social/create?'+new URLSearchParams({upload:token,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
+   }
+   redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());return;
+  }
+  // Temporary recovery only: passkeys are the sole supported sign-in method.
+  // Never create a new account via a retired OAuth provider; legacy account IDs
+  // are preserved so original Auction / Feed data remain accessible.
+  if(!GUEST&&req.method==='GET'&&url.pathname==='/auth/recover'){
+   const providers=configuredProviders();
+   const links=[
+    providers.google?'<a href="/auth/google">Recover using Google</a>':'',
+    providers.facebook?'<a href="/auth/facebook">Recover using Facebook</a>':''
+   ].filter(Boolean).join('');
+   html(res,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SecondWatch · Recover existing account</title><script src="/i18n.js"></script><style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:6vh auto;padding:20px;color:#332544;background:#faf7ff}main{padding:24px;border:1px solid #e6dcef;border-radius:20px;background:#fff}h1{line-height:1.2}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header .sw-language-header{display:flex;gap:6px;align-items:center}header .sw-language-label{font-size:23px}header select{max-width:124px;padding:8px;border:1px solid #dac9f4;border-radius:8px;background:#fff;color:#332544}nav{display:flex;gap:12px;flex-wrap:wrap}a{color:#6634be}nav a{border:1px solid #dac9f4;padding:10px 14px;border-radius:9px;text-decoration:none}p{color:#625572}</style></head><body><main><header class="nav"><a href="/">← SecondWatch</a></header><h1>Recover an existing account</h1><p>Google and Facebook are no longer standard sign-in options. If you already have data in a legacy account, use your original provider once to recover it. Your searches, posts and follows will remain attached to that account.</p><nav>${links||'<p>Legacy recovery is not available on this installation.</p>'}</nav><p><strong>Before signing out:</strong> open Settings → Devices and add a passkey to your existing account. Next time, sign in with that passkey. Do not create a separate account if you want to keep your old data.</p></main></body></html>`);
    return;
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
-  if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
+  if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){
+   await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url,async id=>{
+    const existing=await listUserIds();
+    if(existing.includes(id)||(await listPasskeys(id)).length>0)return true;
+    // Feed-only accounts may have data under social/users without an Auction record.
+    try{const record=await stat(join(ROOT,'social','users',id+'.json'));return record.isFile()}
+    catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error}
+   });
+   redirect(res,'/social/devices');return;
+  }
+  // New device starts an expiring pairing request. Only its public ID goes into
+  // the QR; its random proof stays on the initiating device.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/start'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const previous=session(req,res)?.id;
+   const pending=startDeviceLink(previous);
+   const qrUrl=new URL('/social/devices?approve='+encodeURIComponent(pending.id),process.env.PUBLIC_URL||'http://localhost:3000').href;
+   const image=await QRCode.toDataURL(qrUrl,{width:320,margin:3,errorCorrectionLevel:'M'});
+   json(res,201,{...pending,qr:image,existingSession:!!previous});return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/status'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
+   try{
+    const status=deviceLinkStatus(String(input.id||''),String(input.secret||''));
+    json(res,200,status);
+   }catch(error){json(res,410,{error:(error as Error).message})}
+   return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,true);
+   try{json(res,200,await registrationOptions(owner,res))}
+   catch(error){resetDeviceLink(pairId,secret);throw error}
+   return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req,256*1024);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,false);
+   try{
+    const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON,typeof input.name==='string'?input.name:undefined);
+    finishDeviceLink(pairId,secret);
+    passkeySignIn(res,{...owner,credentialId},req);
+    json(res,201,{ok:true});return;
+   }catch(error){resetDeviceLink(pairId,secret);throw error}
+  }
+  // If the new device already has a synced credential for the approved account,
+  // authenticate that existing credential instead of cloning/registering it.
+  // Never accept credentials from another account or reassign their owner.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/existing/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkExistingCredentialOwner(pairId,secret);
+   json(res,200,await authenticationOptions(res,owner.id));return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/existing/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req,256*1024);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,false);
+   const verified=await verifyAuthentication(req,res,input.credential as AuthenticationResponseJSON,owner.id);
+   if(verified.id!==owner.id)throw Error('The passkey belongs to another account. No accounts or data were changed.');
+   finishDeviceLink(pairId,secret);
+   passkeySignIn(res,verified,req);
+   json(res,200,{ok:true,alreadyRegistered:true});return;
+  }
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
@@ -188,7 +317,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as RegistrationResponseJSON;
    const verified=await finishStandaloneRegistration(req,res,credential);
-   passkeySignIn(res,verified);
+   passkeySignIn(res,verified,req);
    json(res,201,{ok:true});return;
   }
   // Passkey login is available before authentication, without replacing OAuth.
@@ -200,23 +329,91 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as AuthenticationResponseJSON;
    const verified=await verifyAuthentication(req,res,credential);
-   passkeySignIn(res,verified);
+   passkeySignIn(res,verified,req);
    json(res,200,{ok:true});return;
   }
-  const identity=GUEST?localIdentity():session(req);
+  // Static user media is public, bounded and cached independently of the Actions image cache.
+  if(req.method==='GET'&&url.pathname.startsWith('/social/media/')){
+   if(await serveMedia(req,res,url.pathname))return;
+   json(res,404,{error:'Media not found'});return;
+  }
+  // Public social profiles and RSS/Atom/JSON feeds are independent of login.
+  if(req.method==='GET'&&/^\/social\/u\/([a-f0-9]{40})(?:\/|$)/.test(url.pathname)){
+   const asset=await publicFile(url.pathname);
+   if(!asset){json(res,404,{error:'Profile not found'});return}
+   const etag='"'+createHash('sha256').update(asset.content).digest('hex')+'"';
+   if(req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':'public, max-age=60, stale-while-revalidate=300'});res.end();return}
+   res.writeHead(200,{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'public, max-age=60, stale-while-revalidate=300',ETag:etag,'X-Content-Type-Options':'nosniff'});
+   res.end(asset.content);return;
+  }
+  const identity=GUEST?localIdentity():session(req,res);
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/approve'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
+   const input=await body(req);
+   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),identity)});return;
+  }
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings|devices)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
+   if(!identity){
+    const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
+    redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
+   }
+   const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));
+   return;
+  }
+  if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
+   if(!identity){json(res,401,{error:'Sign in required'});return}
+   const pending=takeSharedFile(identity.id,url.pathname.slice('/api/social/shared-file/'.length));
+   if(!pending){json(res,404,{error:'Shared file expired. Share it again.'});return}
+   res.writeHead(200,{'Content-Type':pending.type,'Content-Length':pending.bytes.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Shared-Filename':encodeURIComponent(pending.name),'Content-Disposition':'attachment'});
+   res.end(pending.bytes);return;
+  }
+  if(url.pathname.startsWith('/api/social/')){
+   if(!identity){json(res,401,{error:'Sign in required'});return}
+   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
+   if(await handleSocial(req,res,url,identity))return;
+  }
   if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
   if(req.method==='GET'&&url.pathname==='/'){if(!identity){
     // Preserve a validated share across a Google/Facebook OAuth redirect in the same window.
     const pending=url.searchParams.get('add');
     const search=pending?getSharedVintedSearch(new URLSearchParams({url:pending})):null;
-    const landing=helpPage(helpTemplate,null);const login=search?landing.replace('</body>',`<script>try{sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')})}catch(e){}</script></body>`):landing;
+    const socialShare=getSharedWebLink(new URLSearchParams({url:url.searchParams.get('feedShare')||''}));
+    const landing=helpPage(helpTemplate,null);
+    const pendingScripts=[
+     search?`sessionStorage.setItem('vinted-watch-pending-share',${JSON.stringify(search).replaceAll('<','\\u003c')});`:'',
+     socialShare?`sessionStorage.setItem('secondwatch-pending-feed-share',${JSON.stringify(socialShare).replaceAll('<','\\u003c')});`:''
+    ].join('');
+    const login=pendingScripts?landing.replace('</body>',`<script>try{${pendingScripts}}catch(e){}</script></body>`):landing;
     html(res,login);return
-   }const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');html(res,page.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));return}
+   }
+   const socialShare=getSharedWebLink(new URLSearchParams({url:url.searchParams.get('feedShare')||''}));
+   if(socialShare){redirect(res,'/social/follow?add='+encodeURIComponent(socialShare));return}
+   const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');html(res,page.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));return}
   if(!identity){json(res,401,{error:'Sign in required'});return}
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
+  // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
+  // authorize several laptops/phones while remaining a single credential.
+  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
+   json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
+  }
+  if(!GUEST&&/^\/api\/devices\/sessions\/[a-zA-Z0-9_-]{32}$/.test(url.pathname)){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const sid=url.pathname.split('/').pop()!;
+   if(req.method==='PATCH'){
+    const input=await body(req);
+    json(res,200,{session:renameSession(id,sid,String(input.name||''))});return;
+   }
+   if(req.method==='DELETE'){
+    revokeSession(id,sid,identity.sessionId);
+    json(res,200,{ok:true});return;
+   }
+  }
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/passkeys'){
-   json(res,200,{passkeys:await listPasskeys(id)});return;
+   json(res,200,{passkeys:await listPasskeys(id,identity.credentialId)});return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/options'){
    json(res,200,await registrationOptions(identity,res));return;
@@ -225,10 +422,17 @@ async function main(){ensureAuthConfig();
    await verifyRegistration(identity,req,res,await body(req,256*1024) as RegistrationResponseJSON);
    json(res,200,{ok:true});return;
   }
+  if(!GUEST&&req.method==='PATCH'&&url.pathname.startsWith('/api/passkeys/')){
+   const credentialId=url.pathname.slice('/api/passkeys/'.length);
+   if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
+   const input=await body(req);
+   json(res,200,{passkey:await renamePasskey(id,credentialId,String(input.name||''))});return;
+  }
   if(!GUEST&&req.method==='DELETE'&&url.pathname.startsWith('/api/passkeys/')){
    const credentialId=url.pathname.slice('/api/passkeys/'.length);
    if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
-   if(!await deletePasskey(id,credentialId)){json(res,404,{error:'Passkey not found'});return}
+   if(identity.provider==='passkey'&&!identity.credentialId){json(res,403,{error:'Please sign in with your passkey again before removing another device.'});return}
+   if(!await deletePasskey(id,credentialId,identity.credentialId)){json(res,404,{error:'Passkey not found'});return}
    json(res,200,{ok:true});return;
   }
   if(req.method==='GET'&&url.pathname==='/api/me'){json(res,200,identity);return}
@@ -236,7 +440,7 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&url.pathname==='/api/state'){json(res,200,snapshot(id,user,identity));return}
   if(req.method==='GET'&&url.pathname==='/api/feed'){const limit=Math.max(1,Math.min(80,Number(url.searchParams.get('limit')||40)||40));const offset=Math.max(0,Math.min(100000,Number(url.searchParams.get('offset')||0)||0));const filter=url.searchParams.get('ids');const all=entriesFor(user,shared,filter===null?null:new Set(filter.split(',').filter(Boolean)));json(res,200,{items:all.slice(offset,offset+limit),total:all.length,offset,hasMore:offset+limit<all.length});return}
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res);json(res,200,{ok:true});return}
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res,req);json(res,200,{ok:true});return}
   if(req.method==='POST'&&url.pathname==='/api/watches'){
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}

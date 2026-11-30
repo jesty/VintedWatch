@@ -2,7 +2,7 @@
   "id": "/",
   "name": "SecondWatch",
   "short_name": "SecondWatch",
-  "description": "Independent search monitoring. Currently supports Vinted only.",
+  "description": "SecondWatch Actions monitors saved searches; SecondWatch Social brings RSS reading, stories and public microblogs together.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -30,11 +30,27 @@
   ],
   "share_target": {
     "action": "/share-target",
-    "method": "GET",
+    "method": "POST",
+    "enctype": "multipart/form-data",
     "params": {
       "title": "title",
       "text": "text",
-      "url": "url"
+      "url": "url",
+      "files": [
+        {
+          "name": "file",
+          "accept": [
+            "image/*",
+            "video/mp4",
+            "video/webm",
+            "application/pdf",
+            "text/plain",
+            "application/zip",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          ]
+        }
+      ]
     }
   }
 }

@@ -1,0 +1,475 @@
+import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
+import {createRoot} from 'react-dom/client';
+import PhotoEditor from './photo-editor';
+import {ProfileQr,QrScanner} from './qr-tools';
+import LinkPreview from './link-preview';
+import Devices from './devices';
+
+type Entry={id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Entry[];avatar?:string;error?:string};
+type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
+type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
+type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
+type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
+const t=(v:string)=>window.SW_I18N?.t(v)||v;
+const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
+const route=()=>window.location.pathname;
+const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
+const isExplicitFeedLink=(raw:string):boolean=>{
+ try{
+  const u=new URL(raw),h=u.hostname.toLowerCase(),p=u.pathname.toLowerCase();
+  return h==='bsky.app'||h.endsWith('.substack.com')||h==='podcasts.apple.com'
+   ||(h==='open.spotify.com'&&p.startsWith('/show/'))
+   ||(['youtube.com','www.youtube.com','m.youtube.com'].includes(h)&&/^\/(?:@|channel\/|user\/|c\/)/.test(p))
+   ||/\/(?:rss(?:\.xml)?|atom(?:\.xml)?|feed(?:\.xml|\.json)?)\/?$/.test(p)
+   ||/\.(?:rss|atom|xml)$/.test(p)
+   ||/\/social\/u\/[a-f0-9]{40}\//.test(p);
+ }catch{return false}
+};
+const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
+ const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const value=await res.json();
+ if(!res.ok)throw Error(value.error||'Request failed');
+ return value as T;
+};
+/** Resize full-resolution camera photos before uploading them. The 15 MB limit is applied after compression. */
+async function preparePhoto(file:File):Promise<File>{
+ if(!file.type.startsWith('image/'))return file;
+ let bitmap:ImageBitmap;
+ // Decode close to upload resolution on Chrome/Android to avoid huge camera bitmaps.
+ // Older browsers may not support resize options; the canvas still scales down safely.
+ try{bitmap=await createImageBitmap(file,{resizeWidth:2048,resizeQuality:'high'})}
+ catch{bitmap=await createImageBitmap(file)}
+ try{
+  if(!bitmap.width||!bitmap.height)throw Error('Invalid image dimensions');
+  const ratio=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));
+  const targetW=Math.max(1,Math.round(bitmap.width*ratio));
+  const targetH=Math.max(1,Math.round(bitmap.height*ratio));
+  const canvas=document.createElement('canvas');
+  canvas.width=targetW;canvas.height=targetH;
+  const ctx=canvas.getContext('2d',{alpha:false});
+  if(!ctx)throw Error('Canvas is unavailable');
+  ctx.drawImage(bitmap,0,0,targetW,targetH);
+  const data=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),'image/jpeg',0.82));
+  return new File([data],(file.name.replace(/\.[^.]*$/,'')||'photo')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
+ }finally{bitmap.close()}
+}
+const uploadError=(message:string):string=>{
+ if(/Input image exceeds pixel limit|pixel limit|image too large|invalid image dimensions|Photo resolution exceeds/i.test(message))
+  return t('This photo has an unusually high resolution. Please try taking it again or choosing a smaller image.');
+ if(/exceeds 15 MB|exceeds size limit/i.test(message))return t('Photo or video exceeds 15 MB. Choose a smaller file.');
+ if(/unsupported media type|invalid video data/i.test(message))return t('This photo or video format is not supported.');
+ if(/image encoding failed|canvas is unavailable|could not be processed/i.test(message))return t('The photo could not be processed. Please choose another one.');
+ return message;
+};
+function Img({src,alt,wide=false}:{src?:string|null;alt:string;wide?:boolean}){
+ const [failed,setFailed]=useState(false);
+ useEffect(()=>setFailed(false),[src]);
+ return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<div className={wide?'sw-image missing wide':'sw-image missing'} aria-label={alt}>▧</div>;
+}
+function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void}){
+ const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
+ const feed=feeds[f],story=feed?.items[i];
+ const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
+ const next=useCallback(()=>{
+  if(!feed)return;
+  if(story)markSeen(feed.slug+':'+story.id);
+  if(i<Math.min(3,feed.items.length)-1)setI(i+1);
+  else if(f<feeds.length-1){setF(f+1);setI(0)}
+  else close();
+ },[feed,story,i,f,feeds,close,markSeen]);
+ const prev=()=>{if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(0)}};
+ useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/(hasVideo?20_000:6500);setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo]);
+ useEffect(()=>{if(progress>=1)next()},[progress,next]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
+ if(!feed||!story)return null;
+ return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
+  <div className="sw-story-view">
+   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:story.image?<Img src={story.image} alt={story.title} wide/>:<div className="sw-story-text-art"><span>{story.title}</span></div>}
+   <div className="sw-story-shade"/>
+   <div className="sw-story-bars">{feed.items.slice(0,3).map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
+   <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
+   <div className="sw-story-content"><h2>{story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
+   <button className="sw-story-left" aria-label={t('Previous')} onClick={prev}/><button className="sw-story-right" aria-label={t('Next')} onClick={next}/>
+  </div>
+ </div>;
+}
+function App(){
+ const [state,setState]=useState<SocialState|null>(null);
+ const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
+ const [page,setPage]=useState(route());
+ const [menu,setMenu]=useState(false);
+ const [darkMode,setDarkMode]=useState(()=>{
+  try{
+   const shared=localStorage.getItem('secondwatch-theme');
+   return (shared??localStorage.getItem('secondwatch-feed-theme'))==='dark';
+  }catch{return false}
+ });
+ useEffect(()=>{
+  document.documentElement.dataset.secondwatchTheme=darkMode?'dark':'light';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',darkMode?'#201729':'#ffffff');
+  try{localStorage.setItem('secondwatch-theme',darkMode?'dark':'light')}catch{}
+ },[darkMode]);
+ useEffect(()=>{
+  const sync=(e:StorageEvent)=>{if(e.key==='secondwatch-theme')setDarkMode(e.newValue==='dark')};
+  window.addEventListener('storage',sync);return ()=>window.removeEventListener('storage',sync);
+ },[]);
+ const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
+ const [viewer,setViewer]=useState<number|null>(null);
+ const [createPicker,setCreatePicker]=useState(false);
+ const [showProfileQr,setShowProfileQr]=useState(false);
+ const [showScanner,setShowScanner]=useState(false);
+ const quickCameraInput=useRef<HTMLInputElement|null>(null);
+ const avatarInput=useRef<HTMLInputElement|null>(null);
+ const messageInput=useRef<HTMLTextAreaElement|null>(null);
+ const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'}|null>(null);
+ const [avatarSaving,setAvatarSaving]=useState(false);
+ const cameraInput=useRef<HTMLInputElement|null>(null);
+ const libraryInput=useRef<HTMLInputElement|null>(null);
+ const [kind,setKind]=useState<'post'|'story'>('post');
+ const [title,setTitle]=useState(''),[content,setContent]=useState(''),[link,setLink]=useState('');
+ const [file,setFile]=useState<File|null>(null);
+ const [preparedFile,setPreparedFile]=useState<File|null>(null);
+ const [mediaPreview,setMediaPreview]=useState<string|null>(null);
+ const [previewBusy,setPreviewBusy]=useState(false);
+ useEffect(()=>{
+  if(page==='/social/create'&&file?.type.startsWith('image/')){
+   const frame=requestAnimationFrame(()=>messageInput.current?.focus());
+   return ()=>cancelAnimationFrame(frame);
+  }
+ },[page,file]);
+ useEffect(()=>{
+  let cancelled=false;
+  let objectUrl:string|null=null;
+  setMediaPreview(null);
+  setPreparedFile(null);
+  if(!file){setPreviewBusy(false);return}
+  setPreviewBusy(true);
+  // Preview exactly the photo that will be uploaded. Direct previews of some
+  // full-resolution Android camera files fail even when the server can process them.
+  void (async()=>{
+   try{
+    const prepared=await preparePhoto(file);
+    if(cancelled)return;
+    let preview:string;
+    if(prepared.type.startsWith('image/')){
+     // Compact JPEG as data URL avoids Android WebView/PWA blob URL rendering issues.
+     preview=await new Promise<string>((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(Error('Preview could not be read'));
+      reader.onerror=()=>reject(reader.error||Error('Preview could not be read'));
+      reader.readAsDataURL(prepared);
+     });
+    }else{
+     objectUrl=URL.createObjectURL(prepared);
+     preview=objectUrl;
+    }
+    if(cancelled)return;
+    setPreparedFile(prepared);
+    setMediaPreview(preview);
+    setPreviewBusy(false);
+   }catch{
+    if(cancelled)return;
+    setError(t('The photo could not be processed. Please choose another one.'));
+    setPreviewBusy(false);
+    setFile(null);
+   }
+  })();
+  return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl)};
+ },[file]);
+ const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
+ const [editingProfile,setEditingProfile]=useState(false);
+ const [followedQuery,setFollowedQuery]=useState('');
+ const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
+ const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
+ const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
+ const [alreadyFollowingNotice,setAlreadyFollowingNotice]=useState(false);
+ const [working,setWorking]=useState(false);
+ const sharedLinkHandled=useRef<string|null>(null);
+ const sharedComposerHandled=useRef<string|null>(null);
+ const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
+ const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
+ useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
+ const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
+ const reload=useCallback(async()=>{
+  try{
+   const next=await api<SocialState>('state');
+   setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);
+   try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
+   setOffline(false);setError('');
+  }catch(e){
+   setOffline(true);
+   try{
+    const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    if(cached?.feeds&&cached?.profile){setState(cached);setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
+    else setError((e as Error).message);
+   }catch{setError((e as Error).message)}
+  }finally{setLoading(false)}
+ },[cacheKey]);
+ useEffect(()=>{void reload()},[reload]);
+
+ // Sharing to the installed PWA is the same paste-and-follow flow as the form.
+ // Consume the URL once, so React rerenders and refreshes do not create duplicates.
+ useEffect(()=>{
+  if(!page.startsWith('/social/follow'))return;
+  const params=new URLSearchParams(window.location.search);
+  const shared=params.get('add');
+  const note=(params.get('note')||'').slice(0,5000);
+  if(!shared||sharedLinkHandled.current===shared)return;
+  sharedLinkHandled.current=shared;
+  window.history.replaceState(null,'','/social/follow');
+  setUrl(shared);setCandidates([]);setSharedChoice(null);setError('');setWorking(true);
+  void (async()=>{
+   try{
+    const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:shared});
+    // When this publication is already followed, a new share means a post,
+    // not a duplicate follow or an "Already following this feed" error.
+    const current=await api<SocialState>('state');
+    if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){
+     setAlreadyFollowingNotice(true);
+     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
+     nav('/social/create');
+     return;
+    }
+    // The homepage of a publication is a follow request. A single article
+    // may also advertise the publisher's RSS: ask instead of following blindly.
+    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
+    if(found.candidates.length===1&&(homepage||isExplicitFeedLink(shared))){
+     await api('sources','POST',{url:found.candidates[0].url,name:found.candidates[0].name});
+     await reload();
+     nav('/social');
+    }else if(found.candidates.length){
+     setCandidates(found.candidates);
+     setSharedChoice({url:shared,note,reason:'multiple'});
+    }else throw Error('No followable feed found at this URL');
+   }catch(e){
+    if(/Already following this feed|Already following this user/i.test((e as Error).message)){
+     setAlreadyFollowingNotice(true);
+     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
+     nav('/social/create');
+     return;
+    }
+    // A blocked homepage or unavailable directory is uncertain, not proof
+    // that the publication lacks RSS. Let the person decide.
+    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
+    if(homepage&&!isExplicitFeedLink(shared)){
+     setCandidates([]);
+     setSharedChoice({url:shared,note,reason:'uncertain'});
+    }else if(!isExplicitFeedLink(shared)){
+     setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
+     nav('/social/create');
+    }else setError((e as Error).message);
+   }
+   finally{setWorking(false)}
+  })();
+ },[page,nav,reload]);
+
+ // Handle file, plain text, or URL sent through the Android PWA share sheet.
+ useEffect(()=>{
+  if(!page.startsWith('/social/create'))return;
+  const query=window.location.search;
+  if(!query||query===sharedComposerHandled.current)return;
+  const params=new URLSearchParams(query);
+  if(!params.has('upload')&&!params.has('text')&&!params.has('url'))return;
+  sharedComposerHandled.current=query;
+  window.history.replaceState(null,'','/social/create');
+  setKind('post');setTitle('');setContent((params.get('text')||'').slice(0,5000));
+  setLink(params.get('url')||'');setError('');setFile(null);
+  const token=params.get('upload');
+  if(token&&/^[a-f0-9-]{36}$/.test(token)){
+   void fetch('/api/social/shared-file/'+token).then(async response=>{
+    if(!response.ok)throw Error('Shared file expired. Share it again.');
+    const type=response.headers.get('content-type')||'application/octet-stream';
+    const name=decodeURIComponent(response.headers.get('x-shared-filename')||'shared-file');
+    const blob=await response.blob();
+    setFile(new File([blob],name,{type}));
+   }).catch(error=>setError((error as Error).message));
+  }
+ },[page]);
+
+ useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
+ const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
+ const feeds=state?.feeds||[];
+ const stories=feeds.map(feed=>({...feed,items:feed.items.slice(0,3).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
+ const personal=feeds.find(f=>f.slug==='me');
+ const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>!activeFeed||x.feed.slug===activeFeed)||[],[state,activeFeed]);
+ const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
+ const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
+ const saveAvatar=async(photo:File)=>{
+  if(avatarSaving)return;
+  setAvatarSaving(true);setError('');
+  try{
+   const prepared=await preparePhoto(photo);
+   const response=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});
+   const data=await response.json();
+   if(!response.ok||data.kind!=='image')throw Error(uploadError(data.error||'Profile photo upload failed'));
+   await api('profile','PUT',{nick:state?.profile.nick||nick,bio:state?.profile.bio||'',link:state?.profile.link||'',displayName:state?.profile.displayName||nick,avatar:data.url});
+   setPhotoToEdit(null);
+   await reload();
+  }catch(e){setError((e as Error).message)}
+  finally{setAvatarSaving(false)}
+ };
+ const selectAvatar=(photo:File|null)=>{
+  if(!photo)return;
+  if(!photo.type.startsWith('image/')){setError(t('Choose an image'));return}
+  setPhotoToEdit({file:photo,target:'avatar'});
+ };
+ const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
+  let media:string|null=null;let mediaKind:'image'|'video'|'file'='image';
+  if(file){
+   // Reuse the already-decoded and previewed media; never upload the raw camera file.
+   if(previewBusy||!preparedFile)throw Error(t('Photo is being prepared. Please try again.'));
+   const prepared=preparedFile;
+   if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));
+   let res:Response;
+   try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared})}
+   catch{throw Error(t('Upload failed. Check your connection and try again.'))}
+   const data=await res.json().catch(()=>({error:t('Upload failed. Check your connection and try again.')}));
+   if(!res.ok)throw Error(uploadError(data.error||t('Upload failed. Check your connection and try again.')));
+   media=data.url;mediaKind=data.kind;
+  }
+  await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
+  setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
+ })};
+ const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page.startsWith('/social/settings')?'settings':'timeline';
+ return <div className="sw-social-shell">
+  <header className="sw-globalbar">
+   <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Feed</a>
+   <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>setCreatePicker(true)} aria-label={t('Create or follow a feed')} aria-haspopup="dialog">＋</button>
+    <input ref={quickCameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo for a post')} onChange={e=>{
+     const photo=e.target.files?.[0];e.target.value='';
+     if(!photo)return;
+     setKind('post');setTitle('');setContent('');setLink('');setFile(photo);nav('/social/create');
+    }}/>
+    <button type="button" className="sw-icon-btn" onClick={()=>quickCameraInput.current?.click()} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
+    {menu&&<nav className="sw-globalmenu">
+     <strong>SecondWatch</strong>
+     <a href="/">⌕ {t('Auction')}</a>
+     <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Feed')}</button>
+     <div className="sw-menu-divider"/>
+     <strong>{t('Settings')}</strong>
+     <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
+     <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
+     <label className="sw-theme-toggle">
+      <span>{t('Dark mode')}</span>
+      <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
+      <span className="sw-theme-track" aria-hidden="true"><span className="sw-theme-thumb"/></span>
+     </label>
+     <button onClick={()=>nav('/social/devices')}>🔑 {t('Devices')}</button>
+     <label className="sw-menu-lang">{t('Language')}
+      <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
+       <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
+      </select>
+     </label>
+     <a href="/help">{t('Help & how it works')}</a>
+     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){await fetch('/api/logout',{method:'POST'});window.location.href='/'}}}>{t('Sign out')}</button>
+    </nav>}</div>
+   </div>
+  </header>
+  <main className="sw-social-main">
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Followed')}</h1></div>}
+   {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
+   {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
+   {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
+   {state&&section==='timeline'&&<>
+    {!activeFeed&&<div className="sw-stories">
+      {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer(i)} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.image} alt={f.name}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
+     </div>}
+    {activeFeed&&<div className="sw-filterbar"><button onClick={()=>setActiveFeed(null)}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
+    {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
+    <div className="sw-timeline">{timeline.map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
+     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='user'?t('Personal'):t('RSS')}</span></div>
+     {item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
+     {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
+     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div>
+    </article>)}</div>
+    {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
+   </>}
+   {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
+   {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
+    <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
+    {file&&<div className="sw-editor-preview">
+     {previewBusy?<div className="sw-preview-loading" role="status">{t('Preparing attachment…')}</div>:preparedFile&&!preparedFile.type.startsWith('image/')&&!preparedFile.type.startsWith('video/')?<div className="sw-shared-document"><strong>📎 {preparedFile.name}</strong><span>{(preparedFile.size/1048576).toFixed(1)} MB</span></div>:mediaPreview&&(preparedFile?.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')} onError={()=>{setError(t('Unable to display this photo. Please select another image.'));setMediaPreview(null);setPreparedFile(null)}}/>)}
+     <button type="button" className="sw-preview-remove" onClick={()=>setFile(null)} aria-label={t('Remove photo')} title={t('Remove photo')}>✕</button>
+     {!previewBusy&&preparedFile?.type.startsWith('image/')&&<button type="button" className="sw-preview-edit" onClick={()=>setPhotoToEdit({file:preparedFile,target:'post'})}>{t('Edit photo')}</button>}
+    </div>}
+    <label>{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
+    <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
+    <div className="sw-camera-controls">
+     <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
+     <input ref={libraryInput} className="sw-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,application/zip,.docx,.xlsx" aria-label={t('Gallery')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
+     <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()}>📷 {t('Take a photo')}</button>
+     <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Gallery')}</button>
+    </div>
+    <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
+    <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
+    {link&&<LinkPreview url={link} t={t}/>}
+    <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
+    <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim())}>{working?t('Publishing…'):t('Publish')}</button>
+   </form>}
+   {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{
+     const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url});
+     if(found.candidates.length===1){
+      await api('sources','POST',{url:found.candidates[0].url,name:sourceName||found.candidates[0].name});
+      setUrl('');setSourceName('');setCandidates([]);nav('/social');
+     }else setCandidates(found.candidates);
+    })}}>
+     <p className="sw-supported-intro">{t('Paste a URL to follow a website, RSS feed, newsletter or public profile. Feed will find the right source automatically.')}</p>
+     <label>{t('Feed or profile URL')}<input type="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([])}} placeholder="https://example.com"/></label>
+     <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, YouTube, Spotify or Apple Podcasts show links, podcast RSS, or a website. Amazon Music podcasts need their original public RSS.')}</p>
+     <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
+     <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
+     {sharedChoice&&<div className="sw-share-decision" role="status">
+      <p>{sharedChoice.reason==='uncertain'?t('I could not confirm whether this website has a feed. Would you like to try following it or create a post?'):t('This link may be both a source to follow and a post to share. What would you like to do?')}</p>
+      <button type="button" className="sw-secondary" onClick={()=>{setKind('post');setTitle('');setContent(sharedChoice.note);setFile(null);setLink(sharedChoice.url);setSharedChoice(null);setCandidates([]);nav('/social/create')}}>{t('Create post with this link')}</button>
+      {sharedChoice.reason==='uncertain'&&<p className="sw-hint">{t('You can also try the Follow button above to search again.')}</p>}
+     </div>}
+     {candidates.length>0&&<div className="sw-candidates"><p>{t('Feed found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
+      await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
+     })}><span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
+   </form>}
+   {state&&section==='me'&&<>
+    <div className="sw-profile sw-card"><button type="button" className="sw-profile-avatar sw-avatar-button" aria-label={t('Change profile photo')} title={t('Change profile photo')} onClick={()=>avatarInput.current?.click()}>{state.profile.avatar?<img src={state.profile.avatar} alt={t('Profile photo')}/>:state.profile.nick.slice(0,2).toUpperCase()}</button><div className="sw-profile-details"><div className="sw-profile-title"><h2>{state.profile.nick}</h2></div><p>{state.profile.bio||t('Your public microblog profile')}</p><div className="sw-profile-links"><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><button type="button" className="sw-profile-edit-link" aria-expanded={editingProfile} onClick={()=>setEditingProfile(v=>!v)}>{t('Edit')}</button><button type="button" className="sw-profile-edit-link" onClick={()=>setShowProfileQr(true)}>{t('QRcode')}</button></div><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    {editingProfile&&<form className="sw-form sw-card sw-profile-editor" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('profile','PUT',{nick,bio,link:homepage,displayName:nick});setEditingProfile(false)})}}>
+      <h2>{t('Edit profile')}</h2><button className="sw-secondary" type="button" onClick={()=>avatarInput.current?.click()}>{t('Choose profile photo')}</button><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
+    </form>}
+    <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
+    {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
+    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>} </article>)}
+   </>}
+   {section==='devices'&&<Devices t={t}/>}
+   {state&&section==='settings'&&<>
+    <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
+    <div className="sw-card"><h2>{t('Followed sources')}</h2>
+     {state.sources.length>0&&<label className="sw-followed-search"><span className="sw-followed-search-label">{t('Search followed sources')}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={followedQuery} onChange={e=>setFollowedQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>}
+     {state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}
+     {state.sources.length>0&&state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).length===0&&<p className="sw-followed-empty" role="status">{t('No followed sources match your search.')}</p>}
+     {state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}
+    </div>
+   </>}
+  </main>
+  <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
+  {photoToEdit&&<PhotoEditor key={photoToEdit.target+photoToEdit.file.name+photoToEdit.file.lastModified} file={photoToEdit.file} avatar={photoToEdit.target==='avatar'} onCancel={()=>setPhotoToEdit(null)} onApply={edited=>{
+   if(photoToEdit.target==='avatar'){void saveAvatar(edited)}
+   else{setFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
+  }}/>}
+  {avatarSaving&&<p className="sw-avatar-saving" role="status">{t('Saving profile photo…')}</p>}
+  {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}
+  {showScanner&&<QrScanner onClose={()=>setShowScanner(false)} onFollow={link=>{setShowScanner(false);nav('/social/follow?add='+encodeURIComponent(link))}} t={t}/>}
+  {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
+    <div className="sw-create-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-create-title" onKeyDown={e=>{if(e.key==='Escape')setCreatePicker(false)}}>
+     <div className="sw-row-between"><h2 id="sw-create-title">{t('What would you like to do?')}</h2><button className="sw-create-close" onClick={()=>setCreatePicker(false)} aria-label={t('Close')}>✕</button></div>
+     <button className="sw-create-option" onClick={()=>nav('/social/follow')}><span className="sw-create-option-icon">◉</span><span><strong>{t('Follow a new RSS feed')}</strong><small>{t('Enter a website or RSS URL')}</small></span></button>
+     <button className="sw-create-option" onClick={()=>{setCreatePicker(false);setShowScanner(true)}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 11h3v3H8zM15 11h2v2h-2zM15 16h2"/></svg></span><span><strong>{t('Scan QR code')}</strong><small>{t('Follow a link using your camera')}</small></span></button>
+     <button className="sw-create-option" onClick={()=>startPost('post')}><span className="sw-create-option-icon">✎</span><span><strong>{t('New post')}</strong><small>{t('Write a message for your feed')}</small></span></button>
+     <button className="sw-create-option" onClick={()=>startPost('story')}><span className="sw-create-option-icon">▣</span><span><strong>{t('New story')}</strong><small>{t('Share a moment with your followers')}</small></span></button>
+    </div>
+   </div>}
+  {viewer!==null&&<StoryScreen feeds={stories} feedStart={viewer} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
+  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}</footer>
+ </div>;
+}
+const root=document.getElementById('social-root');
+if(root)createRoot(root).render(<App/>);

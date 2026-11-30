@@ -76,10 +76,12 @@
    location.href='/';
   });
  }
+ let managementButton=null;
  function createManagement(){
   const button=document.getElementById('registerPasskey');
   const list=document.getElementById('passkeyList');
-  if(!button||!list)return;
+  if(!button||!list||button===managementButton)return;
+  managementButton=button;
   if(window.__VW_GUEST_MODE__){button.hidden=true;list.hidden=true;return}
   if(!supported()){button.hidden=true;list.textContent=t('Passkeys require a compatible browser and HTTPS');return}
   async function refresh(){
@@ -88,16 +90,37 @@
    if(!data.passkeys.length){list.textContent=t('No passkeys registered');return}
    for(const key of data.passkeys){
     const row=document.createElement('div');row.className='sw-passkey-row';
-    const name=document.createElement('span');
-    const date=new Date(key.createdAt).toLocaleDateString(document.documentElement.lang);
-    name.textContent=t('Passkey')+' · '+date;
+    const description=document.createElement('div');description.className='sw-passkey-info';
+    const name=document.createElement('strong');
+    const date=document.createElement('small');
+    name.textContent=key.name||t('Unnamed device');
+    date.textContent=new Date(key.createdAt).toLocaleDateString(document.documentElement.lang)+(key.current?' · '+t('Current device'):'');
+    description.append(name,date);
+    const actions=document.createElement('div');actions.className='sw-passkey-actions';
+    const edit=document.createElement('button');edit.type='button';edit.textContent=t('Edit name');edit.className='btn';
+    edit.onclick=async()=>{
+     const changed=prompt(t('Device name'),key.name||'');
+     if(changed===null)return;
+     const clean=changed.trim();
+     if(!clean||clean.length>60){alert(t('Enter a device name (maximum 60 characters).'));return}
+     try{await api('/api/passkeys/'+encodeURIComponent(key.id),{name:clean},'PATCH');await refresh()}
+     catch(error){alert(message(error))}
+    };
+    actions.append(edit);
     const del=document.createElement('button');del.type='button';del.textContent=t('Remove');del.className='btn';
+    del.disabled=data.passkeys.length<=1||Boolean(key.current);
+    if(del.disabled){
+     del.title=t(data.passkeys.length<=1?'You must keep at least one passkey.':'You cannot remove the passkey used on this device.');
+     del.setAttribute('aria-label',del.title);
+    }
     del.onclick=async()=>{
-     if(!confirm(t('Remove this passkey?')))return;
+     if(del.disabled)return;
+     if(!confirm(t('Remove this passkey? You will no longer be able to sign in using this credential.')))return;
      try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
      catch(error){alert(message(error))}
     };
-    row.append(name,del);list.append(row);
+    actions.append(del);
+    row.append(description,actions);list.append(row);
    }
   }
   button.addEventListener('click',()=>busy(button,async()=>{
@@ -119,6 +142,10 @@
    button.addEventListener('click',()=>signup(button));
   });
   createManagement();
+  // Feed mounts and unmounts Settings through React; bind each new button once.
+  const observer=new MutationObserver(()=>{if(document.getElementById('registerPasskey')!==managementButton)createManagement()});
+  observer.observe(document.body,{childList:true,subtree:true});
+  window.addEventListener('pagehide',()=>observer.disconnect(),{once:true});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

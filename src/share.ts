@@ -15,3 +15,46 @@ export function getSharedVintedSearch(params:URLSearchParams):string|null {
  }
  return null;
 }
+
+/** Extract one safe, absolute web URL from Android PWA share fields. No network access. */
+export function getSharedWebLink(params:URLSearchParams):string|null {
+ for(const field of ['url','text','title']){
+  const value=params.get(field);
+  if(!value||value.length>8192)continue;
+  const candidates=[value.trim(),...(value.match(/https?:\/\/[^\s<>"']+/gi)||[])];
+  for(const candidate of candidates){
+   const cleaned=candidate.replace(/[),.;!?]+$/g,'');
+   try{
+    const url=new URL(cleaned);
+    if(!['https:','http:'].includes(url.protocol)||url.username||url.password||url.href.length>2048)return null;
+    return url.href;
+   }catch{}
+  }
+ }
+ return null;
+}
+/** Vinted links belong in Actions, even when they are not supported saved searches. */
+export function isVintedLink(input:string):boolean{
+ try{return /(^|\.)vinted\.(it|fr|com|co\.uk|de|es|nl|be|pt|pl|at|cz|lt|se|dk|fi|ro|hu|sk)$/.test(new URL(input).hostname.toLowerCase())}
+ catch{return false}
+}
+
+/** A share can be a single web URL or ordinary text; caller decides the action. */
+export function sharedPostText(params:URLSearchParams):string{
+ const url=getSharedWebLink(params);
+ const text=(params.get('text')||'').trim();
+ if(text&&text!==url){
+  const remainder=url?text.replace(url,'').trim():'';
+  if(remainder)return remainder.slice(0,5000);
+ }
+ const title=(params.get('title')||'').trim();
+ return title!==url?title.slice(0,5000):'';
+}
+export function obviousFeedLink(raw:string):boolean{
+ try{
+  const url=new URL(raw),host=url.hostname.toLowerCase(),path=url.pathname.toLowerCase();
+  return /(^|\.)(bsky\.app|substack\.com|mastodon\.social|open\.spotify\.com|podcasts\.apple\.com|youtube\.com|www\.youtube\.com|m\.youtube\.com)$/.test(host)
+   ||host.endsWith('.substack.com')||/\/(rss(\.xml)?|atom(\.xml)?|feed(\.xml|\.json)?)(\/)?$/.test(path)
+   ||/\.(rss|atom|xml)$/.test(path)||/\/social\/u\/[a-f0-9]{40}\//.test(path);
+ }catch{return false}
+}

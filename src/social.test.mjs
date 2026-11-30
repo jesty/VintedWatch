@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {XMLParser} from 'fast-xml-parser';
+
+const tmp=await mkdtemp(join(tmpdir(),'secondwatch-social-'));
+process.env.VINTED_WATCH_DATA_DIR=tmp;
+process.env.PUBLIC_URL='https://secondwatch.example';
+const {generatePublicFiles,publicFile,parseFeed,sourceFromUrl,spotifyMatches,verifiedSpotifyAppleShow,youtubeChannelIdFromHtml}=await import('./social.ts');
+const id='u_'+'a'.repeat(40);
+const postId='b'.repeat(8)+'-'+('b'.repeat(4)+'-').repeat(3)+'b'.repeat(12);
+const user={version:1,profile:{nick:'Alice & Bob',bio:'RSS <rocks> & useful',link:'',displayName:'Alice'},sources:[],seen:[],posts:[
+ {id:postId,type:'post',title:'A new <post> & more',text:'Hi <script>alert(1)</script> & hello',image:null,link:null,createdAt:'2026-11-29T11:00:00.000Z',updatedAt:'2026-11-29T11:00:00.000Z'},
+ {id:'c'.repeat(36),type:'story',title:'A little story',text:'Today is fun',image:null,link:null,createdAt:'2026-11-28T11:00:00.000Z',updatedAt:'2026-11-28T11:00:00.000Z'}
+]};
+
+test('public personal RSS, Atom and JSON feeds are static and parseable',async()=>{
+ await generatePublicFiles(id,user);
+ const parser=new XMLParser({ignoreAttributes:false});
+ const publicRoot='social/u/'+'a'.repeat(40)+'/';
+ const rss=await publicFile('/'+publicRoot+'rss.xml');
+ assert.equal(rss.type,'application/rss+xml');
+ const rssBody=rss.content.toString('utf8');
+ const parsed=parser.parse(rssBody);
+ assert.equal(parsed.rss.channel.title,'Alice & Bob · SecondWatch');
+ assert.equal(parsed.rss.channel.item.length,2);
+ assert.equal(parsed.rss.channel.item[0].title,'A new <post> & more');
+ assert.equal(parsed.rss.channel.item[0].category,'post');
+ assert.match(rssBody,/guid isPermaLink="false"/);
+ assert.match(rssBody,/https:\/\/secondwatch.example\/social\/u\//);
+ const atom=await publicFile('/'+publicRoot+'atom.xml');
+ assert.equal(atom.type,'application/atom+xml');
+ assert.equal(parser.parse(atom.content.toString()).feed.entry.length,2);
+ const json=JSON.parse((await publicFile('/'+publicRoot+'feed.json')).content.toString());
+ assert.equal(json.items.length,2);
+ assert.match(json.feed_url,/\/feed.json$/);
+ const html=(await publicFile('/'+publicRoot)).content.toString();
+ assert.ok(html.includes('rel="alternate"'));
+ assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+ assert.ok(!html.includes('<script>alert(1)</script>'));
+ const single=await publicFile('/'+publicRoot+'post/'+postId);
+ assert.equal(single.type,'text/html');
+ assert.match(single.content.toString(),/A new &lt;post&gt;/);
+ const rss2=(await readFile(join(tmp,'social','public','a'.repeat(40),'rss.xml'))).toString();
+ assert.equal(rssBody,rss2);
+});
+test('unknown user profiles are not created on public RSS requests',async()=>{
+ assert.equal(await publicFile('/social/u/'+'f'.repeat(40)+'/rss.xml'),null);
+});
+test('RSS/Atom reader picks image enclosures, Media RSS and embedded HTML photos',()=>{
+ const base='https://publisher.example/rss.xml';
+ const xml=`<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel>
+ <item><title>Lead photo</title><link>https://publisher.example/story/1</link><description><![CDATA[<p>Text</p><img src="/images/photo.jpg" alt="Lead">]]></description></item>
+ <item><title>Media group</title><link>https://publisher.example/story/2</link><media:group><media:thumbnail url="https://cdn.example/thumbnail.jpg"/></media:group></item>
+ <item><title>Enclosed</title><link>https://publisher.example/story/3</link><enclosure url="https://cdn.example/cover.png" type="image/png"/></item>
+ <item><title>Content image</title><link>https://publisher.example/story/4</link><content:encoded><![CDATA[<figure><img src="https://cdn.example/hero.webp"></figure>]]></content:encoded></item>
+ </channel></rss>`;
+ const items=parseFeed(xml,base);
+ assert.equal(items.length,4);
+ const photos=new Map(items.map(item=>[item.title,item.image]));
+ assert.equal(photos.get('Lead photo'),'https://publisher.example/images/photo.jpg');
+ assert.equal(photos.get('Media group'),'https://cdn.example/thumbnail.jpg');
+ assert.equal(photos.get('Enclosed'),'https://cdn.example/cover.png');
+ assert.equal(photos.get('Content image'),'https://cdn.example/hero.webp');
+});
+test('RSS titles and descriptions decode decimal, hex and nested HTML entities',()=>{
+ const xml='<rss><channel><item>'+
+  '<title>Nei paesi dell&amp;#8217;euro &#x2014; ora</title>'+
+  '<link>https://ilpost.it/story</link>'+
+  '<description>Pagamenti &#8217; digitali &amp;amp; servizi &quot;online&quot;</description>'+
+  '</item></channel></rss>';
+ const item=parseFeed(xml,'https://ilpost.it/feed')[0];
+ assert.equal(item.title,'Nei paesi dell’euro — ora');
+ assert.equal(item.description,'Pagamenti ’ digitali & servizi "online"');
+});
+test('RSS image extraction ignores untrusted protocols',()=>{
+ const xml=`<rss><channel><item><title>Unsafe image</title><link>https://example.org/article</link><description><![CDATA[<img src="javascript:alert(1)">]]></description></item></channel></rss>`;
+ assert.equal(parseFeed(xml,'https://example.org/rss')[0].image,null);
+});
+test('universal follow accepts Substack, Bluesky and Mastodon profile URLs',()=>{
+ assert.equal(sourceFromUrl('https://writer.substack.com/').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social').type,'bluesky');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social').url,'https://bsky.app/profile/example.bsky.social');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example.rss').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://blog.example.org/').url,'https://blog.example.org/');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/example/id12345678').url,'https://podcasts.apple.com/podcast/id12345678');
+ assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/').type,'user');
+ assert.equal(sourceFromUrl('https://secondwatch.example/social/u/'+'a'.repeat(40)+'/rss.xml').type,'user');
+});
+test('universal follow rejects unsafe or malformed profile URLs',()=>{
+ assert.throws(()=>sourceFromUrl('javascript:alert(1)'),/public HTTPS/);
+ assert.throws(()=>sourceFromUrl('https://bsky.app/profile/'),/Bluesky/);
+ assert.throws(()=>sourceFromUrl('https://podcasts.apple.com/us/podcast/example'),/Apple Podcasts/);
+});
+test('shared posts and referral links follow the publication or author, not individual posts',()=>{
+ assert.equal(sourceFromUrl('https://writer.substack.com/p/hello-world?utm_source=share').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://writer.substack.com/feed?utm_campaign=email').url,'https://writer.substack.com/feed');
+ assert.equal(sourceFromUrl('https://bsky.app/profile/example.bsky.social/post/3kabcde?ref=share').url,'https://bsky.app/profile/example.bsky.social');
+ assert.equal(sourceFromUrl('https://mastodon.social/@example/112345678901234567?utm_source=share').url,'https://mastodon.social/@example.rss');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/it/podcast/hello/id12345678?i=9999').url,'https://podcasts.apple.com/podcast/id12345678');
+ assert.equal(sourceFromUrl('https://podcasts.apple.com/us/podcast/hello/id12345678?i=8888').url,'https://podcasts.apple.com/podcast/id12345678');
+});
+test('YouTube shared handles and channels resolve as a source, never @handle.rss',()=>{
+ const handle=sourceFromUrl('https://youtube.com/@antirez?si=eJSPRcfKqxh');
+ assert.equal(handle.type,'rss');
+ assert.equal(handle.url,'https://www.youtube.com/@antirez');
+ assert.notEqual(handle.url,'https://youtube.com/@antirez.rss');
+ const id='UC'+'a'.repeat(22);
+ assert.equal(sourceFromUrl('https://www.youtube.com/channel/'+id).url,'https://www.youtube.com/feeds/videos.xml?channel_id='+id);
+ assert.equal(sourceFromUrl('https://www.youtube.com/feeds/videos.xml?channel_id='+id).url,'https://www.youtube.com/feeds/videos.xml?channel_id='+id);
+ assert.equal(youtubeChannelIdFromHtml('<meta itemprop="channelId" content="'+id+'">'),id);
+ assert.equal(youtubeChannelIdFromHtml('<link rel="alternate" href="https://www.youtube.com/feeds/videos.xml?channel_id='+id+'">'),id);
+ assert.throws(()=>sourceFromUrl('https://youtube.com/watch?v=abc'),/YouTube channel/);
+});
+test('Spotify share links normalize to a podcast show, not an unsupported RSS link',()=>{
+ const spotify='https://open.spotify.com/show/1oj2T9kgCk8uHTcrE8bV1B';
+ const source=sourceFromUrl(spotify+'?si=share&utm_source=native-share-menu');
+ assert.equal(source.url,spotify);
+ assert.equal(source.slug,'spotify-1oj2T9kgCk8uHTcrE8bV1B');
+ assert.throws(()=>sourceFromUrl('https://open.spotify.com/episode/123'),/Spotify podcast show/);
+ assert.throws(()=>sourceFromUrl('https://music.amazon.com/podcasts/show-id'),/original podcast RSS/);
+});
+test('verified Spotify podcast cross-reference uses the known Apple show ID',()=>{
+ assert.equal(verifiedSpotifyAppleShow('1oj2T9kgCk8uHTcrE8bV1B'),'1648645980');
+ assert.equal(verifiedSpotifyAppleShow('unknown'),null);
+});
+test('Spotify directory matching requires exact show titles and public podcast RSS',()=>{
+ const entries=[
+  {kind:'podcast',collectionName:'Altri Orienti',artistName:'Chora Media',feedUrl:'https://feeds.megaphone.fm/BCS4111321912'},
+  {kind:'podcast',collectionName:'Altri Orienti - playlist',feedUrl:'https://example.net/wrong.rss'},
+  {kind:'song',collectionName:'Altri Orienti',feedUrl:'https://example.net/not-a-podcast.rss'}
+ ];
+ assert.deepEqual(spotifyMatches('Altri Orienti',entries),[{url:'https://feeds.megaphone.fm/BCS4111321912',name:'Altri Orienti · Chora Media'}]);
+ assert.deepEqual(spotifyMatches('Altri Orienti',entries.slice(1)),[]);
+});
+test('public author page includes an uploaded profile photo when one is saved',async()=>{
+ const avatar='https://secondwatch.example/social/media/'+'a'.repeat(40)+'/'+'d'.repeat(64)+'.webp';
+ await generatePublicFiles(id,{...user,profile:{...user.profile,avatar}});
+ const html=(await publicFile('/social/u/'+'a'.repeat(40)+'/')).content.toString();
+ assert.ok(html.includes('class="profile-avatar"'));
+ assert.ok(html.includes(avatar));
+});
+test('a public profile QR encodes a readable, exact follower URL',async()=>{
+ const [{default:QRCode},{default:decodeQR},{default:sharp}]=await Promise.all([import('qrcode'),import('jsqr'),import('sharp')]);
+ const url='https://secondwatch.example/social/u/'+'a'.repeat(40)+'/';
+ const png=await QRCode.toBuffer(url,{width:320,margin:3,errorCorrectionLevel:'M'});
+ const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+ const decoded=decodeQR(new Uint8ClampedArray(data),info.width,info.height);
+ assert.equal(decoded?.data,url);
+});
+test.after(async()=>{await rm(tmp,{recursive:true,force:true})});

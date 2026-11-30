@@ -10,7 +10,10 @@
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
     "test": "node --import tsx --test src/*.test.ts src/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "build:social": "esbuild social/main.tsx --bundle --minify --format=iife --target=es2022 --jsx=automatic --outfile=web/social-app.js",
+    "check:social": "tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom --allowSyntheticDefaultImports --skipLibCheck social/main.tsx",
+    "prestart": "npm run build:social"
   },
   "dependencies": {
     "open": "^10.1.0",
@@ -18,11 +21,20 @@
     "google-auth-library": "^10.4.0",
     "@resvg/resvg-js": "2.6.2",
     "sharp": "0.35.5",
-    "@simplewebauthn/server": "^14.1.0"
+    "@simplewebauthn/server": "^14.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "fast-xml-parser": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "jsqr": "^1.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "tsx": "^4.20.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "esbuild": "^0.27.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/qrcode": "^1.5.5"
   }
 }

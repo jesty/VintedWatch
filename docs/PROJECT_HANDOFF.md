@@ -1,0 +1,172 @@
+# SecondWatch — project handoff for a new ChatGPT/Codex/AI coding session
+
+**Updated:** 2026-11-30. This is a living handoff, not a deployment guarantee. Start by reading the root [AGENTS.md](../AGENTS.md), then verify the latest commit, code and CI status rather than trusting this snapshot.
+
+## How to resume without the old chat
+
+Tell the new agent:
+
+> Work on private GitHub repository `jesty/VintedWatch`, branch `feature/social-react-integration` only. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; don't touch `main`.
+
+Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
+
+## Product vision and decisions
+
+SecondWatch is a cohesive PWA with **Auction** (Vinted search alerts) and **Feed** (personal posts, following publications and creators). It has a single account and shared settings. The user prefers minimal, intuitive interfaces and the **Feed settings menu** design over Auction's previous design. The user is Italian.
+
+### Shared links and Android share sheet
+
+- Vinted search → monitor in Auction.
+- Followable RSS/site/podcast/social source → discover and follow in Feed. Spotify show links should resolve to public podcast RSS if available (sometimes via Apple Podcasts). A publication homepage (notably `https://www.repubblica.it`) is a follow source even if it is not itself an RSS URL.
+- Already-followed feed → create a new post **with explanatory, dismissible notice** and original URL in post.
+- Everything else → draft a new post, with embedded YouTube video or Open Graph preview where possible; files (image, video, PDF, TXT, ZIP, Word, Excel) can be attached. Never auto-publish.
+- If discovery is ambiguous, ask to follow or publish; don't silently guess.
+- Relevant source files: `src/share.ts`, `src/share-upload.ts`, `src/server.ts`, `src/social.ts`, `social/main.tsx`, `social/link-preview.tsx`, `web/manifest.webmanifest`.
+
+### Feed UX
+
+- One-tap photo icon next to plus button. Camera photo opens New post and focuses message; photo filename hidden.
+- Photo preview **without purple mat**; Edit photo bottom-left overlay, delete X top-right, both translucent.
+- Image editor offers crop, rotate, zoom, drag for posts and avatar. Photo-only posts allowed.
+- Profile editing under **My Profile** via textual Edit beside Public profile, not pencil icon. Avatar can be changed. QRcode beside Edit shows QR for public profile URL.
+- `+` includes follow via scanning QR; device pairing QR is handled separately.
+- Search among followed sources, dark-mode UI.
+
+### Shared identity, appearance and Devices
+
+- Auction and Feed use **one** identity/account, session, and persisted passkeys.
+- Shared localStorage key: `secondwatch-theme`; prefer matching compact settings menu design in both apps.
+- A dedicated **Devices** menu item opens `/social/devices`, manages passkey list/name/removal and scans pairing QR. Auction links there too.
+- Logged-out/new device: `/devices/add` (“Add this device” on login), immediately generates 120-second QR. Already authenticated existing device scans this code via Devices, reviews and approves. New device creates a separate WebAuthn credential tied to original account ID, then signs into that account.
+- Do not silently merge or delete account data. If new device was already on a different account, warn that data do not transfer and could become inaccessible if its old passkey is lost.
+- Protect the currently used credential from removal, and protect last passkey in any account. Show editable names for each.
+- Pairing code is public QR request ID only; a different random secret stays on the new device; POST requests carry secret in body, not URL. Server pairing is in memory (single instance). See `src/device-link.ts` and `src/device-link.test.ts`.
+
+## Synced passkeys: pairing recovery (2026-11-30)
+
+Some Android/iCloud credential managers synchronize an existing SecondWatch passkey to another device. Attempting to create another credential with the same RP/excluded credential returns WebAuthn `InvalidStateError`: "The user attempted to register an authenticator that contains one of the credentials already registered with the relying party." This is **not a QR expiry**.
+
+The new-device screen now exposes **Accedi con una passkey già disponibile**. After QR approval it obtains account-scoped WebAuthn authentication options from `/api/devices/link/existing/options`, authenticates an existing credential with `navigator.credentials.get`, and verifies against the exact approved owner's account ID via `/api/devices/link/existing/verify`. If validated, it signs into the primary account without creating a duplicate key or touching any other account's data. For genuinely new credentials, the existing `navigator.credentials.create` route remains. A credential for another account must **never** be reassigned or accepted.
+
+Keep both client-side allowCredentials conversion and server-side approved-account validation. Do not remove the existing credential exclusion list to suppress the error. The same synced passkey is **one credential** across devices, not two separately removable credentials. Recheck CI, deploy, and real-device flow after any changes.
+
+## Important outstanding engineering work / verification
+
+These are **not claims of completed deployment or full device test**:
+
+1. **Device name field wired:** `web/device-link.js` sends the new device's optional name to `/api/devices/link/verify`, and `src/passkeys.ts` stores a trimmed maximum-60-character name for the new credential. Verify end-to-end on actual devices.
+2. **Security and UX review of current credential protection.** The signed session has `credentialId` for direct passkey logins; OAuth sessions or older sessions may not have one. Ensure the UI does not mislabel an unidentifiable current credential and that deletion is safe. Consider requiring a recent WebAuthn assertion for sensitive deletion/pairing approvals, rather than relying solely on a long-lived session. Don't remove protections.
+3. **Account coexistence behavior:** linking the new device switches its session to primary account. It does NOT delete the previous account data or existing passkeys. The warning must accurately say data are **not transferred** and could become inaccessible, not claim guaranteed deletion. A new device with previously stored credentials but no active session cannot be reliably distinguished from a brand-new device.
+4. **120-second QR semantics:** the QR approval expires after 120 seconds; after approval, new device has a separate short (currently 120-second) WebAuthn window. The UI can renew expired QR.
+5. **Device pairing durability:** server keeps pairing in a process-local Map; valid for one Railway replica, requests die if process restarts. Don't scale to multi-replica without a shared store/atomic consume.
+6. **Re-check final CI and Railway deployment for the latest branch commit**; previous jobs passing does not prove a later commit passed. Test actual Android two-device camera and passkey flows in person.
+7. Make sure language translations stay in sync; new device onboarding page currently has English copy and should ultimately use shared i18n language preferences.
+8. Test that `/social/devices?approve=...` is preserved when a signed-in device navigates there; the React page reads the query once, then clears it on success/reject. Use actual mobile PWA tests when possible.
+9. Passkey cloud-sync nuance: a passkey can sync across hardware. 'Device' is a user-facing label for credential, not guaranteed cryptographic proof of a physical device. Avoid asserting one key always equals one physical device.
+
+## Devices: separate signed-in browser sessions from registered passkeys (2026-11-30)
+
+**Why:** Logging in on a laptop with a passkey on a phone does not create an additional WebAuthn credential. Both browsers can use the same synced/cross-device credential while having **separate authenticated sessions**. The user explicitly wants Devices to show the laptop too.
+
+- Backend `src/device-sessions.ts` tracks server-enforced, revocable **browser sessions** with random session IDs in signed HttpOnly cookies. Stored at `ROOT/shared/device-sessions.json`, with atomic writes. No secret tokens, full user-agent or IP addresses are exposed to browser UI. `src/auth.ts` issues these for passkey/OAuth login; existing valid legacy cookies are migrated on next authenticated use (and a revoked legacy token cannot silently re-create a session).
+- API `GET /api/devices/sessions`, `PATCH /api/devices/sessions/:id`, `DELETE /api/devices/sessions/:id`. Users may rename or revoke other browser sessions; revoking the current one is intentionally blocked (sign out instead). Every subsequent authenticated request must validate the session ID against the server-side active registry.
+- UI `social/devices.tsx` includes **Active sessions** (with labels, last seen, current device and revoke actions) and **Registered passkeys** separately. A passkey may be used for several sessions and appears only once in credential list; revocation of a session does *not* remove the passkey.
+- User expectation: old logged-in browsers appear **after their next request**; the system cannot retroactively discover every earlier device. Browser user-agent labels are **approximate**, and a browser session is not a hardware-verified device identity.
+- Tests: `src/device-sessions.test.ts` covers two sessions using one passkey and server-enforced revocation.
+
+**Review notes:** Sessions are persisted synchronously in a JSON store, matching existing single-process deployment. Do not run multiple Railway replicas without adding an atomic shared datastore. Expiry is tied to the 30-day signed session cookie. Privacy: do not record precise IPs or fingerprint devices. Test revocation and cookie upgrade on actual browsers, especially Android PWA and laptop. Do not promise that deleting a passkey closes all previously signed-in sessions.
+
+## Public homepage / Help (2026-11-30)
+
+- **The logged-out homepage and `/help` use the same template**, `web/help.html` (served from `src/server.ts` through `helpPage`). The logged-in `/` page is Auction, `web/index.html`; **do not confuse these**.
+- Leave the established Vinted Auction hero, animated shoe-search demo, three-step guide, mobile share tutorial and browser bookmarklet functionally intact. Only add the compact product distinction navigation/overview.
+- Feed now has a substantial dedicated public section (`#social`) with source examples and external provider logo icons (la Repubblica, Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, RSS/Atom), link-follow and Android Share explanation, CSS **animated illustrative news-website → system share sheet → Feed follow** (16-second loop with Replay and reduced-motion support), creator posts preview and explanation of public RSS/Atom/JSON feeds.
+- Public roadmap copy must be carefully worded: following/subscriptions and public author feeds **are available**; user-controlled algorithms, an open-source **public release**, easy independent hosting, comprehensive data export and user-defined advertising management **are goals, not shipped features**. The project is currently a private GitHub repo. Do not promise current public open-source availability or ADV controls.
+- English source UI with translations in `web/i18n.js`. Preserve the non-affiliation notice for Vinted and ensure provider logos represent examples, not affiliations/endorsements.
+- Regression checks in `src/help-landing.test.ts`; they verify product clarity, animation, examples, disclaimers, future-vs-current labels. If editing the help page, keep animation accessible and responsive.
+
+### Homepage refresh: Feed first, fictional news demo, mobile navigation
+
+- User explicitly requested the claim **"Your interest, your data. Everything in a safe place."**. Keep this copy until the user chooses a different English version; note the stylistic suggestion that plural "interests" is more idiomatic and "safe" could be too strong a security claim. The claim is in a global opening section, `#welcome`.
+- On the public homepage/Help `web/help.html`, the order is now **global claim → Feed section (`#social`) → Auction animated hero (`#auction`) → Auction instructions (`#how`, `#shortcuts`) → unified CTA**. The pre-existing Auction animation and its instructions remain mostly intact.
+- Two top chips **Feed · Follow news & creators** and **Auction · Watch Vinted searches** are always side-by-side (CSS `flex-wrap:nowrap` and `overflow-x:auto` on narrow screens) and appear **above** the claim.
+- The previous real publication example (la Repubblica) was deliberately removed from the public landing and the animated demo uses the **fictional** URL `https://www.myfaken.ews`. Do not insert this fictional domain into backend source discovery or claim it has a real public RSS endpoint. The news → Share → Feed onboarding demo is labeled illustrative, and its visual content and site name are entirely fictional.
+- The actual supported-source example list uses logos for Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, plus RSS/Atom. The real publication has been removed. The user's request for a similar video was satisfied by an inline looping CSS animation, with Replay/reduced-motion support; a separate video file is not needed unless explicitly requested.
+- Keep honest future-only tags on public release, algorithm controls, self-hosting and advertising management; do not imply those are shipped.
+
+### Open-web mission statement in Feed landing
+
+- The user explicitly requested a small, opinionated manifesto explaining **the project's perspective** that platform capitalism successfully absorbed parts of the open web, moving independent communities into privately controlled platforms, and that SecondWatch aims, on a small scale, to return some control to people who create, read and share.
+- `web/help.html` includes the manifesto in `#social .feed-principles .feed-manifesto`, under "WHY WE'RE BUILDING THIS", with introductory **"We believe"** wording to distinguish the project's interpretation from settled or objectively established fact.
+- The immediate actions are follow by URL and public feeds, not a claim that the full open-source/self-hosting/algorithm/ADV roadmap is already implemented. Keep the closing "Not a promise to change the internet overnight" qualification.
+- Translations in `web/i18n.js`; regression assertion in `src/help-landing.test.ts`.
+
+## Login modernization: passkeys first, legacy OAuth recovery only (2026-11-30)
+
+- The user requested removing **Google and Facebook as normal authentication choices** while **not breaking access to any pre-existing Auction and Feed account data**. The public homepage and Help now show only passkey sign-up/sign-in and device pairing as standard methods.
+- Existing sessions signed with Google/Facebook remain valid until normal cookie expiration; existing identity IDs and all user data stay untouched. Do **not** forcibly log them out, delete OAuth account files, or change account IDs.
+- The homepage includes a discreet **Recover an existing account** link only if a legacy provider is configured. `GET /auth/recover` is a localized recovery-only page that offers the original providers for *existing* accounts and instructs the user to register a passkey on the same account before signing out. This path is temporary so existing users do not get locked out.
+- OAuth callback `src/auth.ts:oauthFinish` accepts an asynchronous existing-account verifier that executes **before** creating a new signed session. `src/server.ts` checks existing Auction user folders, WebAuthn passkeys, and `ROOT/social/users/<id>.json` for Feed-only accounts. OAuth callbacks **may not create new accounts**. The algorithm generating OAuth account IDs remains unchanged (`sha256(provider:subject)`); do not change it.
+- `social/devices.tsx` detects an active legacy session and shows an explicit warning to add a passkey before sign-out. WebAuthn registration under the existing session writes a credential owned by the *same* account ID, so future passkey logins use original posts, follows and searches.
+- Keep the fallback recovery option until all old users have migrated. The user asked to *remove Google/Facebook authentication*; once an explicit migration/sunset plan exists and affected users have moved, remove OAuth credentials and recovery endpoints separately. Never silently strand users without a passkey.
+- Homepage & Help are the same `web/help.html` template for visitors. They use `web/i18n.js` to choose browser language automatically (Italian, English, French, Spanish, Portuguese), with a flag picker at top right; user-selected language is saved in `secondwatch-language`. Also show language picker in legacy recovery.
+- Previously missing provider logos were loaded from `cdn.simpleicons.org`, which was blocked by the homepage CSP `img-src 'self' data:`. Feed provider icons are now **inline branded SVG** instead of remote images; do not reintroduce external images without proper security review.
+- Shared three-step onboarding with step 2 **Copy or Share the URL** lives after homepage claim before Feed and Auction. Browser bookmarklet uses `/share-target?url=` and supports both Feed discovery and Vinted Auction; ambiguous non-Vinted links ask the user.
+- `src/help-landing.test.ts` covers the homepage distinction, provider icons, translations, bookmarklet and legacy recovery. Run all CI checks for the final commit.
+
+## Public GitHub repository / Railway one-click deployment preparation (2026-11-30)
+
+- User decided **use the future public GitHub repository as the Railway template source** rather than a separate prebuilt/private Docker image. Repository is still private until the user explicitly changes visibility. **Do not change its visibility, merge to `main`, change production Railway credentials, or publish a public template before the user makes the repository public.**
+- Created `docs/DEPLOY_RAILWAY.md` and linked it from `README.md`. This is the exact template blueprint for a single source-GitHub service using the existing root `Dockerfile`, public Railway HTTPS domain, attached persistent volume `/data`, `VINTED_WATCH_DATA_DIR=/data`, `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `SESSION_SECRET=${{secret(64)}}`, `OPEN_BROWSER=0`. Do not reuse the production volume or secret; avoid deploying as guest on a public host.
+- The active complete version lives only on `feature/social-react-integration`. Future public release/template source should only point at `main` **after** explicit tested release/merge; otherwise reference the correct public branch explicitly. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
+- **Do not add `railway.json` or `railway.toml` just for the public template:** Railway's Config as Code is deprecated for newly created services. The existing root Dockerfile is detected automatically. Configure the volume/domain/variables in the template editor.
+- Only implement production-facing UI button once a working template URL and clean-install test exist.
+
+## GHCR public Docker image preparation and alternative hosts (2026-11-30)
+
+- User requested an image **anyone can download** through GitHub (GHCR) and, previously, deployment alternatives to Railway. Added `.github/workflows/publish-container.yml` to build/push the existing Playwright-based Docker image to `ghcr.io/jesty/secondwatch`, from the current feature branch and `v*` tags. The mutable development tag is `:feature`; release tags are semantic versions plus `:latest`, not produced by feature commits. Workflow uses `GITHUB_TOKEN` with `packages: write` and uses the root Dockerfile.
+- **Critical caveat:** GitHub Container Registry packages are created **private by default**. The user/account owner must change the package visibility through **GitHub profile → Packages → secondwatch → Package settings → Change visibility → Public**. Only after that can external users pull anonymously. The current connected GitHub tools cannot change package visibility, so do **not** claim anonymous download works unless externally verified. This is separate from changing the repository visibility; DO NOT change the repository visibility without user action.
+- Documented `ghcr.io/jesty/secondwatch:feature` and `docker pull` in README. Detailed `docs/DEPLOY_DOCKER.md` includes Docker run with TLS reverse proxy, persistent `/data`, server-only secret, and alternatives **Railway, Render, Fly.io, Coolify**. The existing `docs/DEPLOY_RAILWAY.md` remains the separate public-GitHub-source template guide (user also wants source installs).
+- Only `linux/amd64` is published currently. The image includes Playwright Chromium and is large. If adding arm64, verify the upstream Playwright image supports it and configure multi-architecture builds.
+- **No LICENSE file is currently present.** Public container distribution is not an explicit open-source license. Ask user to choose a license before publicly claiming the project is OSS. Do not silently add an arbitrary license.
+- **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
+- The active development branch remains `feature/social-react-integration` and production Railway deploys from it. Do not touch `main`.
+
+## Public homepage self-host Quick Start (2026-11-30)
+
+- `web/help.html` serves both the public logged-out homepage and Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after Feed + Auction explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
+- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:feature`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `feature/social-react-integration`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
+- **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned `main`/release links instead of the feature branch.
+- Styling supports desktop cards and mobile stacking; all new text has translations in `web/i18n.js` (EN/IT/FR/ES/PT). Regression test in `src/help-landing.test.ts` covers providers, honest link statuses, required configuration and localization.
+
+## Architecture / file lookup
+
+| Concern | Files |
+|---|---|
+| Shared HTTP router, auth endpoints and web routes | `src/server.ts` |
+| Session cookies / identity | `src/auth.ts` |
+| WebAuthn credential storage and verification | `src/passkeys.ts`, `web/passkeys.js` |
+| QR pairing protocol and short-lived requests | `src/device-link.ts`, `src/device-link.test.ts` |
+| New-device page and browser actions | `web/device-add.html`, `web/device-link.js` |
+| Device management and QR scanner | `social/devices.tsx`, `social/qr-tools.tsx` |
+| Shared user storage / scanner | `src/multi-store.ts`, `src/scraper.ts` |
+| Feed backend | `src/social.ts`, `src/social-media.ts` |
+| Feed React UI / CSS | `social/main.tsx`, `web/social.css`, `web/social.html` |
+| Auction UI | `web/index.html` |
+| Locale strings | `web/i18n.js` |
+| PWA shares | `src/share.ts`, `src/share-upload.ts`, `web/manifest.webmanifest` |
+| Feed rich link preview | `social/link-preview.tsx` |
+| Image editing | `social/photo-editor.tsx` |
+
+## Repository and deployment
+
+- **Branch to edit:** `feature/social-react-integration`, not `main`. PR https://github.com/jesty/VintedWatch/pull/1
+- **Railway live URL:** https://secondwatch.up.railway.app
+- The Railway service is configured to automatically deploy feature branch commits with persistent `/data` volume.
+- Main commands: `npm run typecheck`, `npm run check:social`, `npm run build:social`, `npm test`, `node scripts/smoke-social.mjs`.
+- Check actual deployment status by commit hash; do not infer success from a previous successful build. Do not edit production secrets or data.
+- Preserve `src/social.ts` and the existing user storage instead of adding independent social databases.
+
+## Documentation maintenance checklist
+
+After any meaningful change, update this handoff with **what changed, what's next, known blockers, and whether CI/deploy was actually checked**. Keep long technical policies in root `AGENTS.md`, while this document captures the state and decisions. Never include a password, OAuth secret, pairing token, real user ID or private dataset.
