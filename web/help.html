@@ -362,14 +362,28 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 @media(max-width:480px){.sw-host-grid{grid-template-columns:1fr}.sw-host-card{padding:18px}.sw-host-card h3{margin-top:11px}.sw-host-card p{margin-bottom:13px}.sw-selfhost-head h2{font-size:31px}}
 
 .demo-filter-pair{display:flex;gap:4px;align-items:center}.demo-filter-pair span{display:inline-grid;place-items:center;background:#7446d9;color:#fff;border-radius:4px;min-width:19px;height:20px;font-size:13px}.demo-header-actions{color:#7446d9;font-weight:800}.feed-demo-appbar,.story-appbar{justify-content:space-between}
+
+/* The tutorial text and its animation switch as a single slide. */
+.demo-carousel{margin:64px 0 0;scroll-margin-top:24px}
+.demo-carousel .demo-slide{margin:0;min-width:0}
+.demo-carousel .demo-slide[hidden]{display:none!important}
+.demo-carousel .feed-share-copy h3{font-size:clamp(25px,3vw,34px);line-height:1.15;margin:10px 0 15px}
+.demo-carousel .hero-visual{margin:0;width:100%;max-width:none;transform:none}
+.demo-controls{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;margin:20px auto 0}
+.demo-controls button{border:1px solid #dfd1f2;color:#6843a5;border-radius:10px;background:#fff;padding:9px 13px;font-size:13px;font-weight:750;cursor:pointer}
+.demo-controls button[aria-pressed="true"]{background:#7446d9;border-color:#7446d9;color:#fff}
+.demo-controls button:focus-visible{outline:2px solid #7446d9;outline-offset:3px}
+.demo-carousel[data-paused="true"] .demo-slide *{animation-play-state:paused!important}
+@media(min-width:801px){.demo-carousel .demo-slides{min-height:490px}}
+@media(max-width:800px){.demo-carousel{margin-top:42px}.demo-controls{gap:5px}.demo-controls button{padding:8px 9px;font-size:11px}}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
-<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
+<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
 <main>
 <section class="wrap sw-main-claim" id="welcome" aria-label="SecondWatch introduction">
  <span class="eyebrow">SECONDWATCH · FOLLOW WHAT MATTERS</span>
  <h1>Your interest,<br>Your algorithm,<br>Your data.<br>Everything in a good place.</h1>
  <p>Follow news, creators, podcasts and Vinted searches in one personal timeline. Follow a search just like a website or a creator.</p>
- <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#searches">Follow searches ↓</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
+ <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#searches" data-demo-select="1">Follow searches ↓</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
 </section>
 <section class="section feed-section" id="social"><div class="wrap">
  <div class="feed-intro-grid">
@@ -394,7 +408,20 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
    <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
   </div>
  </div>
- <div class="feed-share-showcase">
+ <div class="feed-create">
+  <div class="feed-create-content">
+   <span class="eyebrow">And you can publish, too</span>
+   <h3>Your space to post. Your audience to build.</h3>
+   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
+   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
+   <a class="button" href="/social/create">Create your first post</a>
+  </div>
+  <div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div>
+ </div>
+
+ <section class="demo-carousel" id="tutorials" aria-label="Interactive tutorials" aria-roledescription="carousel">
+ <div class="demo-slides">
+  <div class="demo-slide feed-share-showcase" data-demo-slide="news" id="share-link">
   <div class="feed-share-copy">
    <span class="eyebrow">Just share a link</span>
    <h3>Found a news site? Share it to Feed.</h3>
@@ -441,19 +468,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
    <p class="feed-demo-disclaimer">Fictional news website · Illustrative animation. The share menu varies by device and browser.</p>
   </div>
  </div>
- <div class="feed-create">
-  <div class="feed-create-content">
-   <span class="eyebrow">And you can publish, too</span>
-   <h3>Your space to post. Your audience to build.</h3>
-   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
-   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
-   <a class="button" href="/social/create">Create your first post</a>
-  </div>
-  <div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div>
- </div>
-
-</div></section>
-<section class="wrap hero" id="searches"><div><h1>Follow a search like a creator.<br>New matches in your feed.</h1><p>Copy a Vinted catalog or brand search URL with your filters. New matches appear as posts, grouped by search and scan, with swipeable photos and details. Each search has a story with its images in sequence.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent service · Not affiliated with third-party brands or websites</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
+  <div class="demo-slide feed-share-showcase" data-demo-slide="search" id="searches" hidden><div class="feed-share-copy"><span class="eyebrow">Follow searches</span><h3>Follow a search like a creator.<br>New matches in your feed.</h3><p>Copy a Vinted catalog or brand search URL with your filters. New matches appear as posts, grouped by search and scan, with swipeable photos and details. Each search has a story with its images in sequence.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent service · Not affiliated with third-party brands or websites</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
  <div class="story-topline"><span class="story-kicker"><span class="story-pulse"></span> SEE HOW IT WORKS</span><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
  <div class="story-stage">
   <!-- One reusable original vector sneaker; only the shoe colors change. -->
@@ -490,6 +505,16 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <div class="story-progress" aria-hidden="true"><span></span></div>
  <p class="story-accessible">Illustrative animation: a browser shows a fictional marketplace called eVay. A search for blue running shoes displays red, black and grey running shoes instead. The user taps the three-dot browser menu, selects Share, and chooses SecondWatch to save the search URL. A few days later, a pair of blue running shoes appears in the SecondWatch feed. This is a fictional example, not a promise of results.</p>
  <span class="visual-note">Fictional eVay marketplace · illustrative demo (Android-style sharing)</span>
+</div></div>
+ </div>
+ <div class="demo-controls" role="group" aria-label="Tutorial controls">
+  <button type="button" id="demoPrevious" aria-label="Previous tutorial">‹</button>
+  <button type="button" data-demo-select="0" aria-pressed="true">Just share a link</button>
+  <button type="button" data-demo-select="1" aria-pressed="false">Follow searches</button>
+  <button type="button" id="demoNext" aria-label="Next tutorial">›</button>
+  <button type="button" id="demoPause" aria-pressed="false">Pause</button>
+ </div>
+</section>
 </div></section>
 <!--HELP_ONLY_START-->
 <section class="section" id="principles"><div class="wrap">
@@ -563,13 +588,46 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 const appOrigin=location.origin;
 const bookmarkCode="javascript:(()=>{var u=location.href;if(!/^https?:\\/\\//i.test(u)){alert('Open a web page first');return;}location.href="+JSON.stringify(appOrigin+"/share-target?url=")+"+encodeURIComponent(u)})()";
 document.getElementById('bookmarklet')?.setAttribute('href',bookmarkCode);
-const story=document.getElementById('story');
-function replayStory(){story.classList.remove('story-playing');void story.offsetWidth;story.classList.add('story-playing')}
-story.classList.add('story-playing');
-document.getElementById('storyReplay').addEventListener('click',replayStory);
-const feedDemo=document.getElementById('feedDemo');
-function replayFeedDemo(){feedDemo.classList.remove('feed-demo-playing');void feedDemo.offsetWidth;feedDemo.classList.add('feed-demo-playing')}
-if(feedDemo){replayFeedDemo();document.getElementById('feedDemoReplay').addEventListener('click',replayFeedDemo)}
+const carousel=document.getElementById('tutorials');
+const slides=Array.from(carousel.querySelectorAll('[data-demo-slide]'));
+const demos=[document.getElementById('feedDemo'),document.getElementById('story')];
+const playing=['feed-demo-playing','story-playing'];
+const progress=[demos[0].querySelector('.feed-demo-progress>span'),demos[1].querySelector('.story-progress span')];
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+const pauseButton=document.getElementById('demoPause');
+let active=0,paused=reduced.matches;
+function updatePause(){
+ carousel.dataset.paused=String(paused);
+ pauseButton.setAttribute('aria-pressed',String(paused));
+ pauseButton.textContent=paused?'Play':'Pause';
+ window.SW_I18N?.translateDOM(pauseButton);
+ // translateDOM retains original node text across updates; use the direct key here.
+ pauseButton.textContent=window.SW_I18N?.t(paused?'Play':'Pause')||(paused?'Play':'Pause');
+}
+function showDemo(index){
+ active=(index+slides.length)%slides.length;
+ demos.forEach((demo,i)=>demo.classList.remove(playing[i]));
+ slides.forEach((slide,i)=>{slide.hidden=i!==active});
+ carousel.querySelectorAll('[data-demo-select]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.demoSelect)===active)));
+ void demos[active].offsetWidth;
+ demos[active].classList.add(playing[active]);
+ updatePause();
+}
+// CSS animationiteration tracks the actual 16/24-second animation, not an independent timer.
+progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&!paused&&!reduced.matches)showDemo(active+1)}));
+document.getElementById('demoPrevious').addEventListener('click',()=>showDemo(active-1));
+document.getElementById('demoNext').addEventListener('click',()=>showDemo(active+1));
+document.querySelectorAll('[data-demo-select]').forEach(button=>button.addEventListener('click',event=>{
+ const index=Number(button.dataset.demoSelect);showDemo(index);
+ if(button.tagName==='A'){event.preventDefault();history.replaceState(null,'',button.getAttribute('href'));carousel.scrollIntoView({block:'start'});}
+}));
+pauseButton.addEventListener('click',()=>{paused=!paused;updatePause()});
+document.getElementById('storyReplay').addEventListener('click',()=>showDemo(1));
+document.getElementById('feedDemoReplay').addEventListener('click',()=>showDemo(0));
+reduced.addEventListener('change',()=>{if(reduced.matches)paused=true;updatePause()});
+window.addEventListener('hashchange',()=>{if(location.hash==='#searches')showDemo(1);else if(location.hash==='#share-link')showDemo(0)});
+showDemo(location.hash==='#searches'?1:0);
+if(location.hash==='#searches')requestAnimationFrame(()=>carousel.scrollIntoView({block:'start'}));
 
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script>

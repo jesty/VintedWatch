@@ -161,3 +161,15 @@ test('homepage hides detailed Help sections without removing either demo',async(
  const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
  assert.match(server,/helpPage\(helpTemplate,identity,true\)/);
 });
+
+test('tutorial carousel synchronizes copy and animation with manual controls',async()=>{
+ const html=await help();
+ assert.match(html,/id="tutorials"/);
+ assert.match(html,/data-demo-slide="news"/);
+ assert.match(html,/data-demo-slide="search" id="searches" hidden/);
+ assert.match(html,/animationiteration/);
+ assert.match(html,/slides.forEach\(\(slide,i\)=>\{slide.hidden=i!==active\}\)/);
+ assert.match(html,/id="demoPause"/);
+ assert.match(html,/prefers-reduced-motion/);
+ assert.ok(html.indexOf("And you can publish, too")<html.indexOf('id="tutorials"'));
+});
