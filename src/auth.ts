@@ -65,7 +65,7 @@ export function oauthStart(provider:'google'|'facebook',res:ServerResponse):stri
 }
 async function postForm(url:string,data:Record<string,string>):Promise<any>{const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data),signal:AbortSignal.timeout(15000)});const body=await res.json() as any;if(!res.ok)throw Error('OAuth token exchange failed');return body}
 async function getJson(url:string):Promise<any>{const response=await fetch(url,{signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Identity validation failed');return response.json()}
-export async function oauthFinish(provider:'google'|'facebook',req:IncomingMessage,res:ServerResponse,url:URL):Promise<Identity>{
+export async function oauthFinish(provider:'google'|'facebook',req:IncomingMessage,res:ServerResponse,url:URL,existingAccountOnly?:(id:string)=>Promise<boolean>):Promise<Identity>{
  const pending=decode<{state:string;provider:string;exp:number}>(cookies(req)[stateName]);expire(res,stateName);
  const state=url.searchParams.get('state'),code=url.searchParams.get('code');
  if(!pending||pending.provider!==provider||pending.exp<Date.now()||!state||!code||state!==pending.state)throw Error('Invalid OAuth state or authorization code');
@@ -90,6 +90,7 @@ export async function oauthFinish(provider:'google'|'facebook',req:IncomingMessa
  }
  const id='u_'+createHash('sha256').update(`${provider}:${subject}`).digest('hex').slice(0,40);
  const identity:Identity={id,name:String(name).slice(0,100),provider};
+ if(existingAccountOnly&&!await existingAccountOnly(id))throw Error('Legacy account not found. Create a new account with a passkey.');
  const exp=Date.now()+30*86400_000;
  const record=newSession(identity.id,provider,req,exp);
  setCookie(res,cookieName,encode({...identity,sid:record.id,exp}),30*86400);
