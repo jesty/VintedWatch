@@ -182,6 +182,7 @@ function App(){
  const [followedQuery,setFollowedQuery]=useState('');
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
+ const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
  const [working,setWorking]=useState(false);
  const sharedLinkHandled=useRef<string|null>(null);
  const sharedComposerHandled=useRef<string|null>(null);
@@ -216,20 +217,29 @@ function App(){
   if(!shared||sharedLinkHandled.current===shared)return;
   sharedLinkHandled.current=shared;
   window.history.replaceState(null,'','/social/follow');
-  setUrl(shared);setCandidates([]);setError('');setWorking(true);
+  setUrl(shared);setCandidates([]);setSharedChoice(null);setError('');setWorking(true);
   void (async()=>{
    try{
     const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:shared});
-    if(found.candidates.length===1){
+    // The homepage of a publication is a follow request. A single article
+    // may also advertise the publisher's RSS: ask instead of following blindly.
+    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
+    if(found.candidates.length===1&&(homepage||isExplicitFeedLink(shared))){
      await api('sources','POST',{url:found.candidates[0].url,name:found.candidates[0].name});
      await reload();
      nav('/social');
-    }else if(found.candidates.length>1){
+    }else if(found.candidates.length){
      setCandidates(found.candidates);
+     setSharedChoice({url:shared,note,reason:'multiple'});
     }else throw Error('No followable feed found at this URL');
    }catch(e){
-    // A non-feed share should become a post, not an obscure RSS error.
-    if(!isExplicitFeedLink(shared)){
+    // A blocked homepage or unavailable directory is uncertain, not proof
+    // that the publication lacks RSS. Let the person decide.
+    const homepage=(()=>{try{return ['','/','/index.html'].includes(new URL(shared).pathname)}catch{return false}})();
+    if(homepage&&!isExplicitFeedLink(shared)){
+     setCandidates([]);
+     setSharedChoice({url:shared,note,reason:'uncertain'});
+    }else if(!isExplicitFeedLink(shared)){
      setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
      nav('/social/create');
     }else setError((e as Error).message);
@@ -394,7 +404,12 @@ function App(){
      <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, YouTube, Spotify or Apple Podcasts show links, podcast RSS, or a website. Amazon Music podcasts need their original public RSS.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
      <button className="sw-primary" disabled={working}>{working?t('Following…'):t('Follow')}</button>
-     {candidates.length>1&&<div className="sw-candidates"><p>{t('Multiple feeds found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
+     {sharedChoice&&<div className="sw-share-decision" role="status">
+      <p>{sharedChoice.reason==='uncertain'?t('I could not confirm whether this website has a feed. Would you like to try following it or create a post?'):t('This link may be both a source to follow and a post to share. What would you like to do?')}</p>
+      <button type="button" className="sw-secondary" onClick={()=>{setKind('post');setTitle('');setContent(sharedChoice.note);setFile(null);setLink(sharedChoice.url);setSharedChoice(null);setCandidates([]);nav('/social/create')}}>{t('Create post with this link')}</button>
+      {sharedChoice.reason==='uncertain'&&<p className="sw-hint">{t('You can also try the Follow button above to search again.')}</p>}
+     </div>}
+     {candidates.length>0&&<div className="sw-candidates"><p>{t('Feed found. Choose one to follow:')}</p>{candidates.map(c=><button type="button" key={c.url} onClick={()=>void doAction(async()=>{
       await api('sources','POST',{url:c.url,name:sourceName||c.name});setUrl('');setSourceName('');setCandidates([]);nav('/social');
      })}><span><strong>{c.name}</strong><small>{c.url}</small></span><span>{t('Follow')}</span></button>)}</div>}
    </form>}
