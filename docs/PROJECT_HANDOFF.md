@@ -179,3 +179,5 @@ These are **not claims of completed deployment or full device test**:
 ## Documentation maintenance checklist
 
 After any meaningful change, update this handoff with **what changed, what's next, known blockers, and whether CI/deploy was actually checked**. Keep long technical policies in root `AGENTS.md`, while this document captures the state and decisions. Never include a password, OAuth secret, pairing token, real user ID or private dataset.
+
+- Mobile installation invitation: `web/install-app.js` is shared by homepage, Help and authenticated feed. It uses native Chromium installation when available and manual instructions on iOS/other mobile browsers, suppresses the invitation in standalone mode or after known installation, and remembers dismissal for seven days. Browser limitations prevent reliable detection of an independently installed app in every ordinary browser tab.

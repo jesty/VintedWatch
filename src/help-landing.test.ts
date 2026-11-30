@@ -105,3 +105,5 @@ test('tutorial animations pause and resume on stage activation without restartin
  assert.match(html,/index===active&&!paused&&!reduced.matches/);
  assert.match(html,/stage.addEventListener\('keydown'/);
 });
+
+test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['home.html','help.html','social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
