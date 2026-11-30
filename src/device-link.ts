@@ -60,6 +60,15 @@ export function linkRegistrationOwner(id:string,secret:string,starting:boolean):
  }else if(p.state!=='registering')throw Error('Device pairing is not awaiting passkey verification');
  return p.owner;
 }
+/** Sign in with an existing synced key whether the new-device flow has attempted
+ * registration or not. Both paths require the approved owner and private proof. */
+export function linkExistingCredentialOwner(id:string,secret:string):Identity{
+ const p=find(id,secret);
+ if(!p.owner||!p.approvedAt||p.approvedAt+ENROLL_TTL<=now())throw Error('Device pairing is not approved or has expired');
+ if(p.state!=='approved'&&p.state!=='registering')throw Error('Device pairing is no longer available');
+ p.state='registering';
+ return p.owner;
+}
 export function finishDeviceLink(id:string,secret:string){
  const p=find(id,secret);
  if(p.state!=='registering')throw Error('Device pairing is not awaiting verification');
