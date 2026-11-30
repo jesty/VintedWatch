@@ -14,7 +14,7 @@ import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
 
-type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
+type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[]};
@@ -25,8 +25,9 @@ const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
 const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
 const queues=new Map<string,Promise<void>>();
-const rssCache=new Map<string,{expires:number,items:Item[],error?:string}>();
-const rssInflight=new Map<string,Promise<{items:Item[],error?:string}>>();
+type FetchResult={expires:number;checkedAt:string;items:Item[];error?:string};
+const rssCache=new Map<string,FetchResult>();
+const rssInflight=new Map<string,Promise<FetchResult>>();
 const publicBase=()=>new URL((process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,''));
 const baseUrl=(id:string)=>new URL('/social/u/'+id.slice(2)+'/',publicBase()).href;
 const clean=(v:unknown,max=5000)=>typeof v==='string'?v.trim().slice(0,max):'';
@@ -130,16 +131,16 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   return {id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
-async function externalItems(source:Source):Promise<{items:Item[],error?:string}>{
+async function externalItems(source:Source):Promise<FetchResult>{
  const cached=rssCache.get(source.url);
  if(cached&&cached.expires>Date.now())return cached;
  const pending=rssInflight.get(source.url);if(pending)return pending;
  const work=(async()=>{
   try{
    const xml=await readHttp(source.url);const items=parseFeed(xml,source.url);
-   const data={expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
+   const data={checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
   }catch(error){
-   const data={expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
+   const data={checkedAt:new Date().toISOString(),expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
    rssCache.set(source.url,data);return data;
   }
  })();
@@ -408,7 +409,7 @@ export function sourceFromUrl(input:unknown):Source{
  const slug='rss-'+createHash('sha256').update(url).digest('hex').slice(0,14);
  return {slug,name:host,handle:host,bio:'',url,type:'rss'};
 }
-async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>{
+async function blueskyItems(source:Source):Promise<FetchResult>{
  const cached=rssCache.get(source.url);
  if(cached&&cached.expires>Date.now())return cached;
  const actor=new URL(source.url).pathname.split('/')[2];
@@ -424,9 +425,9 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
    const date=Date.parse(record.createdAt||post.indexedAt||'');
    return {id:clean(post.uri,400),title:text.slice(0,140)||'Bluesky post',description:text.slice(0,1000),image:validMedia(photo),link,publishedAt:Number.isFinite(date)?new Date(date).toISOString():new Date(0).toISOString(),author:clean(post.author?.displayName||post.author?.handle,100)};
   }).sort((a:Item,b:Item)=>b.publishedAt.localeCompare(a.publishedAt));
-  const result={items,expires:Date.now()+5*60_000};rssCache.set(source.url,result);return result;
+  const result={items,checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000};rssCache.set(source.url,result);return result;
  }catch(error){
-  const result={items:cached?.items||[],error:error instanceof Error?error.message:'Bluesky unavailable',expires:Date.now()+60_000};
+  const result={items:cached?.items||[],error:error instanceof Error?error.message:'Bluesky unavailable',checkedAt:new Date().toISOString(),expires:Date.now()+60_000};
   rssCache.set(source.url,result);return result;
  }
 }
@@ -500,7 +501,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40)};
+   return {...source,name:source.customName?source.name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
   const result=await externalItems(source);return {...source,...result};
  }));
@@ -598,7 +599,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     await assertPublicUrl(source.url);
     const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
    }
-   source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500)||source.bio;
+   source.customName=Boolean(clean(input.name,100));source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500)||source.bio;
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
@@ -609,6 +610,11 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this user');user.sources.push(source)},false);
    send(res,201,{source});return true;
+  }
+  if(method==='PATCH'&&/^sources\/[^/]+$/.test(path)){
+   const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>100)throw Error('Invalid source name');
+   const slug=path.slice(8);await mutate(id,identity,user=>{const source=user.sources.find(s=>s.slug===slug);if(!source)throw Error('Source not found');source.name=input.name.trim();source.customName=true;},false);
+   send(res,200,{ok:true});return true;
   }
   if(method==='DELETE'&&path.startsWith('sources/')){
    const slug=path.slice(8);await mutate(id,identity,user=>{user.sources=user.sources.filter(s=>s.slug!==slug)},false);

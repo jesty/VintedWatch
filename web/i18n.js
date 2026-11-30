@@ -5,6 +5,7 @@ const languages=['en','it','fr','es','pt'];
 const names={en:'English',it:'Italiano',fr:'Français',es:'Español',pt:'Português'};
 const flags={en:'🇬🇧',it:'🇮🇹',fr:'🇫🇷',es:'🇪🇸',pt:'🇵🇹'};
 rows.push(["Auctions","Aste","Enchères","Subastas","Leilões"],["Both","Entrambi","Les deux","Ambos","Ambos"],["Filter timeline","Filtra il feed","Filtrer le fil","Filtrar el feed","Filtrar o feed"]);
+rows.push(["Followed searches","Ricerche seguite","Recherches suivies","Búsquedas seguidas","Pesquisas seguidas"],["Search followed searches","Cerca nelle ricerche seguite","Rechercher dans les recherches suivies","Buscar búsquedas seguidas","Procurar pesquisas seguidas"],["No followed searches yet","Nessuna ricerca seguita","Aucune recherche suivie","Sin búsquedas seguidas","Nenhuma pesquisa seguida"],["On next refresh","Al prossimo aggiornamento","Au prochain rafraîchissement","En la próxima actualización","Na próxima atualização"],["No matching results","Nessun risultato corrispondente","Aucun résultat correspondant","Sin resultados coincidentes","Sem resultados correspondentes"]);
 const catalogue=Object.fromEntries(languages.map((lang,i)=>[lang,Object.fromEntries(rows.map(row=>[row[0],row[i]??row[0]]))]));
 const key='secondwatch-language';
 const valid=s=>languages.includes(s)?s:null;

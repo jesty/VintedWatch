@@ -6,10 +6,17 @@ import LinkPreview from './link-preview';
 import Devices from './devices';
 
 type Entry={slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
-type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
+type Feed={checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
+type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
+async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
+function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,onAdd}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void;onAdd?:()=>void}){
+ const [query,setQuery]=useState('');const [editing,setEditing]=useState<string|null>(null);const [name,setName]=useState('');
+ const filtered=rows.filter(row=>[row.name,row.url,row.extra].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+ return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2>{onAdd&&<button type="button" className="sw-secondary" onClick={onAdd}>{t('Add search')}</button>}</div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className="sw-source sw-followed-row" key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<small role="status">{t('Some feeds are unavailable')}</small>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
+}
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
@@ -189,7 +196,10 @@ function App(){
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [editingProfile,setEditingProfile]=useState(false);
- const [followedQuery,setFollowedQuery]=useState('');
+ const [followedWatches,setFollowedWatches]=useState<FollowedWatch[]>([]);
+ const [searchUrl,setSearchUrl]=useState('');const [addingSearch,setAddingSearch]=useState(false);
+ const reloadWatches=useCallback(async()=>{const result=await watchApi<{watches:FollowedWatch[]}>('state');setFollowedWatches(result.watches)},[]);
+ useEffect(()=>{if(!page.startsWith('/social/settings'))return;let stopped=false;const refresh=()=>void reloadWatches().catch(e=>{if(!stopped)setError((e as Error).message)});refresh();const timer=setInterval(refresh,15000);return ()=>{stopped=true;clearInterval(timer)}},[page,reloadWatches]);
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
@@ -453,12 +463,9 @@ function App(){
    {section==='devices'&&<Devices t={t}/>}
    {state&&section==='settings'&&<>
     <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
-    <div className="sw-card"><h2>{t('Followed sources')}</h2>
-     {state.sources.length>0&&<label className="sw-followed-search"><span className="sw-followed-search-label">{t('Search followed sources')}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={followedQuery} onChange={e=>setFollowedQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>}
-     {state.sources.length===0&&<p>{t('You are not following any feeds yet. Use + to add one.')}</p>}
-     {state.sources.length>0&&state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).length===0&&<p className="sw-followed-empty" role="status">{t('No followed sources match your search.')}</p>}
-     {state.sources.filter(s=>[s.name,s.url,s.handle,s.bio].some(value=>value?.toLocaleLowerCase().includes(followedQuery.trim().toLocaleLowerCase()))).map(s=><div className="sw-source" key={s.slug}><span><b>{s.name}</b><small>{s.url}</small></span><button onClick={()=>void doAction(()=>api('sources/'+s.slug,'DELETE'))}>{t('Remove')}</button></div>)}
-    </div>
+    <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error}})} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
+    <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error}))} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})} onAdd={()=>setAddingSearch(v=>!v)}/>
+    {addingSearch&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await watchApi('watches','POST',{url:searchUrl});setSearchUrl('');setAddingSearch(false);await reloadWatches()})}}><label>{t('Vinted search URL')}<input type="url" required value={searchUrl} onChange={e=>setSearchUrl(e.target.value)}/></label><button className="sw-primary" disabled={working}>{t('Add search')}</button><button type="button" className="sw-secondary" onClick={()=>setAddingSearch(false)}>{t('Cancel')}</button></form>}
    </>}
   </main>
   <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
