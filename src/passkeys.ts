@@ -171,16 +171,22 @@ export async function finishStandaloneRegistration(req:IncomingMessage,res:Serve
  try{await persist()}catch(error){const index=keys.indexOf(record);if(index>=0)keys.splice(index,1);throw error}
  return {id:pending.userId,name:userName,provider:'passkey'};
 }
-export async function authenticationOptions(res:ServerResponse){
- const options=await generateAuthenticationOptions({rpID:rpID(),userVerification:'required',allowCredentials:[]});
+export async function authenticationOptions(res:ServerResponse,approvedAccountId?:string){
+ const keys=approvedAccountId?(await load()).filter(k=>k.userId===approvedAccountId):[];
+ if(approvedAccountId&&!keys.length)throw Error('The approved account has no existing passkey');
+ const options=await generateAuthenticationOptions({
+  rpID:rpID(),userVerification:'required',
+  allowCredentials:approvedAccountId?keys.map(k=>({id:k.id,transports:k.transports})):[]
+ });
  issueChallenge(res,{kind:'login',challenge:options.challenge});
  return options;
 }
-export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON):Promise<Identity>{
+export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON,approvedAccountId?:string):Promise<Identity>{
  const pending=takeChallenge(req,res,'login');
  const keys=await load();
  const key=keys.find(k=>k.id===data.id);
  if(!key)throw Error('Passkey not registered. Create an account with passkey or use a linked account.');
+ if(approvedAccountId&&key.userId!==approvedAccountId)throw Error('This passkey belongs to a different account. No accounts or data were changed.');
  const verified=await verifyAuthenticationResponse({
   response:data,expectedChallenge:pending.challenge,expectedOrigin:origin(),expectedRPID:rpID(),
   credential:{id:key.id,publicKey:new Uint8Array(Buffer.from(key.publicKey,'base64url')),counter:key.counter,transports:key.transports},
