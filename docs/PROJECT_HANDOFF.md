@@ -42,11 +42,19 @@ SecondWatch is a cohesive PWA with **Auction** (Vinted search alerts) and **Feed
 - Protect the currently used credential from removal, and protect last passkey in any account. Show editable names for each.
 - Pairing code is public QR request ID only; a different random secret stays on the new device; POST requests carry secret in body, not URL. Server pairing is in memory (single instance). See `src/device-link.ts` and `src/device-link.test.ts`.
 
+## Synced passkeys: pairing recovery (2026-11-30)
+
+Some Android/iCloud credential managers synchronize an existing SecondWatch passkey to another device. Attempting to create another credential with the same RP/excluded credential returns WebAuthn `InvalidStateError`: "The user attempted to register an authenticator that contains one of the credentials already registered with the relying party." This is **not a QR expiry**.
+
+The new-device screen now exposes **Accedi con una passkey già disponibile**. After QR approval it obtains account-scoped WebAuthn authentication options from `/api/devices/link/existing/options`, authenticates an existing credential with `navigator.credentials.get`, and verifies against the exact approved owner's account ID via `/api/devices/link/existing/verify`. If validated, it signs into the primary account without creating a duplicate key or touching any other account's data. For genuinely new credentials, the existing `navigator.credentials.create` route remains. A credential for another account must **never** be reassigned or accepted.
+
+Keep both client-side allowCredentials conversion and server-side approved-account validation. Do not remove the existing credential exclusion list to suppress the error. The same synced passkey is **one credential** across devices, not two separately removable credentials. Recheck CI, deploy, and real-device flow after any changes.
+
 ## Important outstanding engineering work / verification
 
 These are **not claims of completed deployment or full device test**:
 
-1. **Finish wiring the new-device name field** recently inserted into `web/device-add.html`. At handoff time the input is visible but `web/device-link.js` does **not yet send its value** to the verify endpoint and the server does not yet save it into `Passkey.name`. Implement through `src/server.ts` and `src/passkeys.ts` with bounded 60-character sanitization and test; avoid trusting client-provided user ID.
+1. **Device name field wired:** `web/device-link.js` sends the new device's optional name to `/api/devices/link/verify`, and `src/passkeys.ts` stores a trimmed maximum-60-character name for the new credential. Verify end-to-end on actual devices.
 2. **Security and UX review of current credential protection.** The signed session has `credentialId` for direct passkey logins; OAuth sessions or older sessions may not have one. Ensure the UI does not mislabel an unidentifiable current credential and that deletion is safe. Consider requiring a recent WebAuthn assertion for sensitive deletion/pairing approvals, rather than relying solely on a long-lived session. Don't remove protections.
 3. **Account coexistence behavior:** linking the new device switches its session to primary account. It does NOT delete the previous account data or existing passkeys. The warning must accurately say data are **not transferred** and could become inaccessible, not claim guaranteed deletion. A new device with previously stored credentials but no active session cannot be reliably distinguished from a brand-new device.
 4. **120-second QR semantics:** the QR approval expires after 120 seconds; after approval, new device has a separate short (currently 120-second) WebAuthn window. The UI can renew expired QR.
