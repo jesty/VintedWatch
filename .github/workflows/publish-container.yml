@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: secondwatch-ghcr-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/social-react-integration' }}
 
 jobs:
   publish:
@@ -24,6 +24,20 @@ jobs:
     steps:
       - name: Checkout the selected commit
         uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 for pre-publish checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate source before publishing
+        run: |
+          npm install --include=dev --no-audit --no-fund
+          npm run typecheck
+          npm run check:social
+          npm run build:social
+          npm test
+          node scripts/smoke-social.mjs
 
       - name: Enable Buildx
         uses: docker/setup-buildx-action@v3
