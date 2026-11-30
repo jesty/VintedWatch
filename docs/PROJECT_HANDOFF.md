@@ -1,0 +1,89 @@
+# SecondWatch — project handoff for a new ChatGPT/Codex/AI coding session
+
+**Updated:** 2026-11-30. This is a living handoff, not a deployment guarantee. Start by reading the root [AGENTS.md](../AGENTS.md), then verify the latest commit, code and CI status rather than trusting this snapshot.
+
+## How to resume without the old chat
+
+Tell the new agent:
+
+> Work on private GitHub repository `jesty/VintedWatch`, branch `feature/social-react-integration` only. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; don't touch `main`.
+
+Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
+
+## Product vision and decisions
+
+SecondWatch is a cohesive PWA with **Auction** (Vinted search alerts) and **Feed** (personal posts, following publications and creators). It has a single account and shared settings. The user prefers minimal, intuitive interfaces and the **Feed settings menu** design over Auction's previous design. The user is Italian.
+
+### Shared links and Android share sheet
+
+- Vinted search → monitor in Auction.
+- Followable RSS/site/podcast/social source → discover and follow in Feed. Spotify show links should resolve to public podcast RSS if available (sometimes via Apple Podcasts). A publication homepage (notably `https://www.repubblica.it`) is a follow source even if it is not itself an RSS URL.
+- Already-followed feed → create a new post **with explanatory, dismissible notice** and original URL in post.
+- Everything else → draft a new post, with embedded YouTube video or Open Graph preview where possible; files (image, video, PDF, TXT, ZIP, Word, Excel) can be attached. Never auto-publish.
+- If discovery is ambiguous, ask to follow or publish; don't silently guess.
+- Relevant source files: `src/share.ts`, `src/share-upload.ts`, `src/server.ts`, `src/social.ts`, `social/main.tsx`, `social/link-preview.tsx`, `web/manifest.webmanifest`.
+
+### Feed UX
+
+- One-tap photo icon next to plus button. Camera photo opens New post and focuses message; photo filename hidden.
+- Photo preview **without purple mat**; Edit photo bottom-left overlay, delete X top-right, both translucent.
+- Image editor offers crop, rotate, zoom, drag for posts and avatar. Photo-only posts allowed.
+- Profile editing under **My Profile** via textual Edit beside Public profile, not pencil icon. Avatar can be changed. QRcode beside Edit shows QR for public profile URL.
+- `+` includes follow via scanning QR; device pairing QR is handled separately.
+- Search among followed sources, dark-mode UI.
+
+### Shared identity, appearance and Devices
+
+- Auction and Feed use **one** identity/account, session, and persisted passkeys.
+- Shared localStorage key: `secondwatch-theme`; prefer matching compact settings menu design in both apps.
+- A dedicated **Devices** menu item opens `/social/devices`, manages passkey list/name/removal and scans pairing QR. Auction links there too.
+- Logged-out/new device: `/devices/add` (“Add this device” on login), immediately generates 30-second QR. Already authenticated existing device scans this code via Devices, reviews and approves. New device creates a separate WebAuthn credential tied to original account ID, then signs into that account.
+- Do not silently merge or delete account data. If new device was already on a different account, warn that data do not transfer and could become inaccessible if its old passkey is lost.
+- Protect the currently used credential from removal, and protect last passkey in any account. Show editable names for each.
+- Pairing code is public QR request ID only; a different random secret stays on the new device; POST requests carry secret in body, not URL. Server pairing is in memory (single instance). See `src/device-link.ts` and `src/device-link.test.ts`.
+
+## Important outstanding engineering work / verification
+
+These are **not claims of completed deployment or full device test**:
+
+1. **Finish wiring the new-device name field** recently inserted into `web/device-add.html`. At handoff time the input is visible but `web/device-link.js` does **not yet send its value** to the verify endpoint and the server does not yet save it into `Passkey.name`. Implement through `src/server.ts` and `src/passkeys.ts` with bounded 60-character sanitization and test; avoid trusting client-provided user ID.
+2. **Security and UX review of current credential protection.** The signed session has `credentialId` for direct passkey logins; OAuth sessions or older sessions may not have one. Ensure the UI does not mislabel an unidentifiable current credential and that deletion is safe. Consider requiring a recent WebAuthn assertion for sensitive deletion/pairing approvals, rather than relying solely on a long-lived session. Don't remove protections.
+3. **Account coexistence behavior:** linking the new device switches its session to primary account. It does NOT delete the previous account data or existing passkeys. The warning must accurately say data are **not transferred** and could become inaccessible, not claim guaranteed deletion. A new device with previously stored credentials but no active session cannot be reliably distinguished from a brand-new device.
+4. **30-second QR semantics:** the QR approval expires after 30 seconds; after approval, new device has a separate short (currently 120-second) WebAuthn window. The UI can renew expired QR.
+5. **Device pairing durability:** server keeps pairing in a process-local Map; valid for one Railway replica, requests die if process restarts. Don't scale to multi-replica without a shared store/atomic consume.
+6. **Re-check final CI and Railway deployment for the latest branch commit**; previous jobs passing does not prove a later commit passed. Test actual Android two-device camera and passkey flows in person.
+7. Make sure language translations stay in sync; new device onboarding page currently has English copy and should ultimately use shared i18n language preferences.
+8. Test that `/social/devices?approve=...` is preserved when a signed-in device navigates there; the React page reads the query once, then clears it on success/reject. Use actual mobile PWA tests when possible.
+9. Passkey cloud-sync nuance: a passkey can sync across hardware. 'Device' is a user-facing label for credential, not guaranteed cryptographic proof of a physical device. Avoid asserting one key always equals one physical device.
+
+## Architecture / file lookup
+
+| Concern | Files |
+|---|---|
+| Shared HTTP router, auth endpoints and web routes | `src/server.ts` |
+| Session cookies / identity | `src/auth.ts` |
+| WebAuthn credential storage and verification | `src/passkeys.ts`, `web/passkeys.js` |
+| QR pairing protocol and short-lived requests | `src/device-link.ts`, `src/device-link.test.ts` |
+| New-device page and browser actions | `web/device-add.html`, `web/device-link.js` |
+| Device management and QR scanner | `social/devices.tsx`, `social/qr-tools.tsx` |
+| Shared user storage / scanner | `src/multi-store.ts`, `src/scraper.ts` |
+| Feed backend | `src/social.ts`, `src/social-media.ts` |
+| Feed React UI / CSS | `social/main.tsx`, `web/social.css`, `web/social.html` |
+| Auction UI | `web/index.html` |
+| Locale strings | `web/i18n.js` |
+| PWA shares | `src/share.ts`, `src/share-upload.ts`, `web/manifest.webmanifest` |
+| Feed rich link preview | `social/link-preview.tsx` |
+| Image editing | `social/photo-editor.tsx` |
+
+## Repository and deployment
+
+- **Branch to edit:** `feature/social-react-integration`, not `main`. PR https://github.com/jesty/VintedWatch/pull/1
+- **Railway live URL:** https://secondwatch.up.railway.app
+- The Railway service is configured to automatically deploy feature branch commits with persistent `/data` volume.
+- Main commands: `npm run typecheck`, `npm run check:social`, `npm run build:social`, `npm test`, `node scripts/smoke-social.mjs`.
+- Check actual deployment status by commit hash; do not infer success from a previous successful build. Do not edit production secrets or data.
+- Preserve `src/social.ts` and the existing user storage instead of adding independent social databases.
+
+## Documentation maintenance checklist
+
+After any meaningful change, update this handoff with **what changed, what's next, known blockers, and whether CI/deploy was actually checked**. Keep long technical policies in root `AGENTS.md`, while this document captures the state and decisions. Never include a password, OAuth secret, pairing token, real user ID or private dataset.
