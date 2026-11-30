@@ -1,4 +1,4 @@
-/* Add this device: show a 30-second QR containing only the public request ID.
+/* Add this device: show a 120-second QR containing only the public request ID.
  * Keep the private pairing secret exclusively in this browser session.
  */
 (()=>{
@@ -47,7 +47,7 @@
   try{
    pair=await api('/api/devices/start');
    code.src=pair.qr;code.hidden=false;timer.hidden=false;start.hidden=true;
-   status.textContent='Scan this QR with your already signed-in device, within 30 seconds.';
+   status.textContent='Scan this QR with your already signed-in device, within 120 seconds.';
    interval=setInterval(()=>{void poll()},950);
    void poll();
   }catch(e){start.disabled=false;error(e.message)}
@@ -103,6 +103,6 @@
  cancel.addEventListener('click',()=>{clearInterval(interval);pair=null;reset();status.textContent='Link cancelled. Your existing account is unchanged.'});
  window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
  // The login action "Add this device" shows the first QR immediately.
- // The button remains available to renew it after 30 seconds.
+ // The button remains available to renew it after 120 seconds.
  void startPair();
 })();
