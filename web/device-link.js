@@ -23,7 +23,8 @@
  const withBuffers=options=>({
   ...options,challenge:decode(options.challenge),
   ...(options.user?{user:{...options.user,id:decode(options.user.id)}}:{}),
-  ...(options.excludeCredentials?{excludeCredentials:options.excludeCredentials.map(c=>({...c,id:decode(c.id)}))}:{})
+  ...(options.excludeCredentials?{excludeCredentials:options.excludeCredentials.map(c=>({...c,id:decode(c.id)}))}:{}),
+  ...(options.allowCredentials?{allowCredentials:options.allowCredentials.map(c=>({...c,id:decode(c.id)}))}:{})
  });
  function credentialJSON(cred){
   if(typeof cred.toJSON==='function')return cred.toJSON();
