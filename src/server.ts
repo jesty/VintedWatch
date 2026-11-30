@@ -3,10 +3,12 @@ import {readFile,mkdir,rm} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
+import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey} from './passkeys.js';
+import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
+import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
@@ -135,7 +137,8 @@ function helpPage(template:string,identity:Identity|null):string{
   providers.google?'<a class="button" href="/auth/google">Continue with Google</a>':'',
   providers.facebook?'<a class="button secondary" href="/auth/facebook">Continue with Facebook</a>':'',
   '<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>',
-  '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>'
+  '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
+  '<a class="button secondary" href="/devices/add">📱 Add this device</a>'
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
@@ -167,7 +170,7 @@ async function importLegacyGuest(){
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
  if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
- const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
+ const page=await readFile(join(WEB_DIR,'index.html'),'utf8');const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
@@ -176,6 +179,12 @@ async function main(){ensureAuthConfig();
   // Android PWA sharing routes Vinted searches to Actions and other public links to Feed.
   // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
+  if(req.method==='GET'&&url.pathname==='/device-link.js'){
+   res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(deviceLinkScript);return;
+  }
+  if(req.method==='GET'&&url.pathname==='/devices/add'){
+   socialHtml(res,deviceAddTemplate);return;
+  }
   if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
   if(req.method==='GET'&&['/social.css','/social-app.js'].includes(url.pathname)){
    const content=await readFile(join(WEB_DIR,url.pathname.slice(1)));
@@ -217,6 +226,44 @@ async function main(){ensureAuthConfig();
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
+  // New device starts an expiring pairing request. Only its public ID goes into
+  // the QR; its random proof stays on the initiating device.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/start'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const previous=session(req)?.id;
+   const pending=startDeviceLink(previous);
+   const qrUrl=new URL('/social/devices?approve='+encodeURIComponent(pending.id),process.env.PUBLIC_URL||'http://localhost:3000').href;
+   const image=await QRCode.toDataURL(qrUrl,{width:320,margin:3,errorCorrectionLevel:'M'});
+   json(res,201,{...pending,qr:image,existingSession:!!previous});return;
+  }
+  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/status'){
+   try{
+    const status=deviceLinkStatus(url.searchParams.get('id')||'',url.searchParams.get('secret')||'');
+    json(res,200,status);
+   }catch(error){json(res,410,{error:(error as Error).message})}
+   return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,true);
+   try{json(res,200,await registrationOptions(owner,res))}
+   catch(error){resetDeviceLink(pairId,secret);throw error}
+   return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req,256*1024);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,false);
+   try{
+    const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON);
+    finishDeviceLink(pairId,secret);
+    passkeySignIn(res,{...owner,credentialId});
+    json(res,201,{ok:true});return;
+   }catch(error){resetDeviceLink(pairId,secret);throw error}
+  }
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
@@ -256,7 +303,13 @@ async function main(){ensureAuthConfig();
    res.end(asset.content);return;
   }
   const identity=GUEST?localIdentity():session(req);
-  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/approve'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
+   const input=await body(req);
+   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),identity)});return;
+  }
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings|devices)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
    if(!identity){
     const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
@@ -299,7 +352,7 @@ async function main(){ensureAuthConfig();
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/passkeys'){
-   json(res,200,{passkeys:await listPasskeys(id)});return;
+   json(res,200,{passkeys:await listPasskeys(id,identity.credentialId)});return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/options'){
    json(res,200,await registrationOptions(identity,res));return;
@@ -308,10 +361,17 @@ async function main(){ensureAuthConfig();
    await verifyRegistration(identity,req,res,await body(req,256*1024) as RegistrationResponseJSON);
    json(res,200,{ok:true});return;
   }
+  if(!GUEST&&req.method==='PATCH'&&url.pathname.startsWith('/api/passkeys/')){
+   const credentialId=url.pathname.slice('/api/passkeys/'.length);
+   if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
+   const input=await body(req);
+   json(res,200,{passkey:await renamePasskey(id,credentialId,String(input.name||''))});return;
+  }
   if(!GUEST&&req.method==='DELETE'&&url.pathname.startsWith('/api/passkeys/')){
    const credentialId=url.pathname.slice('/api/passkeys/'.length);
    if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
-   if(!await deletePasskey(id,credentialId)){json(res,404,{error:'Passkey not found'});return}
+   if(identity.provider==='passkey'&&!identity.credentialId){json(res,403,{error:'Please sign in with your passkey again before removing another device.'});return}
+   if(!await deletePasskey(id,credentialId,identity.credentialId)){json(res,404,{error:'Passkey not found'});return}
    json(res,200,{ok:true});return;
   }
   if(req.method==='GET'&&url.pathname==='/api/me'){json(res,200,identity);return}
