@@ -22,13 +22,13 @@ h1{font-size:26px;margin:6px 0 12px}p{margin:6px 0 14px}label{display:grid;gap:6
 <h1>Add this device</h1>
 <p>On the new device, display this QR code. On your <strong>already signed-in device</strong>, open <strong>Settings → Devices → Scan QR</strong> and approve the request.</p>
 <label for="deviceName">Device name (optional)<input id="deviceName" type="text" maxlength="60" placeholder="e.g. Pixel, iPad, laptop" autocomplete="off"></label>
-<img id="code" alt="30-second device linking QR" hidden>
-<p id="timer" class="muted" hidden>QR expires in <strong id="seconds">30</strong> s</p>
-<p id="status" role="status">Ready to generate a 30-second code.</p>
+<img id="code" alt="120-second device linking QR" hidden>
+<p id="timer" class="muted" hidden>QR expires in <strong id="seconds">120</strong> s</p>
+<p id="status" role="status">Ready to generate a 120-second code.</p>
 <p id="error" role="alert" hidden></p>
 <div id="alert" hidden><strong>Warning: existing account on this device.</strong><p>Pairing switches this device to the main account. Existing Auction and Feed data from its old account are <strong>not transferred</strong> and may become permanently inaccessible if you lose the old passkey. The old account is not deleted automatically. Continue?</p></div>
 <div class="actions">
-<button type="button" id="start">Generate 30-second QR</button>
+<button type="button" id="start">Generate 120-second QR</button>
 <button type="button" id="continue" hidden>Continue and create passkey</button>
 <button type="button" class="secondary" id="cancel" hidden>Keep existing account</button>
 </div>
