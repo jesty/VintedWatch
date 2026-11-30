@@ -107,15 +107,19 @@
      catch(error){alert(message(error))}
     };
     actions.append(edit);
-    if(!key.current){
-     const del=document.createElement('button');del.type='button';del.textContent=t('Remove');del.className='btn';
-     del.onclick=async()=>{
-      if(!confirm(t('Remove this passkey? You will no longer be able to sign in using this credential.')))return;
-      try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
-      catch(error){alert(message(error))}
-     };
-     actions.append(del);
+    const del=document.createElement('button');del.type='button';del.textContent=t('Remove');del.className='btn';
+    del.disabled=data.passkeys.length<=1||Boolean(key.current);
+    if(del.disabled){
+     del.title=t(data.passkeys.length<=1?'You must keep at least one passkey.':'You cannot remove the passkey used on this device.');
+     del.setAttribute('aria-label',del.title);
     }
+    del.onclick=async()=>{
+     if(del.disabled)return;
+     if(!confirm(t('Remove this passkey? You will no longer be able to sign in using this credential.')))return;
+     try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
+     catch(error){alert(message(error))}
+    };
+    actions.append(del);
     row.append(description,actions);list.append(row);
    }
   }
