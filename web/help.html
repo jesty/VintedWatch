@@ -303,6 +303,14 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  .sw-claim-actions .button{font-size:13px}
 }
 
+
+/* Editorial project manifesto: critique is stated as the project's perspective. */
+.feed-manifesto{max-width:925px;background:linear-gradient(115deg,#ece2fc,#f7f2ff);border-left:4px solid #7953c7;border-radius:4px 17px 17px 4px;padding:24px 29px;margin:26px 0 23px}
+.feed-manifesto-label{display:block;color:#7051a6;font-size:11px;letter-spacing:.13em;font-weight:850;margin-bottom:11px}
+.feed-manifesto p{margin:0;color:#3f3058;font-size:clamp(16px,1.8vw,20px);line-height:1.55;letter-spacing:-.013em;font-weight:600}
+.feed-manifesto .feed-manifesto-note{font-size:13px;font-weight:450;color:#77678a;line-height:1.65;margin-top:16px;letter-spacing:0}
+@media(max-width:600px){.feed-manifesto{padding:18px 17px;margin:21px 0}.feed-manifesto p{font-size:16px}}
+
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#auction">Auction</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
 <main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#social">◉ Feed · Follow news &amp; creators</a><a href="#auction">⌕ Auction · Watch Vinted searches</a></div>
@@ -395,6 +403,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <div class="feed-principles">
   <span class="eyebrow">The idea behind SecondWatch</span>
   <h3>Social, without handing over the steering wheel.</h3>
+  <div class="feed-manifesto"><span class="feed-manifesto-label">WHY WE'RE BUILDING THIS</span><p>We believe today's social platforms are the result of a successful attempt by platform capitalism to absorb the open web: a shared space of independent sites, conversations and communities has increasingly become a set of private spaces controlled by a few companies. SecondWatch is our small attempt to put things back where they belong—in the hands of the people who read, create and share.</p><p class="feed-manifesto-note">Not a promise to change the internet overnight. A place to start: follow sources by link, publish your own content, and keep the open web in the picture.</p></div>
   <p class="lede">You decide which sources matter. Today, Feed is built around the subscriptions you select. Our direction is a social experience where you control the algorithm, retain control of your content and choose how—and where—to run the service.</p>
   <div class="feed-principle-grid">
    <article><span aria-hidden="true">◉</span><strong>Your sources, your timeline</strong><p>Choose who and what to follow today. User-configurable ranking and algorithms are on the roadmap.</p><small class="feed-feature-label">Following available · Algorithm controls planned</small></article>
