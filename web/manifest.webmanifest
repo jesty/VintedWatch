@@ -2,7 +2,7 @@
   "id": "/",
   "name": "SecondWatch",
   "short_name": "SecondWatch",
-  "description": "SecondWatch Actions monitors saved searches; SecondWatch Social brings RSS reading, stories and public microblogs together.",
+  "description": "Follow news, creators, podcasts and Vinted searches in one personal feed. Publish posts and stories.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

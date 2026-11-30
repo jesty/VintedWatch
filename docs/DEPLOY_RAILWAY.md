@@ -1,6 +1,6 @@
 # Deploy your own SecondWatch on Railway
 
-SecondWatch is a single-service, self-hostable web app with two sections: **Feed** (follow sources, publish posts) and **Auction** (monitor saved Vinted searches). Each Railway installation must have its **own persistent volume, public HTTPS domain, session secret and user data**. It does not share accounts or data with the hosted demonstration instance.
+SecondWatch is a single-service, self-hostable web app with one personal feed for sources, followed Vinted searches and personal posts. Each Railway installation must have its **own persistent volume, public HTTPS domain, session secret and user data**. It does not share accounts or data with the hosted demonstration instance.
 
 > **Availability:** The GitHub repository is currently private. This guide is ready for its future public release, but a working public **Deploy on Railway** button will only be available after an official Railway template is created and published. No template URL has been assigned yet.
 
@@ -10,10 +10,10 @@ Create a template through the [Railway template composer](https://docs.railway.c
 
 | Setting | Value |
 | --- | --- |
-| Template name | SecondWatch — Your Feed & Auction |
+| Template name | SecondWatch — Your personal feed |
 | Source type | **GitHub repository**, not a prebuilt image |
 | Source repository | `https://github.com/jesty/VintedWatch` |
-| Branch | **`main`** — the canonical branch containing Feed, Auction and the current deployment configuration. |
+| Branch | **`main`** — the canonical branch for future public releases and deployment templates. |
 | Root directory | `/` |
 | Build | Detect the repository's root `Dockerfile` automatically (Playwright v1.58.0 browsers included) |
 | Start | Dockerfile's `CMD ["npm","start"]` |
@@ -47,9 +47,9 @@ A missing/misconfigured volume risks data loss during redeployment. Back up the 
 ### First-use verification
 
 1. Deploy from the newly public GitHub source with the HTTPS domain and persistent volume attached.
-2. Open the **new** `PUBLIC_URL`; expect the public homepage, not the unauthenticated guest Auction interface.
+2. Open the **new** `PUBLIC_URL`; expect the public homepage, not the unauthenticated guest feed.
 3. Choose **Create account with a passkey**; enroll it on the new domain, then sign out and sign back in.
-4. Save an Auction search and follow a Feed source. Publish a small post, then redeploy **the same service** and verify all data persists.
+4. Follow a Vinted search and a public source from the same plus menu. Publish a small post, then redeploy **the same service** and verify all data persists.
 5. Check **Devices**, register an additional passkey if available, and test account recovery with the registered credential.
 6. Verify the app is running as **one replica** and keep volume backups enabled as appropriate for the Railway plan.
 
@@ -67,6 +67,6 @@ After the repository is made public, with the current version on `main`:
 
 ### Repository source
 
-`main` is the canonical development and Railway production branch. The previous integration branch was merged and retired. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
+`main` remains the intended public template and release branch. The hosted development instance currently deploys `feature/unified-feed-auctions` for testing. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
 
 Documentation: [Create Railway template](https://docs.railway.com/templates/create), [Template best practices](https://docs.railway.com/templates/best-practices), [Railway variables](https://docs.railway.com/variables/reference), [Volume persistence](https://docs.railway.com/volumes).

@@ -6,17 +6,17 @@
 
 Tell the new agent:
 
-> Work on GitHub repository `jesty/VintedWatch`, branch `main`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the canonical branch.
+> Work on GitHub repository `jesty/VintedWatch`, branch `feature/unified-feed-auctions`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the release branch; do not merge without approval.
 
 Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
 
 ## Product vision and decisions
 
-SecondWatch is a cohesive PWA with **Auction** (Vinted search alerts) and **Feed** (personal posts, following publications and creators). It has a single account and shared settings. The user prefers minimal, intuitive interfaces and the **Feed settings menu** design over Auction's previous design. The user is Italian.
+SecondWatch is a cohesive PWA with one personal feed of followed publications, creators, podcasts and Vinted searches, plus personal posts and stories. The user is Italian.
 
 ### Shared links and Android share sheet
 
-- Vinted search → monitor in Auction.
+- Vinted search → follow in the unified feed.
 - Followable RSS/site/podcast/social source → discover and follow in Feed. Spotify show links should resolve to public podcast RSS if available (sometimes via Apple Podcasts). A publication homepage (notably `https://www.repubblica.it`) is a follow source even if it is not itself an RSS URL.
 - Already-followed feed → create a new post **with explanatory, dismissible notice** and original URL in post.
 - Everything else → draft a new post, with embedded YouTube video or Open Graph preview where possible; files (image, video, PDF, TXT, ZIP, Word, Excel) can be attached. Never auto-publish.
@@ -30,13 +30,15 @@ SecondWatch is a cohesive PWA with **Auction** (Vinted search alerts) and **Feed
 - Image editor offers crop, rotate, zoom, drag for posts and avatar. Photo-only posts allowed.
 - Profile editing under **My Profile** via textual Edit beside Public profile, not pencil icon. Avatar can be changed. QRcode beside Edit shows QR for public profile URL.
 - `+` includes follow via scanning QR; device pairing QR is handled separately.
-- Search among followed sources, dark-mode UI.
+- Search among followed sources and searches, open links, edit names, remove follows, show last and estimated next fetch and per-row errors with an errors-only filter.
+- Independent RSS and search header checkboxes; no header title or separate search screen. Group search matches per scan into swipeable posts and one story per search. Show source initials for missing images. Timeline refresh while open and progressive rendering (40 posts).
+- Phone push notifications with per-follow switches remain requested but not implemented; no sound notifications.
 
 ### Shared identity, appearance and Devices
 
-- Auction and Feed use **one** identity/account, session, and persisted passkeys.
-- Shared localStorage key: `secondwatch-theme`; prefer matching compact settings menu design in both apps.
-- A dedicated **Devices** menu item opens `/social/devices`, manages passkey list/name/removal and scans pairing QR. Auction links there too.
+- All follows and posts use **one** identity/account, session, and persisted passkeys.
+- Shared localStorage key: `secondwatch-theme`; one compact settings menu.
+- A dedicated **Devices** menu item opens `/social/devices`, manages passkey list/name/removal and scans pairing QR.
 - Logged-out/new device: `/devices/add` (“Add this device” on login), immediately generates 120-second QR. Already authenticated existing device scans this code via Devices, reviews and approves. New device creates a separate WebAuthn credential tied to original account ID, then signs into that account.
 - Do not silently merge or delete account data. If new device was already on a different account, warn that data do not transfer and could become inaccessible if its old passkey is lost.
 - Protect the currently used credential from removal, and protect last passkey in any account. Show editable names for each.
@@ -78,8 +80,8 @@ These are **not claims of completed deployment or full device test**:
 
 ## Public homepage / Help (2026-11-30)
 
-- **The logged-out homepage and `/help` use the same template**, `web/help.html` (served from `src/server.ts` through `helpPage`). The logged-in `/` page is Auction, `web/index.html`; **do not confuse these**.
-- Leave the established Vinted Auction hero, animated shoe-search demo, three-step guide, mobile share tutorial and browser bookmarklet functionally intact. Only add the compact product distinction navigation/overview.
+- **The logged-out homepage and `/help` use the same template**, `web/help.html` (served from `src/server.ts` through `helpPage`). The signed-in root redirects to `/social`; legacy paths redirect too.
+- Keep both animated demonstrations, three-step guide, mobile sharing tutorial and bookmarklet, with copy and mock screens reflecting the unified feed.
 - Feed now has a substantial dedicated public section (`#social`) with source examples and external provider logo icons (la Repubblica, Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, RSS/Atom), link-follow and Android Share explanation, CSS **animated illustrative news-website → system share sheet → Feed follow** (16-second loop with Replay and reduced-motion support), creator posts preview and explanation of public RSS/Atom/JSON feeds.
 - Public roadmap copy must be carefully worded: following/subscriptions and public author feeds **are available**; user-controlled algorithms, an open-source **public release**, easy independent hosting, comprehensive data export and user-defined advertising management **are goals, not shipped features**. The project is currently a private GitHub repo. Do not promise current public open-source availability or ADV controls.
 - English source UI with translations in `web/i18n.js`. Preserve the non-affiliation notice for Vinted and ensure provider logos represent examples, not affiliations/endorsements.
@@ -88,8 +90,8 @@ These are **not claims of completed deployment or full device test**:
 ### Homepage refresh: Feed first, fictional news demo, mobile navigation
 
 - User explicitly requested the claim **"Your interest, your data. Everything in a safe place."**. Keep this copy until the user chooses a different English version; note the stylistic suggestion that plural "interests" is more idiomatic and "safe" could be too strong a security claim. The claim is in a global opening section, `#welcome`.
-- On the public homepage/Help `web/help.html`, the order is now **global claim → Feed section (`#social`) → Auction animated hero (`#auction`) → Auction instructions (`#how`, `#shortcuts`) → unified CTA**. The pre-existing Auction animation and its instructions remain mostly intact.
-- Two top chips **Feed · Follow news & creators** and **Auction · Watch Vinted searches** are always side-by-side (CSS `flex-wrap:nowrap` and `overflow-x:auto` on narrow screens) and appear **above** the claim.
+- Homepage/Help order: global claim → unified feed overview → shared three-step guide → followed-search animated demo (`#searches`) → management and troubleshooting → shortcuts → self-hosting → CTA.
+- Two top chips link to news/creators and searches as examples of things to follow, not separate app sections.
 - The previous real publication example (la Repubblica) was deliberately removed from the public landing and the animated demo uses the **fictional** URL `https://www.myfaken.ews`. Do not insert this fictional domain into backend source discovery or claim it has a real public RSS endpoint. The news → Share → Feed onboarding demo is labeled illustrative, and its visual content and site name are entirely fictional.
 - The actual supported-source example list uses logos for Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, plus RSS/Atom. The real publication has been removed. The user's request for a similar video was satisfied by an inline looping CSS animation, with Replay/reduced-motion support; a separate video file is not needed unless explicitly requested.
 - Keep honest future-only tags on public release, algorithm controls, self-hosting and advertising management; do not imply those are shipped.
@@ -103,22 +105,22 @@ These are **not claims of completed deployment or full device test**:
 
 ## Login modernization: passkeys first, legacy OAuth recovery only (2026-11-30)
 
-- The user requested removing **Google and Facebook as normal authentication choices** while **not breaking access to any pre-existing Auction and Feed account data**. The public homepage and Help now show only passkey sign-up/sign-in and device pairing as standard methods.
+- The user requested removing **Google and Facebook as normal authentication choices** while **not breaking access to any pre-existing search and feed account data**. The public homepage and Help now show only passkey sign-up/sign-in and device pairing as standard methods.
 - Existing sessions signed with Google/Facebook remain valid until normal cookie expiration; existing identity IDs and all user data stay untouched. Do **not** forcibly log them out, delete OAuth account files, or change account IDs.
 - The homepage includes a discreet **Recover an existing account** link only if a legacy provider is configured. `GET /auth/recover` is a localized recovery-only page that offers the original providers for *existing* accounts and instructs the user to register a passkey on the same account before signing out. This path is temporary so existing users do not get locked out.
-- OAuth callback `src/auth.ts:oauthFinish` accepts an asynchronous existing-account verifier that executes **before** creating a new signed session. `src/server.ts` checks existing Auction user folders, WebAuthn passkeys, and `ROOT/social/users/<id>.json` for Feed-only accounts. OAuth callbacks **may not create new accounts**. The algorithm generating OAuth account IDs remains unchanged (`sha256(provider:subject)`); do not change it.
+- OAuth callback `src/auth.ts:oauthFinish` accepts an asynchronous existing-account verifier that executes **before** creating a new signed session. `src/server.ts` checks existing search user folders, WebAuthn passkeys, and `ROOT/social/users/<id>.json` for Feed-only accounts. OAuth callbacks **may not create new accounts**. The algorithm generating OAuth account IDs remains unchanged (`sha256(provider:subject)`); do not change it.
 - `social/devices.tsx` detects an active legacy session and shows an explicit warning to add a passkey before sign-out. WebAuthn registration under the existing session writes a credential owned by the *same* account ID, so future passkey logins use original posts, follows and searches.
 - Keep the fallback recovery option until all old users have migrated. The user asked to *remove Google/Facebook authentication*; once an explicit migration/sunset plan exists and affected users have moved, remove OAuth credentials and recovery endpoints separately. Never silently strand users without a passkey.
 - Homepage & Help are the same `web/help.html` template for visitors. They use `web/i18n.js` to choose browser language automatically (Italian, English, French, Spanish, Portuguese), with a flag picker at top right; user-selected language is saved in `secondwatch-language`. Also show language picker in legacy recovery.
 - Previously missing provider logos were loaded from `cdn.simpleicons.org`, which was blocked by the homepage CSP `img-src 'self' data:`. Feed provider icons are now **inline branded SVG** instead of remote images; do not reintroduce external images without proper security review.
-- Shared three-step onboarding with step 2 **Copy or Share the URL** lives after homepage claim before Feed and Auction. Browser bookmarklet uses `/share-target?url=` and supports both Feed discovery and Vinted Auction; ambiguous non-Vinted links ask the user.
-- `src/help-landing.test.ts` covers the homepage distinction, provider icons, translations, bookmarklet and legacy recovery. Run all CI checks for the final commit.
+- Shared three-step onboarding with step 2 **Copy or Share the URL** lives after homepage claim in the unified overview. Browser bookmarklet uses `/share-target?url=` and supports source discovery and Vinted searches; ambiguous non-Vinted links ask the user.
+- `src/help-landing.test.ts` covers the unified homepage, provider icons, translations, bookmarklet and legacy recovery. Run all CI checks for the final commit.
 
 ## Public GitHub repository / Railway one-click deployment preparation (2026-11-30)
 
 - User decided **use the future public GitHub repository as the Railway template source** rather than a separate prebuilt/private Docker image. Repository is still private until the user explicitly changes visibility. **Do not change its visibility, merge to `main`, change production Railway credentials, or publish a public template before the user makes the repository public.**
 - Created `docs/DEPLOY_RAILWAY.md` and linked it from `README.md`. This is the exact template blueprint for a single source-GitHub service using the existing root `Dockerfile`, public Railway HTTPS domain, attached persistent volume `/data`, `WATCH_DATA_DIR=/data` (preferred; old `VINTED_WATCH_DATA_DIR` still accepted), `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `SESSION_SECRET=${{secret(64)}}`, `OPEN_BROWSER=0`. Do not reuse the production volume or secret; avoid deploying as guest on a public host.
-- The complete Feed/Auction version has been merged to `main`, which is now the source of production Railway and future public templates. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
+- Previous integration was merged to `main`; the unified feed work is on `feature/unified-feed-auctions`, currently the Railway source. Future public templates use `main` after approved merge. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
 - **Do not add `railway.json` or `railway.toml` just for the public template:** Railway's Config as Code is deprecated for newly created services. The existing root Dockerfile is detected automatically. Configure the volume/domain/variables in the template editor.
 - Only implement production-facing UI button once a working template URL and clean-install test exist.
 
@@ -130,19 +132,19 @@ These are **not claims of completed deployment or full device test**:
 - Only `linux/amd64` is published currently. The image includes Playwright Chromium and is large. If adding arm64, verify the upstream Playwright image supports it and configure multi-architecture builds.
 - **No LICENSE file is currently present.** Public container distribution is not an explicit open-source license. Ask user to choose a license before publicly claiming the project is OSS. Do not silently add an arbitrary license.
 - **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
-- The canonical development branch and Railway production source are now `main`; the former feature branch has been retired.
+- `main` is the release branch; the hosted instance currently uses `feature/unified-feed-auctions`.
 
 ## Public homepage self-host Quick Start (2026-11-30)
 
-- `web/help.html` serves both the public logged-out homepage and Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after Feed + Auction explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
+- `web/help.html` serves both the public logged-out homepage and Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after the unified feed explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
 - The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:main`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `main`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
 - **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned release links for stable installs.
 - Styling supports desktop cards and mobile stacking; all new text has translations in `web/i18n.js` (EN/IT/FR/ES/PT). Regression test in `src/help-landing.test.ts` covers providers, honest link statuses, required configuration and localization.
 
 ## Canonical branch update (2026-11-30)
 
-- After integration PR #1 and sync PR #3 were merged, **`main` is the canonical development branch** and Railway production builds directly from `main`, keeping its original `/data` persistent volume, hostname, and environment variables.
-- The previous integration branch is retired; any workflow, homepage, installation guide, documentation, or image tag must reference `main`, never the old branch.
+- After integration PR #1 and sync PR #3 were merged, **`main` remains the release branch** and Railway currently builds from `feature/unified-feed-auctions`, keeping its original `/data` persistent volume, hostname, and environment variables.
+- The previous integration branch is retired. Public installation guides and rolling image tags continue to reference `main`; development remains on the active feature branch.
 - The GitHub Container Registry workflow should publish the rolling `:main` image and version tags on releases; public package visibility still needs owner verification.
 - `WATCH_DATA_DIR` is the preferred persistent data-root variable; `VINTED_WATCH_DATA_DIR` remains a compatibility fallback so deployed data do not move.
 
@@ -159,7 +161,7 @@ These are **not claims of completed deployment or full device test**:
 | Shared user storage / scanner | `src/multi-store.ts`, `src/scraper.ts` |
 | Feed backend | `src/social.ts`, `src/social-media.ts` |
 | Feed React UI / CSS | `social/main.tsx`, `web/social.css`, `web/social.html` |
-| Auction UI | `web/index.html` |
+| Search grouping for the unified feed | `src/auction-feed.ts` |
 | Locale strings | `web/i18n.js` |
 | PWA shares | `src/share.ts`, `src/share-upload.ts`, `web/manifest.webmanifest` |
 | Feed rich link preview | `social/link-preview.tsx` |
@@ -167,9 +169,9 @@ These are **not claims of completed deployment or full device test**:
 
 ## Repository and deployment
 
-- **Branch to edit:** `main`. Integration PR #1 and final sync PR #3 have both been merged.
+- **Branch to edit:** `feature/unified-feed-auctions` until approved merge. Integration PR #1 and final sync PR #3 have both been merged.
 - **Railway live URL:** https://secondwatch.up.railway.app
-- The Railway service is configured to automatically deploy `main` commits with persistent `/data` volume.
+- The Railway service is configured to automatically deploy `feature/unified-feed-auctions` commits with persistent `/data` volume.
 - Main commands: `npm run typecheck`, `npm run check:social`, `npm run build:social`, `npm test`, `node scripts/smoke-social.mjs`.
 - Check actual deployment status by commit hash; do not infer success from a previous successful build. Do not edit production secrets or data.
 - Preserve `src/social.ts` and the existing user storage instead of adding independent social databases.
