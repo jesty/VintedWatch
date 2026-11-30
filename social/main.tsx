@@ -122,7 +122,7 @@ function App(){
  },[]);
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
- const [filter,setFilter]=useState<'all'|'feed'|'auction'>('all');
+ const [filter,setFilter]=useState<{feed:boolean;auction:boolean}>({feed:true,auction:true});
  const [visibleCount,setVisibleCount]=useState(40);
  const timelineEnd=useRef<HTMLDivElement>(null);
  useEffect(()=>{setVisibleCount(40)},[activeFeed,filter,page]);
@@ -304,7 +304,7 @@ function App(){
  useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const feeds=state?.feeds||[];
- const visible=(feed:Feed)=>activeFeed?feed.slug===activeFeed:filter==='all'||(filter==='auction'?feed.type==='auction':feed.type!=='auction');
+ const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
  const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):feed.items.slice(0,3)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
  const timeline=useMemo(()=>feeds.filter(visible).flatMap(feed=>feed.items.map(item=>({feed,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feed.slug.localeCompare(b.feed.slug)||a.item.id.localeCompare(b.item.id)),[state,activeFeed,filter]);
@@ -350,7 +350,10 @@ function App(){
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
-   <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Feed</a>
+   <div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
+    <label className="sw-header-filter" title={t('Show feeds')}><input type="checkbox" checked={filter.feed} aria-label={t('Show feeds')} onChange={e=>{setFilter(old=>({...old,feed:e.target.checked}));if(section!=='timeline'||activeFeed)nav('/social')}}/><span><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span></label>
+    <label className="sw-header-filter" title={t('Show searches')}><input type="checkbox" checked={filter.auction} aria-label={t('Show searches')} onChange={e=>{setFilter(old=>({...old,auction:e.target.checked}));if(section!=='timeline'||activeFeed)nav('/social')}}/><span><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.3 15.3 5.2 5.2M10.5 7.5v3l2 1.5"/></svg></span></label>
+   </div>
    <div className="sw-topactions"><button className="sw-icon-btn" onClick={()=>setCreatePicker(true)} aria-label={t('Create or follow a feed')} aria-haspopup="dialog">＋</button>
     <input ref={quickCameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo for a post')} onChange={e=>{
      const photo=e.target.files?.[0];e.target.value='';
@@ -388,12 +391,11 @@ function App(){
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
    {state&&section==='timeline'&&<>
-    <div className="sw-choice sw-unified-filter" role="group" aria-label={t('Filter timeline')}>{(['feed','auction','all'] as const).map(value=><button type="button" key={value} className={filter===value&&!activeFeed?'selected':''} aria-pressed={filter===value&&!activeFeed} onClick={()=>{setFilter(value);nav('/social')}}>{t(value==='feed'?'Feed':value==='auction'?'Auctions':'Both')}</button>)}</div>
     {!activeFeed&&<div className="sw-stories">
       {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer({feeds:stories,start:i})} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.image} alt={f.name}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
      </div>}
     {activeFeed&&<div className="sw-filterbar"><button onClick={()=>nav('/social')}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
-    {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
+    {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
     <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
      {feed.type==='auction'?<AuctionCarousel item={item}/>:<>{item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
