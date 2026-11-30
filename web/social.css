@@ -267,3 +267,6 @@
 .sw-device-list .sw-row-between>h2{margin-bottom:0}
 .sw-device-list .sw-row-between>button{min-height:36px;font-size:13px}
 :root[data-secondwatch-theme="dark"] .sw-session-current{color:#d8bfff}
+
+/* A sole or currently used passkey cannot be removed. */
+.sw-passkey-actions button:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.45)}
