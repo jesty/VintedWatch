@@ -46,7 +46,7 @@ export default function Devices({t}:{t:T}){
    {success&&<p role="status" className="sw-device-success">{t('Device approved. On the new device, authenticate with its passkey or biometrics to finish.')}</p>}
    {pendingId&&<div className="sw-device-approval" role="group" aria-label={t('Approve new device')}>
      <h3>{t('Approve new device?')}</h3>
-     <p>{t('A new device is requesting access to your existing account. Approve only if you recognize its QR code. This QR expires 30 seconds after generation.')}</p>
+     <p>{t('A new device is requesting access to your existing account. Approve only if you recognize its QR code. This QR expires 120 seconds after generation.')}</p>
      <div className="sw-devices-actions"><button className="sw-primary" type="button" disabled={busy} onClick={()=>void approve()}>{busy?t('Approving…'):t('Approve new device')}</button><button type="button" className="sw-secondary" onClick={reject}>{t('Cancel')}</button></div>
     </div>}
    <div className="sw-devices-actions">
