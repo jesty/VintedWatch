@@ -65,10 +65,10 @@ function sourceInitials(name:string):string{
  const words=name.match(/[\p{L}\p{N}]+/gu)||[];
  return (words.length>1?words.slice(0,2).map(word=>Array.from(word)[0]).join(''):Array.from(words[0]||'').slice(0,2).join('')).toLocaleUpperCase()||'?';
 }
-function Img({src,alt,wide=false,fallback}:{src?:string|null;alt:string;wide?:boolean;fallback?:string}){
+function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;alt:string;wide?:boolean;fallback?:string;blankOnError?:boolean}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[src]);
- return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
+ return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:blankOnError?null:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
 }
 function AuctionCarousel({item}:{item:Entry}){
  const slides=item.slides||[item];
@@ -96,12 +96,12 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} fallback={sourceInitials(feed.name)} wide/>}
+   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <div className="sw-story-content"><h2>{story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
-   <button className="sw-story-left" aria-label={t('Previous')} onClick={prev}/><button className="sw-story-right" aria-label={t('Next')} onClick={next}/>
+   <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
   </div>
  </div>;
 }

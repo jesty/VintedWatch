@@ -6,7 +6,7 @@ The React feed is integrated into the existing Node.js server and account system
 
 - Follow news, creators, podcasts, public profiles and Vinted searches in one timeline. The signed-in root opens `/social`.
 - Independent RSS and search icon toggles filter posts and stories. Both are enabled by default.
-- One post per search and scan with swipeable results; one story per search with its images in sequence. Missing story images show source initials.
+- One post per search and scan with swipeable results; one story per search with its images in sequence. Missing story images show source initials in previews only; full-screen stories have a plain background.
 - Plus → Follow a new feed or search; pasted links, shared links and scanned URL QR codes use the same classification and follow flow.
 - Menu → Followed contains searchable source and search lists, openable URLs, editing, removal, update timestamps and individual errors. My profile is a separate menu item.
 - Timeline refreshes while open and renders cached posts in batches of 40. Phone push is planned, not implemented.

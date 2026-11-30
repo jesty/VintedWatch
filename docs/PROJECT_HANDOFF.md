@@ -31,7 +31,7 @@ SecondWatch is a cohesive PWA with one personal feed of followed publications, c
 - Profile editing under **My Profile** via textual Edit beside Public profile, not pencil icon. Avatar can be changed. QRcode beside Edit shows QR for public profile URL.
 - `+` includes follow via scanning QR; device pairing QR is handled separately.
 - Search among followed sources and searches, open links, edit names, remove follows, show last and estimated next fetch and per-row errors with an errors-only filter.
-- Independent RSS and search header checkboxes; no header title or separate search screen. Group search matches per scan into swipeable posts and one story per search. Show source initials for missing images. Timeline refresh while open and progressive rendering (40 posts).
+- Independent RSS and search header checkboxes; no header title or separate search screen. Group search matches per scan into swipeable posts and one story per search. Show source initials for missing images in story previews only; keep the full-screen background plain and the text/link clickable with explicit previous/next arrows above it. Timeline refresh while open and progressive rendering (40 posts).
 - Phone push notifications with per-follow switches remain requested but not implemented; no sound notifications.
 
 ### Shared identity, appearance and Devices

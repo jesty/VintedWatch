@@ -107,7 +107,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 .nav .sw-language-picker{margin:0}.nav .sw-language-label{display:inline}
 @media(max-width:520px){.nav .sw-language-picker select{max-width:116px;font-size:12px;padding:7px 3px}}
 
-/* Product distinction: preserve the Auction tutorial; give Feed its own voice. */
+/* Unified feed: preserve both illustrative tutorials. */
 .feed-jump{display:flex;flex-wrap:wrap;gap:8px;padding-top:18px;margin-bottom:-40px;position:relative;z-index:1}
 .feed-jump a{border:1px solid #e3d6f1;background:#fff;color:#5e428c;text-decoration:none;padding:9px 13px;border-radius:999px;font-weight:750;font-size:12px}
 .feed-jump a:hover{background:#efe8ff;border-color:#a98cdb}
@@ -272,7 +272,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 }
 
 
-/* Homepage: one claim, Feed first, Auction clearly separated below. */
+/* Homepage: one feed, followed searches and sources. */
 .feed-jump{
  display:flex;flex-direction:row;flex-wrap:nowrap;align-items:stretch;justify-content:center;
  gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
@@ -285,21 +285,21 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 .sw-main-claim p{font-size:clamp(15px,1.55vw,19px);max-width:720px;color:#756785;margin:0 auto;line-height:1.7}
 .sw-claim-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:11px;margin-top:27px}
 #social{scroll-margin-top:20px}
-#auction{scroll-margin-top:24px;border-top:1px solid #e8def3}
-#auction.hero{max-width:none;padding-left:max(26px,calc((100vw - 1068px)/2));padding-right:max(26px,calc((100vw - 1068px)/2));background:#fff;box-sizing:border-box}
-#auction.hero h1{font-size:clamp(35px,4.7vw,58px)}
-#auction.hero>div:first-child::before{content:'SECONDWATCH AUCTION';display:block;font-size:12px;letter-spacing:.11em;font-weight:850;color:#754ac8;margin-bottom:14px}
+#searches{scroll-margin-top:24px;border-top:1px solid #e8def3}
+#searches.hero{max-width:none;padding-left:max(26px,calc((100vw - 1068px)/2));padding-right:max(26px,calc((100vw - 1068px)/2));background:#fff;box-sizing:border-box}
+#searches.hero h1{font-size:clamp(35px,4.7vw,58px)}
+#searches.hero>div:first-child::before{content:'FOLLOW SEARCHES';display:block;font-size:12px;letter-spacing:.11em;font-weight:850;color:#754ac8;margin-bottom:14px}
 .feed-demo-newshead strong{font-family:Georgia,serif;font-size:17px}
 .feed-demo-newspaper-mark,.feed-demo-follow-icon{background:#236e97}
 .feed-demo-category{color:#236e97}
-@media(max-width:800px){#auction.hero{padding-left:26px;padding-right:26px}}
+@media(max-width:800px){#searches.hero{padding-left:26px;padding-right:26px}}
 @media(max-width:600px){
  .feed-jump{margin-bottom:0;padding:13px 17px 7px;justify-content:flex-start;gap:7px}
  .feed-jump a{font-size:11px;padding:8px 10px}
  .sw-main-claim{padding-top:38px;padding-bottom:45px}
  .sw-main-claim h1{font-size:clamp(31px,8.5vw,43px)}
  .sw-main-claim p{font-size:15px}
- #auction.hero{padding-left:17px;padding-right:17px}
+ #searches.hero{padding-left:17px;padding-right:17px}
  .sw-claim-actions .button{font-size:13px}
 }
 
