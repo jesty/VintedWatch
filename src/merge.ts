@@ -7,7 +7,7 @@ export function integrate(watch: Watch, items: Item[], checkedAt: string): {watc
  // Keep firstSeen only for notification history; feed order follows publication metadata.
  const combined = [...items.map(item => {
   const old=previous.get(item.id);
-  return {...old,...item, imageUrl:item.imageUrl||old?.imageUrl, imagePath:item.imagePath||old?.imagePath,price:item.price||old?.price, firstSeen:old?.firstSeen||item.firstSeen, publishedAt:item.publishedAt||old?.publishedAt,publicationPrecision:item.publicationPrecision||old?.publicationPrecision,publicationCheckedAt:item.publicationCheckedAt||old?.publicationCheckedAt};
+  return {...old,...item, imageUrl:item.imageUrl||old?.imageUrl, imagePath:item.imagePath||old?.imagePath,price:item.price||old?.price, firstSeen:old?.firstSeen||item.firstSeen, scanId:old?.scanId||(old?undefined:checkedAt), publishedAt:item.publishedAt||old?.publishedAt,publicationPrecision:item.publicationPrecision||old?.publicationPrecision,publicationCheckedAt:item.publicationCheckedAt||old?.publicationCheckedAt};
  }), ...watch.latest];
  const ids = new Set<string>();
  const deduped = combined.filter(item => {if (ids.has(item.id)) return false; ids.add(item.id); return true;});

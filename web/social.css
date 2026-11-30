@@ -270,3 +270,5 @@
 
 /* A sole or currently used passkey cannot be removed. */
 .sw-passkey-actions button:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.45)}
+
+.sw-unified-filter{margin:0 0 12px}.sw-unified-filter button{flex:1}.sw-auction-rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:thin}.sw-auction-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}.sw-auction-slide .sw-image.wide{width:100%;height:auto;max-height:420px;object-fit:contain}.sw-auction-controls{display:flex;align-items:center;justify-content:center;gap:16px;padding:8px}.sw-auction-controls button{font:inherit;min-width:44px;min-height:44px;border:1px solid currentColor;border-radius:12px;background:transparent;color:inherit}.sw-auction-controls button:disabled{opacity:.35}

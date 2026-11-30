@@ -1,4 +1,4 @@
-export interface Item { id: string; title: string; url: string; firstSeen: string; imageUrl?: string; imagePath?: string; price?: string; publishedAt?: string; publicationPrecision?: 'exact'|'approximate'; publicationCheckedAt?: string; }
+export interface Item { id: string; title: string; url: string; firstSeen: string; scanId?: string; imageUrl?: string; imagePath?: string; price?: string; publishedAt?: string; publicationPrecision?: 'exact'|'approximate'; publicationCheckedAt?: string; }
 export interface Watch {
  id: string; url: string; name: string; seenIds: string[]; latest: Item[]; initialized: boolean; lastChecked?: string; error?: string;
 }

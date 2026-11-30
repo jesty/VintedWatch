@@ -12,6 +12,7 @@ import {isIP} from 'node:net';
 import {XMLParser} from 'fast-xml-parser';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
+import type {AuctionFeed} from './auction-feed.js';
 
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
@@ -504,7 +505,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
   const result=await externalItems(source);return {...source,...result};
  }));
 }
-export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity):Promise<boolean>{
+export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[]):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
@@ -516,7 +517,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    }
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
-   const all=[personal,...feeds];
+   const all=[personal,...feeds,...auctions];
    send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)).slice(0,300)});return true;
   }
   if(method==='PUT'&&path==='profile'){

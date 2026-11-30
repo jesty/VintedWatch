@@ -31,6 +31,7 @@ export async function loadShared():Promise<Shared>{
    if(!prior){items.set(item.id,item);continue}
    // Preserve the earliest discovery timestamp and any successfully cached photo.
    items.set(item.id,{...prior,...item,firstSeen:prior.firstSeen<item.firstSeen?prior.firstSeen:item.firstSeen,
+    scanId:prior.firstSeen<=item.firstSeen?prior.scanId:item.scanId,
     imageUrl:item.imageUrl||prior.imageUrl,imagePath:item.imagePath||prior.imagePath,
     price:item.price||prior.price,title:item.title||prior.title,
     publishedAt:item.publishedAt||prior.publishedAt,publicationPrecision:item.publicationPrecision||prior.publicationPrecision,

@@ -14,6 +14,7 @@ import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplew
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
+import {auctionFeeds} from './auction-feed.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
 import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText} from './share.js';
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
@@ -373,7 +374,12 @@ async function main(){ensureAuthConfig();
    if(!identity){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
-   if(await handleSocial(req,res,url,identity))return;
+   let auctions:ReturnType<typeof auctionFeeds>=[];
+   if(req.method==='GET'&&url.pathname==='/api/social/state'){
+    let account=users.get(identity.id);if(!account){account=await loadUser(identity.id);users.set(identity.id,account)}
+    auctions=auctionFeeds(userWatches(account,shared));
+   }
+   if(await handleSocial(req,res,url,identity,auctions))return;
   }
   if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
   if(req.method==='GET'&&url.pathname==='/'){if(!identity){
