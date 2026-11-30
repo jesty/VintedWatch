@@ -493,7 +493,7 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
 async function feedsFor(user:SocialUser):Promise<Feed[]>{
  const sources=user.sources;
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
- return Promise.all(unique.slice(0,40).map(async source=>{
+ return Promise.all(unique.slice(0,40).map(async source=>{try{
   if(source.type==='bluesky'){
    const result=await blueskyItems(source);return {...source,...result};
   }
@@ -504,7 +504,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    return {...source,name:source.customName?source.name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
   const result=await externalItems(source);return {...source,...result};
- }));
+ }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
 export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[]):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
