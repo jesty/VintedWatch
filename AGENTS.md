@@ -6,8 +6,8 @@
 
 - **App:** SecondWatch. One personal feed for followed sources, Vinted searches, posts and stories.
 - **GitHub:** `jesty/VintedWatch`, private.
-- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Current work is on `feature/configurable-feed-algorithm` until the user approves merging.
-- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/configurable-feed-algorithm`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
+- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Current work is on `feature/family-accounts` until the user approves merging.
+- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/family-accounts`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
 - **User language:** Italian. Prefer concise, action-focused communication, then verify GitHub CI and Railway deployment. Never claim a deployment or test succeeded without checking.
 
 ## Stack and main entry points
@@ -68,3 +68,5 @@ node scripts/smoke-social.mjs
 3. Run/inspect TypeScript, React build, tests, smoke and Railway deploy. Fix regressions before declaring finished.
 4. Update `docs/PROJECT_HANDOFF.md` whenever product decisions, architecture, open issues or constraints materially change.
 5. Never include secret credentials, live user data, account IDs, cookies or tokens in documentation or chat.
+
+- Family design: read `docs/FAMILY_ACCOUNTS.md`. Do not activate new signup gates or profile switching until server ownership and authorization are integrated and tested.

@@ -1,0 +1,18 @@
+# Family accounts — approved design
+
+Status: authorization model and unit tests only; not connected to production authentication yet.
+
+## Entities
+- Instance administrator: the first verified account on a fresh instance; only this identity can authorize new people. Existing installations must establish ownership explicitly using a trusted operator action; never let the first post-upgrade visitor claim administration.
+- Principal: independently authenticated person with their own passkeys and revocable browser sessions.
+- Profile: existing account ID or new random ID owned by a principal. Each has independent search subscriptions, private feed settings/read state, publishing identity and public feed. A principal may switch between their profiles without reauthenticating.
+- Family: voluntarily created membership group. An administrator manages membership metadata, not other adults' content. Adult can leave without losing profile or credentials. Minor is a role only; parental controls are a later feature.
+
+## Required integration before activation
+1. Persist the registry atomically in the existing volume; establish the instance administrator without guessing from login order or replacing legacy accounts. Bootstrap must serialize concurrent first registrations. Block unapproved signup at both options and verification after ownership established; preserve existing legacy recovery.
+2. Keep the principal ID in signed cookies and revocation records. Resolve active profile server-side on every private request. Use a profile-specific request guard so another browser tab with an old profile cannot accidentally publish as the new active profile. Separate authentication routes (passkeys/devices/logout) from data routes. Never trust a client-supplied profile ID without authorization.
+3. Reuse device pairing with one-time authorization for a new principal and scoped profiles; do not allow an existing synced key from a different principal to become that person's credential. Separate shared personal profiles from independent adult credentials.
+4. UI: family creation, account invitation and QR approval, profile switcher, roles, adult leave. Keep family metadata private. Add localized strings and Help.
+5. Tests: concurrent bootstrap, invitation replay, unauthorized profile switching, cross-profile write/read isolation, account switching in multiple tabs, revocation, legacy migration and smoke tests. Real devices must be tested before treating enrollment as production ready.
+
+No migration or authentication changes are activated in this first commit. Existing production data and login stay unchanged. No parental controls or new public visibility rules are implemented.

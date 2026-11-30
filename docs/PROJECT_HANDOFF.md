@@ -6,7 +6,7 @@
 
 Tell the new agent:
 
-> Work on GitHub repository `jesty/VintedWatch`, branch `feature/configurable-feed-algorithm`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the release branch; do not merge without approval.
+> Work on GitHub repository `jesty/VintedWatch`, branch `feature/family-accounts`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the release branch; do not merge without approval.
 
 Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
 
@@ -120,7 +120,7 @@ These are **not claims of completed deployment or full device test**:
 
 - User decided **use the future public GitHub repository as the Railway template source** rather than a separate prebuilt/private Docker image. Repository is still private until the user explicitly changes visibility. **Do not change its visibility, merge to `main`, change production Railway credentials, or publish a public template before the user makes the repository public.**
 - Created `docs/DEPLOY_RAILWAY.md` and linked it from `README.md`. This is the exact template blueprint for a single source-GitHub service using the existing root `Dockerfile`, public Railway HTTPS domain, attached persistent volume `/data`, `WATCH_DATA_DIR=/data` (preferred; old `VINTED_WATCH_DATA_DIR` still accepted), `PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `SESSION_SECRET=${{secret(64)}}`, `OPEN_BROWSER=0`. Do not reuse the production volume or secret; avoid deploying as guest on a public host.
-- Previous integration was merged to `main`; the unified feed work is on `feature/configurable-feed-algorithm`, currently the Railway source. Future public templates use `main` after approved merge. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
+- Previous integration was merged to `main`; the unified feed work is on `feature/family-accounts`, currently the Railway source. Future public templates use `main` after approved merge. No fake/unverified deploy button URL should be published; Railway generates it once the official template is published.
 - **Do not add `railway.json` or `railway.toml` just for the public template:** Railway's Config as Code is deprecated for newly created services. The existing root Dockerfile is detected automatically. Configure the volume/domain/variables in the template editor.
 - Only implement production-facing UI button once a working template URL and clean-install test exist.
 
@@ -132,7 +132,7 @@ These are **not claims of completed deployment or full device test**:
 - Only `linux/amd64` is published currently. The image includes Playwright Chromium and is large. If adding arm64, verify the upstream Playwright image supports it and configure multi-architecture builds.
 - **No LICENSE file is currently present.** Public container distribution is not an explicit open-source license. Ask user to choose a license before publicly claiming the project is OSS. Do not silently add an arbitrary license.
 - **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
-- `main` is the release branch; the hosted instance currently uses `feature/configurable-feed-algorithm`.
+- `main` is the release branch; the hosted instance currently uses `feature/family-accounts`.
 
 ## Public homepage self-host Quick Start (2026-11-30)
 
@@ -143,7 +143,7 @@ These are **not claims of completed deployment or full device test**:
 
 ## Canonical branch update (2026-11-30)
 
-- After integration PR #1 and sync PR #3 were merged, **`main` remains the release branch** and Railway currently builds from `feature/configurable-feed-algorithm`, keeping its original `/data` persistent volume, hostname, and environment variables.
+- After integration PR #1 and sync PR #3 were merged, **`main` remains the release branch** and Railway currently builds from `feature/family-accounts`, keeping its original `/data` persistent volume, hostname, and environment variables.
 - The previous integration branch is retired. Public installation guides and rolling image tags continue to reference `main`; development remains on the active feature branch.
 - The GitHub Container Registry workflow should publish the rolling `:main` image and version tags on releases; public package visibility still needs owner verification.
 - `WATCH_DATA_DIR` is the preferred persistent data-root variable; `VINTED_WATCH_DATA_DIR` remains a compatibility fallback so deployed data do not move.
@@ -169,9 +169,9 @@ These are **not claims of completed deployment or full device test**:
 
 ## Repository and deployment
 
-- **Branch to edit:** `feature/configurable-feed-algorithm` until approved merge. Integration PR #1 and final sync PR #3 have both been merged.
+- **Branch to edit:** `feature/family-accounts` until approved merge. Integration PR #1 and final sync PR #3 have both been merged.
 - **Railway live URL:** https://secondwatch.up.railway.app
-- The Railway service is configured to automatically deploy `feature/configurable-feed-algorithm` commits with persistent `/data` volume.
+- The Railway service is configured to automatically deploy `feature/family-accounts` commits with persistent `/data` volume.
 - Main commands: `npm run typecheck`, `npm run check:social`, `npm run build:social`, `npm test`, `node scripts/smoke-social.mjs`.
 - Check actual deployment status by commit hash; do not infer success from a previous successful build. Do not edit production secrets or data.
 - Preserve `src/social.ts` and the existing user storage instead of adding independent social databases.
@@ -187,3 +187,6 @@ After any meaningful change, update this handoff with **what changed, what's nex
 
 ## Outbound post sharing
 - Timeline and personal publications have Share; individual search slides share the currently selected listing URL, not private search history. On compatible mobile browsers use navigator.share with title and URL; cancellation does not open a second dialog. Desktop fallback offers SecondWatch draft composer, Facebook/X/Bluesky/Mastodon link intents, and manual text/link copy plus original media link for TikTok/Instagram. No social credentials or automatic publishing. Public author posts share their canonical permalink. Five languages.
+
+## Family accounts (new branch)
+- User approved explicit family creation, quick profile switching, per-person credentials, adult privacy, admin/adult/minor roles, QR authorization, adult departure preserving data, and instance-admin-only new accounts. See `docs/FAMILY_ACCOUNTS.md`. Pure authorization model/tests added; not wired into authentication or persisted yet. Existing installation ownership is a migration blocker; do not infer it from first login after upgrade.

@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {emptyFamilyState,bootstrap,authorizePrincipal,createFamily,addMember,leaveFamily,createProfile,canAccessProfile,accessibleProfiles} from './family-model.js';
+const a='u_'+'a'.repeat(40),b='u_'+'b'.repeat(40),c='u_'+'c'.repeat(40),work='u_'+'d'.repeat(40);
+const setup=()=>addMember(addMember(createFamily(authorizePrincipal(authorizePrincipal(bootstrap(emptyFamilyState(),a),a,b),a,c),a,'family','Family'),a,'family',b,'adult'),a,'family',c,'minor');
+test('first administrator is immutable and only administrator authorizes accounts',()=>{const state=bootstrap(emptyFamilyState(),a);assert.throws(()=>bootstrap(state,b));assert.throws(()=>authorizePrincipal(state,b,c));assert.equal(authorizePrincipal(state,a,b).principals.length,2)});
+test('family is explicit, member needs authorization and role is validated',()=>{const state=bootstrap(emptyFamilyState(),a);assert.equal(state.families.length,0);const family=createFamily(state,a,'family','Family');assert.throws(()=>addMember(family,a,'family',b,'adult'));assert.throws(()=>addMember(family,b,'family',b,'adult'))});
+test('family administrators never inherit adult or minor data access',()=>{const state=createProfile(setup(),b,work,'Work');assert.equal(canAccessProfile(state,a,b),false);assert.equal(canAccessProfile(state,a,c),false);assert.equal(canAccessProfile(state,a,work),false);assert.deepEqual(accessibleProfiles(state,b),[b,work]);assert.equal(canAccessProfile(state,b,work),true)});
+test('adult leaving retains account and profiles; minors cannot leave independently',()=>{const state=createProfile(setup(),b,work,'Work');const next=leaveFamily(state,b,'family');assert.equal(next.families[0].members.some(m=>m.principalId===b),false);assert.equal(canAccessProfile(next,b,work),true);assert.ok(next.principals.includes(b));assert.throws(()=>leaveFamily(state,c,'family'))});
