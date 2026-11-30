@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {Script} from 'node:vm';
 import {
  startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,
- finishDeviceLink,resetDeviceLink
+ finishDeviceLink,resetDeviceLink,linkExistingCredentialOwner
 } from './device-link.js';
 
 const alice={id:'u_'+ 'a'.repeat(40),name:'Main account',provider:'passkey' as const};
@@ -60,4 +60,17 @@ test('synced credential pairing requires approved-account-only authentication',a
  assert.match(server,/verifyAuthentication\(req,res,input\.credential as AuthenticationResponseJSON,owner\.id\)/);
  assert.match(passkeys,/approvedAccountId&&key\.userId!==approvedAccountId/);
  assert.match(server,/typeof input\.name==='string'\?input\.name:undefined/);
+});
+
+test('synced credential sign-in may start immediately after QR approval or after a create failure',()=>{
+ const first=startDeviceLink();
+ approveDeviceLink(first.id,alice);
+ assert.equal(linkExistingCredentialOwner(first.id,first.secret).id,alice.id);
+ assert.equal(linkRegistrationOwner(first.id,first.secret,false).id,alice.id);
+ finishDeviceLink(first.id,first.secret);
+ const second=startDeviceLink();
+ approveDeviceLink(second.id,alice);
+ assert.equal(linkRegistrationOwner(second.id,second.secret,true).id,alice.id);
+ assert.equal(linkExistingCredentialOwner(second.id,second.secret).id,alice.id);
+ finishDeviceLink(second.id,second.secret);
 });
