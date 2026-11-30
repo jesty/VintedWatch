@@ -311,6 +311,23 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 .feed-manifesto .feed-manifesto-note{font-size:13px;font-weight:450;color:#77678a;line-height:1.65;margin-top:16px;letter-spacing:0}
 @media(max-width:600px){.feed-manifesto{padding:18px 17px;margin:21px 0}.feed-manifesto p{font-size:16px}}
 
+
+/* Language selector stays at the upper-right in both the public homepage and Help. */
+.top .bar{min-width:0}
+.top .nav{margin-left:auto;justify-content:flex-end;min-width:0}
+.top .sw-language-header{order:10;margin-left:3px;display:inline-flex;align-items:center;gap:3px;flex-shrink:0}
+.top .sw-language-header .sw-language-label{display:inline;font-size:23px;line-height:1.2}
+.top .sw-language-header .sw-lang-select{max-width:108px;min-width:82px;padding:7px 5px}
+@media(max-width:600px){
+ .top .bar{gap:7px}
+ .top .nav{gap:6px;flex-wrap:nowrap}
+ .top .sw-language-header .sw-language-label{font-size:21px}
+ .top .sw-language-header .sw-lang-select{min-width:59px;max-width:74px;padding:6px 2px;font-size:12px}
+ .top .brand{font-size:17px}
+ .top .brand img{width:32px;height:32px}
+ .top .nav .button{padding:8px 7px;font-size:11px}
+}
+
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#auction">Auction</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
 <main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#social">◉ Feed · Follow news &amp; creators</a><a href="#auction">⌕ Auction · Watch Vinted searches</a></div>
