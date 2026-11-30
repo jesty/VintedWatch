@@ -12,7 +12,8 @@ import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatch
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
-import {getSharedVintedSearch,getSharedWebLink,isVintedLink} from './share.js';
+import {getSharedVintedSearch,getSharedWebLink,isVintedLink,sharedPostText} from './share.js';
+import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
@@ -188,11 +189,31 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&url.pathname==='/share-target'){
    const search=getSharedVintedSearch(url.searchParams);
    const link=getSharedWebLink(url.searchParams);
+   const note=sharedPostText(url.searchParams);
    if(search)redirect(res,'/?add='+encodeURIComponent(search));
    else if(link&&isVintedLink(link))redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));
-   else if(link)redirect(res,'/social/follow?add='+encodeURIComponent(link));
-   else redirect(res,'/?shareError='+encodeURIComponent('No valid web link found in the share'));
+   else if(link)redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());
+   else if(note)redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());
+   else redirect(res,'/?shareError='+encodeURIComponent('No supported link or file was shared'));
    return;
+  }
+  if(req.method==='POST'&&url.pathname==='/share-target'){
+   if(!correctOrigin(req)){res.writeHead(403);res.end('Share origin not allowed');return}
+   const identity=GUEST?localIdentity():session(req);
+   if(!identity){redirect(res,'/');return}
+   let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
+   try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
+   const search=getSharedVintedSearch(shared.params);
+   const link=getSharedWebLink(shared.params);
+   const note=sharedPostText(shared.params);
+   if(!shared.file&&search){redirect(res,'/?add='+encodeURIComponent(search));return}
+   if(!shared.file&&link&&isVintedLink(link)){redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));return}
+   if(!shared.file&&link){redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());return}
+   if(shared.file){
+    const token=stashSharedFile(identity.id,shared.file);
+    redirect(res,'/social/create?'+new URLSearchParams({upload:token,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
+   }
+   redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());return;
   }
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url);redirect(res,'/');return}
@@ -243,6 +264,13 @@ async function main(){ensureAuthConfig();
    const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');
    socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));
    return;
+  }
+  if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
+   if(!identity){json(res,401,{error:'Sign in required'});return}
+   const pending=takeSharedFile(identity.id,url.pathname.slice('/api/social/shared-file/'.length));
+   if(!pending){json(res,404,{error:'Shared file expired. Share it again.'});return}
+   res.writeHead(200,{'Content-Type':pending.type,'Content-Length':pending.bytes.length,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Shared-Filename':encodeURIComponent(pending.name),'Content-Disposition':'attachment'});
+   res.end(pending.bytes);return;
   }
   if(url.pathname.startsWith('/api/social/')){
    if(!identity){json(res,401,{error:'Sign in required'});return}
