@@ -183,6 +183,7 @@ function App(){
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
+ const [alreadyFollowingNotice,setAlreadyFollowingNotice]=useState(false);
  const [working,setWorking]=useState(false);
  const sharedLinkHandled=useRef<string|null>(null);
  const sharedComposerHandled=useRef<string|null>(null);
@@ -225,6 +226,7 @@ function App(){
     // not a duplicate follow or an "Already following this feed" error.
     const current=await api<SocialState>('state');
     if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){
+     setAlreadyFollowingNotice(true);
      setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
      nav('/social/create');
      return;
@@ -242,6 +244,7 @@ function App(){
     }else throw Error('No followable feed found at this URL');
    }catch(e){
     if(/Already following this feed|Already following this user/i.test((e as Error).message)){
+     setAlreadyFollowingNotice(true);
      setKind('post');setTitle('');setContent(note);setFile(null);setLink(shared);
      nav('/social/create');
      return;
@@ -326,7 +329,7 @@ function App(){
    media=data.url;mediaKind=data.kind;
   }
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
-  setTitle('');setContent('');setLink('');setFile(null);nav('/social/me');
+  setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
  })};
  const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
@@ -384,6 +387,7 @@ function App(){
     </article>)}</div>
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
+   {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
    {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
     <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
     {file&&<div className="sw-editor-preview">
