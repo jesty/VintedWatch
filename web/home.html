@@ -377,39 +377,26 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 @media(max-width:800px){.demo-carousel{margin-top:42px}.demo-controls{gap:5px}.demo-controls button{padding:8px 9px;font-size:11px}}
 .publish-demo-stage{min-height:405px;border-radius:16px;background:radial-gradient(circle at 70% 20%,#fff,#ece5f8 70%);display:grid;place-items:center;padding:20px}.publish-demo-stage .feed-post-preview{width:min(100%,320px)}.publish-demo-playing .publish-progress span{animation:sw-feed-progress 12s linear infinite}.publish-demo-playing .feed-post-preview{animation:sw-publish-card 12s ease-in-out infinite}@keyframes sw-publish-card{0%{opacity:.25;transform:translateY(12px)}10%,100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.publish-demo-playing .feed-post-preview,.publish-demo-playing .publish-progress span{animation:none!important}.publish-progress span{width:100%}}
 .demo-carousel .demo-stage-toggle{position:relative;cursor:pointer;touch-action:manipulation}.demo-stage-toggle:focus-visible{outline:2px solid #7446d9;outline-offset:3px}.demo-carousel .demo-slide[data-paused="true"] *{animation-play-state:paused!important}.demo-play-feedback{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;transition:opacity .15s}.demo-play-feedback.visible{opacity:1}.demo-play-feedback svg{width:64px;height:64px;padding:17px;border-radius:50%;background:#24133dc9;color:white;box-shadow:0 6px 25px #0003}@media(prefers-reduced-motion:reduce){.demo-play-feedback{transition:none}}
+/* Homepage-only section rhythm and consistently aligned tutorial copy. */
+main > section:nth-of-type(odd){background:#f6f0ff;background-image:none}
+main > section:nth-of-type(even){background:#fff;background-image:none}
+main > #welcome{padding:0}
+main > #tutorials{margin:0;padding:60px 0}
+.demo-carousel .demo-slide{align-items:start}
+.demo-carousel .feed-share-copy{text-align:left;align-self:start;padding-top:0}
+.demo-carousel .feed-share-copy>.eyebrow{display:block;margin:0}
+@media(min-width:801px){.demo-carousel .demo-slides{min-height:490px}}
+@media(max-width:800px){main > #tutorials{padding:42px 0}}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
 <main>
-<section class="wrap sw-main-claim" id="welcome" aria-label="SecondWatch introduction">
+<section class="section" id="welcome" aria-label="SecondWatch introduction"><div class="wrap sw-main-claim">
  <h1>Your interest,<br>Your algorithm,<br>Your data.<br>Everything in a good place.</h1>
  <p>Follow news, creators, podcasts and searches in one personal timeline.</p>
  <div class="sw-claim-actions"><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
-</section>
-<section class="section feed-section" id="social"><div class="wrap">
- <div class="feed-intro-grid">
-  <div>
-   <span class="eyebrow">SecondWatch Feed</span>
-   <h2>Everything you choose to follow.<br>Your feed, your rules.</h2>
-   <p class="lede">Follow the sites you read, the newsletters you love and the podcasts or creators you don't want to miss. <strong>Just add a link.</strong> Feed discovers supported RSS, Atom, podcast and public profile sources for you. No special feed URL needed when a public source can be discovered.</p>
-   <p class="feed-clarifier">Articles, episodes, posts and new search matches appear together. You choose which types to show.</p>
-   <div class="feed-quick-actions"><a class="button" href="/social/follow">+ Follow a new feed or search</a><a class="button secondary" href="/social">Explore Feed</a></div>
-  </div>
-  <div class="feed-source-panel" aria-label="Examples of sources you can follow by sharing a link">
-   <div class="feed-source-heading"><span>FOLLOW FROM A LINK</span><span class="feed-source-status">● Supported sources</span></div>
-   <div class="feed-source-grid">
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Substack logo"><rect x="3" y="2" width="26" height="3.7" fill="#FF6719"/><rect x="3" y="8.7" width="26" height="3.7" fill="#FF6719"/><path d="M3 16h26v14L16 23 3 30Z" fill="#FF6719"/></svg><span><strong>Substack</strong><small>Newsletters</small></span></div>
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Bluesky logo"><path d="M16 14C13 8.5 6.7 2.5 4 3.6 1.8 4.5 3.4 15 5.3 17.5c2.4 3.1 7.5 2.1 10 1.4-5.3 1-9.3 4.5-6.1 8.1 3.8 4.1 9-.8 10.1-4.9C13.7 29 13.1 32 16 32s2.3-3 3.9-8.6c1.1 4.1 6.3 9 10.1 4.9 3.2-3.6-.8-7.1-6.1-8.1 2.5.7 7.6 1.7 10-1.4C28.6 15 30.2 4.5 28 3.6c-2.7-1.1-9 4.9-12 10.4Z" fill="#0285FF" transform="translate(0 -1) scale(1 .94)"/></svg><span><strong>Bluesky</strong><small>Public profiles</small></span></div>
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Mastodon logo"><rect x="1" y="1" width="30" height="30" rx="8" fill="#6364FF"/><path fill="#fff" d="M6 22V12c0-4 3-6 7-6 2 0 3 .6 4 2 1-1.4 3-2 5-2 4 0 6 2 6 6v10h-5V12c0-1.5-.5-2-2-2s-2 .5-2 2v9h-5v-9c0-1.5-.6-2-2-2s-2 .5-2 2v10Z"/><path fill="#fff" d="M9 22c3 2 7 3 14 1v3c-6 3-12 2-14-1Z"/></svg><span><strong>Mastodon</strong><small>Public profiles</small></span></div>
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="YouTube logo"><rect x="1" y="6" width="30" height="20" rx="7" fill="#FF0033"/><path d="M13 11.5 23 16 13 21Z" fill="#fff"/></svg><span><strong>YouTube</strong><small>Channels</small></span></div>
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Spotify logo"><circle cx="16" cy="16" r="15" fill="#1DB954"/><path d="M6.7 12.5c6.9-2.2 13.3-1.6 19 1.7M7.8 17.3c5.8-1.9 11.3-1.1 16.3 1.5M9 22c4.8-1.2 9.6-.6 13.3 1.7" stroke="#101c13" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span><strong>Spotify</strong><small>Podcast shows</small></span></div>
-    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Apple Podcasts logo"><rect x="1" y="1" width="30" height="30" rx="7" fill="#9933CC"/><circle cx="16" cy="13" r="8" stroke="#fff" stroke-width="1.7" fill="none" opacity=".8"/><circle cx="16" cy="13" r="4.7" stroke="#fff" stroke-width="1.8" fill="none"/><circle cx="16" cy="12.5" r="2.2" fill="#fff"/><path d="M12.5 18.5c.6-2.4 6.4-2.4 7 0l-1.1 8.1c-.2 1.7-4.6 1.7-4.8 0Z" fill="#fff"/></svg><span><strong>Apple Podcasts</strong><small>Podcast shows</small></span></div>
-    <div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">◔</span><span><strong>RSS / Atom</strong><small>Blogs &amp; independent sites</small></span></div><div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">⌕</span><span><strong>Vinted</strong><small>Catalog and brand searches</small></span></div>
-   </div>
-   <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
-  </div>
- </div>
- <section class="demo-carousel" id="tutorials" aria-label="Interactive tutorials" aria-roledescription="carousel">
- <div class="demo-slides">
+</div></section>
+<section class="section demo-carousel" id="tutorials" aria-label="Interactive tutorials" aria-roledescription="carousel">
+ <div class="wrap"><div class="demo-slides">
   <div class="demo-slide feed-share-showcase" data-demo-slide="news" id="share-link">
   <div class="feed-share-copy">
    <span class="eyebrow">Just share a link</span>
@@ -511,7 +498,29 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
   <button type="button" data-demo-select="1" aria-pressed="false">Follow searches</button>
   <button type="button" data-demo-select="2" aria-pressed="false">And you can publish, too</button>
  </div>
-</section>
+</div></section>
+<section class="section feed-section" id="social"><div class="wrap">
+ <div class="feed-intro-grid">
+  <div>
+   <h2>Everything you choose to follow.<br>Your feed, your rules.</h2>
+   <p class="lede">Follow the sites you read, the newsletters you love and the podcasts or creators you don't want to miss. <strong>Just add a link.</strong> Feed discovers supported RSS, Atom, podcast and public profile sources for you. No special feed URL needed when a public source can be discovered.</p>
+   <p class="feed-clarifier">Articles, episodes, posts and new search matches appear together. You choose which types to show.</p>
+  </div>
+  <div class="feed-source-panel" aria-label="Examples of sources you can follow by sharing a link">
+   <div class="feed-source-heading"><span>FOLLOW FROM A LINK</span><span class="feed-source-status">● Supported sources</span></div>
+   <div class="feed-source-grid">
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Substack logo"><rect x="3" y="2" width="26" height="3.7" fill="#FF6719"/><rect x="3" y="8.7" width="26" height="3.7" fill="#FF6719"/><path d="M3 16h26v14L16 23 3 30Z" fill="#FF6719"/></svg><span><strong>Substack</strong><small>Newsletters</small></span></div>
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Bluesky logo"><path d="M16 14C13 8.5 6.7 2.5 4 3.6 1.8 4.5 3.4 15 5.3 17.5c2.4 3.1 7.5 2.1 10 1.4-5.3 1-9.3 4.5-6.1 8.1 3.8 4.1 9-.8 10.1-4.9C13.7 29 13.1 32 16 32s2.3-3 3.9-8.6c1.1 4.1 6.3 9 10.1 4.9 3.2-3.6-.8-7.1-6.1-8.1 2.5.7 7.6 1.7 10-1.4C28.6 15 30.2 4.5 28 3.6c-2.7-1.1-9 4.9-12 10.4Z" fill="#0285FF" transform="translate(0 -1) scale(1 .94)"/></svg><span><strong>Bluesky</strong><small>Public profiles</small></span></div>
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Mastodon logo"><rect x="1" y="1" width="30" height="30" rx="8" fill="#6364FF"/><path fill="#fff" d="M6 22V12c0-4 3-6 7-6 2 0 3 .6 4 2 1-1.4 3-2 5-2 4 0 6 2 6 6v10h-5V12c0-1.5-.5-2-2-2s-2 .5-2 2v9h-5v-9c0-1.5-.6-2-2-2s-2 .5-2 2v10Z"/><path fill="#fff" d="M9 22c3 2 7 3 14 1v3c-6 3-12 2-14-1Z"/></svg><span><strong>Mastodon</strong><small>Public profiles</small></span></div>
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="YouTube logo"><rect x="1" y="6" width="30" height="20" rx="7" fill="#FF0033"/><path d="M13 11.5 23 16 13 21Z" fill="#fff"/></svg><span><strong>YouTube</strong><small>Channels</small></span></div>
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Spotify logo"><circle cx="16" cy="16" r="15" fill="#1DB954"/><path d="M6.7 12.5c6.9-2.2 13.3-1.6 19 1.7M7.8 17.3c5.8-1.9 11.3-1.1 16.3 1.5M9 22c4.8-1.2 9.6-.6 13.3 1.7" stroke="#101c13" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg><span><strong>Spotify</strong><small>Podcast shows</small></span></div>
+    <div class="feed-brand"><svg viewBox="0 0 32 32" width="31" height="31" role="img" aria-label="Apple Podcasts logo"><rect x="1" y="1" width="30" height="30" rx="7" fill="#9933CC"/><circle cx="16" cy="13" r="8" stroke="#fff" stroke-width="1.7" fill="none" opacity=".8"/><circle cx="16" cy="13" r="4.7" stroke="#fff" stroke-width="1.8" fill="none"/><circle cx="16" cy="12.5" r="2.2" fill="#fff"/><path d="M12.5 18.5c.6-2.4 6.4-2.4 7 0l-1.1 8.1c-.2 1.7-4.6 1.7-4.8 0Z" fill="#fff"/></svg><span><strong>Apple Podcasts</strong><small>Podcast shows</small></span></div>
+    <div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">◔</span><span><strong>RSS / Atom</strong><small>Blogs &amp; independent sites</small></span></div><div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">⌕</span><span><strong>Vinted</strong><small>Catalog and brand searches</small></span></div>
+   </div>
+   <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
+  </div>
+ </div>
+
 </div></section>
 
 <section class="section soft" id="how"><div class="wrap"><span class="eyebrow">Getting started · One feed</span><h2>Three steps. That's it.</h2><p class="lede">Share or paste a link to follow a news source, creator, podcast or Vinted search in the same feed.</p><div class="steps"><article class="step"><div class="step-num">01</div><h3>Find something worth following</h3><p>Open a news site, a creator or podcast page, or a Vinted search with your favorite filters.</p></article><article class="step"><div class="step-num">02</div><h3>Copy or Share the URL</h3><p>Copy and paste the link in SecondWatch, share it from a supported mobile browser, or use the desktop bookmarklet. SecondWatch checks what kind of link it is.</p></article><article class="step"><div class="step-num">03</div><h3>Read, watch or publish</h3><p>SecondWatch follows supported sources and searches, or prepares a post from the link. If a link is ambiguous, you choose what to do.</p></article></div></div></section>
