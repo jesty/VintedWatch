@@ -90,8 +90,8 @@ These are **not claims of completed deployment or full device test**:
 ### Homepage refresh: Feed first, fictional news demo, mobile navigation
 
 - User explicitly requested the claim **"Your interest, your data. Everything in a safe place."**. Keep this copy until the user chooses a different English version; note the stylistic suggestion that plural "interests" is more idiomatic and "safe" could be too strong a security claim. The claim is in a global opening section, `#welcome`.
-- Homepage/Help order: global claim → unified feed overview → shared three-step guide → followed-search animated demo (`#searches`) → management and troubleshooting → shortcuts → self-hosting → CTA.
-- Two top chips link to news/creators and searches as examples of things to follow, not separate app sections.
+- Homepage order: multiline claim → feed overview and publishing → followed-search animated demo (`#searches`) → three-step guide → self-hosting → CTA. Help additionally includes the project philosophy, management/troubleshooting and browser shortcuts. The server removes marked Help-only blocks from the public root; both demos are preserved.
+- The two top chips have been removed from the homepage.
 - The previous real publication example (la Repubblica) was deliberately removed from the public landing and the animated demo uses the **fictional** URL `https://www.myfaken.ews`. Do not insert this fictional domain into backend source discovery or claim it has a real public RSS endpoint. The news → Share → Feed onboarding demo is labeled illustrative, and its visual content and site name are entirely fictional.
 - The actual supported-source example list uses logos for Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, plus RSS/Atom. The real publication has been removed. The user's request for a similar video was satisfied by an inline looping CSS animation, with Replay/reduced-motion support; a separate video file is not needed unless explicitly requested.
 - Keep honest future-only tags on public release, algorithm controls, self-hosting and advertising management; do not imply those are shipped.

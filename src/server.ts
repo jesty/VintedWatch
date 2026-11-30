@@ -132,7 +132,8 @@ function socialHtml(res:ServerResponse,content:string){
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
-function helpPage(template:string,identity:Identity|null):string{
+function helpPage(template:string,identity:Identity|null,helpOnly=false):string{
+ if(!helpOnly)template=template.replace(/<!--HELP_ONLY_START-->[\s\S]*?<!--HELP_ONLY_END-->/g,'');
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
  const signin=[
@@ -376,7 +377,7 @@ async function main(){ensureAuthConfig();
    }
    if(await handleSocial(req,res,url,identity,auctions))return;
   }
-  if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
+  if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity,true));return}
   if(req.method==='GET'&&['/','/auction','/auctions','/index.html'].includes(url.pathname)){if(!identity){
     // Preserve a validated share across a Google/Facebook OAuth redirect in the same window.
     const pending=url.searchParams.get('add');

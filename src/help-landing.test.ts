@@ -8,7 +8,7 @@ test('landing and Help present one feed and preserve both demonstrations',async(
  assert.match(html,/Follow a search like a creator/);
  assert.match(html,/Three steps\. That's it\./);
  assert.match(html,/Vinted search/);
- assert.match(html,/Your interest, your algorithm, your data/);
+ assert.match(html,/Your interest,<br>Your algorithm,<br>Your data\./);
  assert.match(html,/Everything in a good place/);
  assert.match(html,/id="social"/);
  assert.match(html,/href="\/social\/follow"/);
@@ -23,9 +23,8 @@ test('landing and Help present one feed and preserve both demonstrations',async(
  assert.doesNotMatch(html,/repubblica\.it/i);
  const feedAt=html.indexOf('id="social"'),auctionAt=html.indexOf('id="searches"');
  assert.ok(feedAt>0&&auctionAt>feedAt,'Feed overview must precede search demo');
- assert.match(html,/<div class="wrap feed-jump"[^>]*>\s*<a href="#social"/);
- assert.match(html,/\.feed-jump\{[\s\S]*?flex-wrap:nowrap/);
- assert.match(html,/\.feed-jump a\{flex:0 0 auto;white-space:nowrap/);
+ assert.doesNotMatch(html,/<div class="wrap feed-jump"/);
+ assert.ok(html.indexOf("And you can publish, too")<auctionAt);
  assert.doesNotMatch(html,/cdn\.simpleicons\.org/);
  for(const name of ['Substack','Bluesky','Mastodon','YouTube','Spotify','Apple Podcasts']){
   assert.ok(html.includes('aria-label="'+name+' logo"'),name+' icon should be embedded directly');
@@ -56,7 +55,7 @@ test('public Feed page describes its open-web mission as a project viewpoint',as
  assert.match(html,/platform capitalism to absorb the open web/);
  assert.match(html,/our small attempt to put things back where they belong/);
  assert.match(html,/Not a promise to change the internet overnight/);
- assert.ok(html.indexOf('feed-manifesto')<html.indexOf('id="searches"'));
+ assert.ok(html.indexOf('id="principles"')>html.indexOf('id="searches"'));
 });
 
 test('bookmarklet works for search and source links',async()=>{
@@ -73,7 +72,7 @@ test('three-step guide is shared by sources and searches',async()=>{
  const html=await help();
  const steps=html.indexOf('id="how"');
  const auction=html.indexOf('id="searches"');
- assert.ok(steps>0 && auction>steps,'shared guide must come before the search tutorial');
+ assert.ok(auction>0 && steps>auction,'shared guide follows the search tutorial');
  const shared=html.slice(steps,html.indexOf('</section>',steps));
  assert.match(shared,/Getting started · One feed/);
  assert.match(shared,/<h3>Copy or Share the URL<\/h3>/);
@@ -147,4 +146,17 @@ test('WATCH_DATA_DIR is the preferred storage variable with a safe legacy fallba
  assert.match(server,/!process\.env\.WATCH_DATA_DIR&&!process\.env\.VINTED_WATCH_DATA_DIR/);
  assert.match(example,/WATCH_DATA_DIR=\.\/data/);
  assert.doesNotMatch(example,/^VINTED_WATCH_DATA_DIR=/m);
+});
+
+test('homepage hides detailed Help sections without removing either demo',async()=>{
+ const html=await help();
+ const landing=html.replace(/<!--HELP_ONLY_START-->[\s\S]*?<!--HELP_ONLY_END-->/g,'');
+ for(const id of ['principles','manage-followed','shortcuts']){
+  assert.ok(html.includes('id="'+id+'"'));
+  assert.ok(!landing.includes('id="'+id+'"'));
+ }
+ for(const id of ['feedDemo','story','searches','how'])assert.ok(landing.includes('id="'+id+'"'));
+ assert.match(landing,/href="\/help#desktop"/);
+ const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
+ assert.match(server,/helpPage\(helpTemplate,identity,true\)/);
 });
