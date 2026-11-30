@@ -62,3 +62,19 @@ test('bookmarklet works for both Auction search links and Feed shares',async()=>
  assert.doesNotMatch(html,/Open a Vinted catalog or brand page first.*return;/);
  assert.match(html,/Follow a source|followable sources/);
 });
+
+test('three-step guide is shared by Feed and Auction, not only Vinted',async()=>{
+ const html=await help();
+ const steps=html.indexOf('id="how"');
+ const auction=html.indexOf('id="auction"');
+ assert.ok(steps>0 && auction>steps,'shared guide must come before the Auction tutorial');
+ const shared=html.slice(steps,html.indexOf('</section>',steps));
+ assert.match(shared,/Getting started · Feed \+ Auction/);
+ assert.match(shared,/<h3>Copy or Share the URL<\/h3>/);
+ assert.match(shared,/news site/);
+ assert.match(shared,/Vinted search/);
+ assert.match(shared,/<strong>Feed<\/strong>/);
+ assert.match(shared,/<strong>Auction<\/strong>/);
+ assert.match(html,/One bookmarklet for Auction and Feed/);
+ assert.match(html,/Browser shortcuts · Feed &amp; Auction/);
+});
