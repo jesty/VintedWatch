@@ -73,6 +73,7 @@ function persist():Promise<void>{
  writeQueue=task;
  return task;
 }
+export async function listPasskeyPrincipals(){return [...new Set((await load()).map(k=>k.userId))]}
 export async function listPasskeys(userId:string,currentCredentialId?:string){
  const keys=await load();
  return keys.filter(k=>k.userId===userId).map(k=>({id:k.id,createdAt:k.createdAt,name:k.name||'Device '+k.createdAt.slice(0,10),current:!!currentCredentialId&&k.id===currentCredentialId}));

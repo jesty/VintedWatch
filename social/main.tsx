@@ -4,6 +4,7 @@ import PhotoEditor from './photo-editor';
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
+import FamilySettings from './family-settings';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
 import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/feed-algorithm';
@@ -14,7 +15,7 @@ type Post={id:string;type:'post'|'story';title:string;text:string;image:string|n
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
-async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
+async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
 function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,onPriority}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string;priority?:Priority}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void;onPriority:(id:string,value:Priority)=>void}){
  const [query,setQuery]=useState('');const [errorsOnly,setErrorsOnly]=useState(false);const [editing,setEditing]=useState<string|null>(null);const [name,setName]=useState('');
  const errorCount=rows.filter(row=>row.error).length;
@@ -22,13 +23,13 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
-declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
+declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
 const route=()=>window.location.pathname;
 const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
 const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
- const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});
+ const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json','X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:body===undefined?undefined:JSON.stringify(body)});
  const value=await res.json();
  if(!res.ok)throw Error(value.error||'Request failed');
  return value as T;
@@ -233,7 +234,7 @@ function App(){
  const [working,setWorking]=useState(false);
  const algorithm=useMemo(()=>normalizeAlgorithm(state?.algorithm),[state?.algorithm]);
  const sharedComposerHandled=useRef<string|null>(null);
- const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
+ const nav=useCallback((path:string)=>{const next=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)next.searchParams.set('profile',window.__VW_ACCOUNT_ID__||'');window.history.pushState(null,'',next.pathname+next.search);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
  const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
   const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
   const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image?shareUrl(entry.image,location.origin):null};
@@ -365,7 +366,7 @@ function App(){
   setAvatarSaving(true);setError('');
   try{
    const prepared=await preparePhoto(photo);
-   const response=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type},body:prepared});
+   const response=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared});
    const data=await response.json();
    if(!response.ok||data.kind!=='image')throw Error(uploadError(data.error||'Profile photo upload failed'));
    await api('profile','PUT',{nick:state?.profile.nick||nick,bio:state?.profile.bio||'',link:state?.profile.link||'',displayName:state?.profile.displayName||nick,avatar:data.url});
@@ -396,7 +397,7 @@ function App(){
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
   setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
  })};
- const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
    <div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
@@ -413,6 +414,7 @@ function App(){
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
+     {!window.__VW_GUEST_MODE__&&<button onClick={()=>nav('/social/family')}>{t('Family and profiles')}</button>}
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <label className="sw-theme-toggle">
@@ -432,7 +434,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='algorithm'?t('My algorithm'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -499,6 +501,7 @@ function App(){
     {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
    {section==='devices'&&<Devices t={t}/>}
+   {section==='family'&&<FamilySettings t={t}/>}
    {state&&section==='algorithm'&&<div className="sw-card sw-algorithm">
     <p>{t('Choose how your timeline is organized. Settings are saved to your account.')}</p>
     <label>{t('Order')}<select disabled={working} value={algorithm.order} onChange={e=>updateAlgorithm({order:e.target.value as FeedAlgorithm['order']})}><option value="chronological">{t('Newest first')}</option><option value="priority">{t('Priority first')}</option><option value="unread">{t('Unread first')}</option></select></label>

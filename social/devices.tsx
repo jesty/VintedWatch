@@ -6,6 +6,8 @@ type T=(value:string)=>string;
 export default function Devices({t}:{t:T}){
  const [scanner,setScanner]=useState(false);
  const [pendingId,setPendingId]=useState<string|null>(null);
+ const [pairTargets,setPairTargets]=useState<{id:string;name:string;pending:boolean}[]>([]),[pairTarget,setPairTarget]=useState('');
+ useEffect(()=>{void fetch('/api/family').then(r=>r.ok?r.json():null).then(v=>{if(v?.instanceAdmin)setPairTargets((v.family?.members||[]).filter((m:{pending:boolean})=>m.pending))}).catch(()=>{})},[]);
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState('');
  const [success,setSuccess]=useState(false);
@@ -61,10 +63,10 @@ export default function Devices({t}:{t:T}){
  };
  const approve=async()=>{
   if(!pendingId||busy)return;
-  if(!window.confirm(t('Allow this new device to access your existing SecondWatch account and all its Auction and Feed data? Only approve a QR shown on a device you control.')))return;
+  if(!window.confirm(t(pairTarget?'Authorize this device for the selected new family member?':'Allow this new device to access your existing SecondWatch account and all its Auction and Feed data? Only approve a QR shown on a device you control.')))return;
   setBusy(true);setError('');
   try{
-   const response=await fetch('/api/devices/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pendingId})});
+   const response=await fetch('/api/devices/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pendingId,...(pairTarget?{target:pairTarget}:{})})});
    const result=await response.json();
    if(!response.ok)throw Error(result.error||'Unable to approve device');
    setPendingId(null);setSuccess(true);
@@ -85,6 +87,7 @@ export default function Devices({t}:{t:T}){
    {pendingId&&<div className="sw-device-approval" role="group" aria-label={t('Approve new device')}>
      <h3>{t('Approve new device?')}</h3>
      <p>{t('A new device is requesting access to your existing account. Approve only if you recognize its QR code. This QR expires 120 seconds after generation.')}</p>
+     {pairTargets.length>0&&<label>{t('Account for new device')}<select value={pairTarget} onChange={e=>setPairTarget(e.target.value)}><option value="">{t('My account')}</option>{pairTargets.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
      <div className="sw-devices-actions"><button className="sw-primary" type="button" disabled={busy} onClick={()=>void approve()}>{busy?t('Approving…'):t('Approve new device')}</button><button type="button" className="sw-secondary" onClick={reject}>{t('Cancel')}</button></div>
     </div>}
    <div className="sw-devices-actions">
