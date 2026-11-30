@@ -60,10 +60,14 @@ const uploadError=(message:string):string=>{
  if(/image encoding failed|canvas is unavailable|could not be processed/i.test(message))return t('The photo could not be processed. Please choose another one.');
  return message;
 };
-function Img({src,alt,wide=false}:{src?:string|null;alt:string;wide?:boolean}){
+function sourceInitials(name:string):string{
+ const words=name.match(/[\p{L}\p{N}]+/gu)||[];
+ return (words.length>1?words.slice(0,2).map(word=>Array.from(word)[0]).join(''):Array.from(words[0]||'').slice(0,2).join('')).toLocaleUpperCase()||'?';
+}
+function Img({src,alt,wide=false,fallback}:{src?:string|null;alt:string;wide?:boolean;fallback?:string}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[src]);
- return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<div className={wide?'sw-image missing wide':'sw-image missing'} aria-label={alt}>▧</div>;
+ return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
 }
 function AuctionCarousel({item}:{item:Entry}){
  const slides=item.slides||[item];
@@ -91,7 +95,7 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:story.image?<Img src={story.image} alt={story.title} wide/>:<div className="sw-story-text-art"><span>{story.title}</span></div>}
+   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} fallback={sourceInitials(feed.name)} wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
@@ -392,7 +396,7 @@ function App(){
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
    {state&&section==='timeline'&&<>
     {!activeFeed&&<div className="sw-stories">
-      {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer({feeds:stories,start:i})} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.image} alt={f.name}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
+      {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer({feeds:stories,start:i})} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.mediaKind==='file'||f.items[0]?.mediaKind==='video'?null:f.items[0]?.image} alt={f.name} fallback={sourceInitials(f.name)}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
      </div>}
     {activeFeed&&<div className="sw-filterbar"><button onClick={()=>nav('/social')}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
     {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
