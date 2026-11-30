@@ -10,7 +10,7 @@ type Pair={
  owner?:Identity;previousAccount?:string;state:'pending'|'approved'|'registering'|'completed';
 };
 const requests=new Map<string,Pair>();
-const QR_TTL=30_000;
+const QR_TTL=120_000;
 const ENROLL_TTL=120_000;
 const MAX_PENDING=100;
 const now=()=>Date.now();
