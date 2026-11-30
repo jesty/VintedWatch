@@ -69,8 +69,10 @@
      alertBox.hidden=false;cancel.hidden=false;
      next.textContent='I understand · Continue';
     }else{
-     confirmed=true;
-     next.textContent='Authenticate and add this device';
+     // A signed-out device can still hold passkeys for a different account:
+     // always explain that existing accounts and data cannot be merged.
+     confirmed=false;
+     next.textContent='Review and create passkey';
     }
    }else if(info.status==='registering'){
     status.textContent='Passkey registration in progress on this device.';
@@ -83,7 +85,7 @@
  async function enroll(){
   if(!approved||!pair||registering)return;
   if(!confirmed){
-   if(!confirm('This device is signed in to a different account. Its data will NOT be merged. If you lose its old passkey, its data may be permanently inaccessible. The old account is not deleted automatically. Do you want to proceed?'))return;
+   if(!confirm('Important: linking this device does NOT merge data from another account previously used here. That other account is not deleted, but its data may become permanently inaccessible if you lose its original passkey. This device will show the main account\'s data after linking. Do you want to continue?'))return;
    confirmed=true;alertBox.hidden=true;cancel.hidden=true;
   }
   registering=true;next.disabled=true;status.textContent='Authenticate using your new device passkey or biometrics…';error('');
