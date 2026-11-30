@@ -2,6 +2,22 @@
 
 Independent search monitoring with a purple magnifying-glass-and-clock identity. **Currently supports Vinted only.** SecondWatch is not affiliated with, endorsed by, sponsored by or associated with Vinted. External changes may prevent the service from working without notice. The software is provided as-is, without guarantees of accuracy or availability; to the maximum extent permitted by applicable law, its operators disclaim responsibility for losses arising from reliance on it.
 
+## Official Docker image (GitHub Container Registry)
+
+SecondWatch can also be installed from the project's Docker image, built from the same GitHub source by [GitHub Actions](.github/workflows/publish-container.yml).
+
+**Image:** `ghcr.io/jesty/secondwatch`
+
+```bash
+docker pull ghcr.io/jesty/secondwatch:feature
+```
+
+The `:feature` tag follows the current feature branch and is **not a stable release**. Every published build also has an immutable-by-convention `:sha-<commit>` tag. The `:latest` and semantic-version tags are reserved for tagged releases (`v1.2.3` etc.), not for daily development builds.
+
+**Important:** GHCR packages are initially private by default. Until the owner changes the image package's visibility to **Public** in GitHub Package settings, anonymous `docker pull` will fail; the example above is usable by everyone **only after the package is published and made public**. No real image is claimed available before its publish workflow succeeds.
+
+To deploy the image with persistent user data, pass `PUBLIC_URL` (the final HTTPS origin), a stable random `SESSION_SECRET` (at least 32 characters), and mount a persistent volume at `/data` with `VINTED_WATCH_DATA_DIR=/data`. See [Docker/GHCR self-hosting guide](docs/DEPLOY_DOCKER.md). Deploying a fresh image does not migrate accounts from any other instance.
+
 ## Deploy your own SecondWatch on Railway (public GitHub source)
 
 SecondWatch is designed to be deployable as a **single Railway service** from this repository's root `Dockerfile`, with its **own HTTPS hostname**, **64-character generated session secret**, and **persistent volume** mounted at `/data`. This creates an independent installation of both **Feed** and **Auction**, with passkey sign-in and data belonging to that installation.
