@@ -184,3 +184,6 @@ After any meaningful change, update this handoff with **what changed, what's nex
 
 ## Configurable feed algorithm
 - Settings menu → My algorithm, stored privately per account in social user JSON. Defaults preserve chronology. Priority controls in Followed apply to sources and searches; ranking is deterministic with bounded look-ahead, no hidden profiling. Read status is explicit (mark read/unread), separate from story seen state. No Why am I seeing this feature. No phone push changes.
+
+## Outbound post sharing
+- Timeline and personal publications have Share; individual search slides share the currently selected listing URL, not private search history. On compatible mobile browsers use navigator.share with title and URL; cancellation does not open a second dialog. Desktop fallback offers SecondWatch draft composer, Facebook/X/Bluesky/Mastodon link intents, and manual text/link copy plus original media link for TikTok/Instagram. No social credentials or automatic publishing. Public author posts share their canonical permalink. Five languages.
