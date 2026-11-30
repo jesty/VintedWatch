@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
+import Devices from './devices';
 
 type Entry={id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Entry[];avatar?:string;error?:string};
@@ -331,7 +332,7 @@ function App(){
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
   setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
  })};
- const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
    <a className="sw-logo" href="/social"><span className="sw-section-icon"><svg aria-hidden="true" focusable="false" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span>Feed</a>
@@ -356,8 +357,7 @@ function App(){
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
       <span className="sw-theme-track" aria-hidden="true"><span className="sw-theme-thumb"/></span>
      </label>
-     <button id="registerPasskey" type="button">{t('🔑 Add a passkey (optional)')}</button>
-     <div id="passkeyList" className="sw-passkey-list" aria-live="polite"></div>
+     <button onClick={()=>nav('/social/devices')}>🔑 {t('Devices')}</button>
      <label className="sw-menu-lang">{t('Language')}
       <select value={window.SW_I18N?.lang||'en'} onChange={e=>{try{localStorage.setItem('secondwatch-language',e.target.value)}catch{}window.location.reload()}}>
        <option value="en">English</option><option value="it">Italiano</option><option value="fr">Français</option><option value="es">Español</option><option value="pt">Português</option>
@@ -369,7 +369,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow an RSS feed'):section==='devices'?t('Devices'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -439,6 +439,7 @@ function App(){
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
     {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>} </article>)}
    </>}
+   {section==='devices'&&<Devices t={t}/>}
    {state&&section==='settings'&&<>
     <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
     <div className="sw-card"><h2>{t('Followed sources')}</h2>
