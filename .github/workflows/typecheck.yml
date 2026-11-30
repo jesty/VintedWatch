@@ -1,7 +1,7 @@
 name: TypeScript validation
 on:
   push:
-    branches: [main, feature/social-react-integration]
+    branches: [main]
   pull_request:
 
 jobs:
