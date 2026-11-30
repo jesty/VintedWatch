@@ -266,6 +266,27 @@ async function main(){ensureAuthConfig();
     json(res,201,{ok:true});return;
    }catch(error){resetDeviceLink(pairId,secret);throw error}
   }
+  // If the new device already has a synced credential for the approved account,
+  // authenticate that existing credential instead of cloning/registering it.
+  // Never accept credentials from another account or reassign their owner.
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/existing/options'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,false);
+   json(res,200,await authenticationOptions(res,owner.id));return;
+  }
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/existing/verify'){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const input=await body(req,256*1024);
+   const pairId=String(input.id||''),secret=String(input.secret||'');
+   const owner=linkRegistrationOwner(pairId,secret,false);
+   const verified=await verifyAuthentication(req,res,input.credential as AuthenticationResponseJSON,owner.id);
+   if(verified.id!==owner.id)throw Error('The passkey belongs to another account. No accounts or data were changed.');
+   finishDeviceLink(pairId,secret);
+   passkeySignIn(res,verified);
+   json(res,200,{ok:true,alreadyRegistered:true});return;
+  }
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
