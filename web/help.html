@@ -272,8 +272,107 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 }
 
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
-<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><a href="#social">Feed</a><!--NAV_ACTION--></nav></div></header>
-<main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#how">⌕ Auction · Watch Vinted searches</a><a href="#social">◉ Feed · Follow news &amp; creators</a></div><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
+<body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#auction">Auction</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
+<main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#social">◉ Feed · Follow news &amp; creators</a><a href="#auction">⌕ Auction · Watch Vinted searches</a></div>
+<section class="wrap sw-main-claim" id="welcome" aria-label="SecondWatch introduction">
+ <span class="eyebrow">SECONDWATCH · FOLLOW WHAT MATTERS</span>
+ <h1>Your interest, your data.<br>Everything in a safe place.</h1>
+ <p>News, creators and podcasts in <strong>Feed</strong>. Saved Vinted searches in <strong>Auction</strong>. One account, two spaces, with more choice about what you follow and publish.</p>
+ <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#auction">Discover Auction ↓</a></div>
+</section>
+<section class="section feed-section" id="social"><div class="wrap">
+ <div class="feed-intro-grid">
+  <div>
+   <span class="eyebrow">SecondWatch Feed</span>
+   <h2>Everything you choose to follow.<br>Your feed, your rules.</h2>
+   <p class="lede">Follow the sites you read, the newsletters you love and the podcasts or creators you don't want to miss. <strong>Just add a link.</strong> Feed discovers supported RSS, Atom, podcast and public profile sources for you. No special feed URL needed when a website is discoverable.</p>
+   <p class="feed-clarifier">Unlike <strong>Auction</strong>, which watches Vinted searches, <strong>Feed</strong> brings articles, episodes, updates and your own posts into one timeline.</p>
+   <div class="feed-quick-actions"><a class="button" href="/social/follow">+ Follow a source</a><a class="button secondary" href="/social">Explore Feed</a></div>
+  </div>
+  <div class="feed-source-panel" aria-label="Examples of sources you can follow by sharing a link">
+   <div class="feed-source-heading"><span>FOLLOW FROM A LINK</span><span class="feed-source-status">● Supported sources</span></div>
+   <div class="feed-source-grid">
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/substack/FF6719" width="31" height="31" loading="lazy" alt="Substack logo"><span><strong>Substack</strong><small>Newsletters</small></span></div>
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/bluesky/0285FF" width="31" height="31" loading="lazy" alt="Bluesky logo"><span><strong>Bluesky</strong><small>Public profiles</small></span></div>
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/mastodon/6364FF" width="31" height="31" loading="lazy" alt="Mastodon logo"><span><strong>Mastodon</strong><small>Public profiles</small></span></div>
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/youtube/FF0033" width="31" height="31" loading="lazy" alt="YouTube logo"><span><strong>YouTube</strong><small>Channels</small></span></div>
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/spotify/1DB954" width="31" height="31" loading="lazy" alt="Spotify logo"><span><strong>Spotify</strong><small>Podcast shows</small></span></div>
+    <div class="feed-brand"><img src="https://cdn.simpleicons.org/applepodcasts/9933CC" width="31" height="31" loading="lazy" alt="Apple Podcasts logo"><span><strong>Apple Podcasts</strong><small>Podcast shows</small></span></div>
+    <div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">◔</span><span><strong>RSS / Atom</strong><small>Blogs &amp; independent sites</small></span></div>
+   </div>
+   <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
+  </div>
+ </div>
+ <div class="feed-share-showcase">
+  <div class="feed-share-copy">
+   <span class="eyebrow">Just share a link</span>
+   <h3>Found a news site? Share it to Feed.</h3>
+   <p>On Android, install SecondWatch as a PWA, open a news website, tap your browser's <strong>Share</strong> action and choose <strong>SecondWatch</strong>. Feed discovers followable sources and adds them to your list. You can also paste the link in <strong>+ Follow</strong>.</p>
+   <p class="feed-smallprint">Already following that source? You can create a post instead. If a link is ambiguous, Feed asks whether you want to follow it or publish it.</p>
+   <div class="feed-sequence" aria-hidden="true"><span>1 · Open a site</span><span>2 · Share</span><span>3 · Follow</span></div>
+  </div>
+  <div class="feed-demo-shell" id="feedDemo" role="img" aria-label="Animated demonstration: a news website opened in a mobile browser, its link shared using the Android share sheet, and the news source added to SecondWatch Feed.">
+   <div class="feed-demo-top"><span><span class="feed-demo-led"></span> HOW FEED WORKS</span><button id="feedDemoReplay" type="button" aria-label="Replay the Feed demonstration">↻ Replay</button></div>
+   <div class="feed-demo-stage">
+    <div class="feed-demo-scene feed-demo-news">
+     <div class="feed-demo-phone">
+      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
+      <div class="feed-demo-url">🔒 www.myfaken.ews <span>⋮</span></div>
+      <div class="feed-demo-newshead"><span class="feed-demo-newspaper-mark">N</span><strong>myfaken.ews</strong><small>NEWS</small></div>
+      <div class="feed-demo-article"><span class="feed-demo-category">FICTIONAL NEWS WEBSITE</span><strong>Stories from around the world</strong><span>This is a fictional example for the sharing demonstration.</span><div class="feed-demo-news-visual"><span>WORLD</span></div></div>
+      <div class="feed-demo-browser-actions"><span>←</span><span>⌂</span><span class="feed-demo-share-highlight">↗ <small>Share</small></span><span>☰</span></div>
+     </div>
+     <div class="feed-demo-step">1 / 3 · Open a news site</div>
+    </div>
+    <div class="feed-demo-scene feed-demo-share">
+     <div class="feed-demo-phone">
+      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
+      <div class="feed-demo-url">🔒 www.myfaken.ews <span>⋮</span></div>
+      <div class="feed-demo-newshead"><span class="feed-demo-newspaper-mark">R</span><strong>myfaken.ews</strong><small>NEWS</small></div>
+      <div class="feed-demo-sharesheet"><div class="feed-demo-grabber"></div><strong>Share link</strong><span class="feed-demo-link">www.myfaken.ews</span><div class="feed-demo-apps"><span class="feed-demo-other-app">✉<small>Mail</small></span><span class="feed-demo-other-app">↗<small>Messages</small></span><span class="feed-demo-target"><img src="/icon.svg" width="37" height="37" alt=""><small>SecondWatch</small></span></div></div>
+     </div>
+     <div class="feed-demo-step">2 / 3 · Share to SecondWatch</div>
+    </div>
+    <div class="feed-demo-scene feed-demo-added">
+     <div class="feed-demo-phone">
+      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
+      <div class="feed-demo-appbar"><span class="feed-demo-appsymbol">◉</span><strong>Feed</strong><span>＋ ☰</span></div>
+      <div class="feed-demo-follow-title">Follow a source</div>
+      <div class="feed-demo-follow-url">https://www.myfaken.ews <span>✓</span></div>
+      <div class="feed-demo-follow-result"><div class="feed-demo-follow-icon">N</div><div><strong>myfaken.ews</strong><small>Homepage news feed</small></div><b>Followed ✓</b></div>
+      <div class="feed-demo-feedstory"><span>YOUR FEED</span><strong>News and creators, together</strong><div></div><div></div></div>
+      <div class="feed-demo-nav">⌂ <span>◉ Feed</span> ♡</div>
+     </div>
+     <div class="feed-demo-step">3 / 3 · Feed source found</div>
+    </div>
+   </div>
+   <div class="feed-demo-progress" aria-hidden="true"><span></span></div>
+   <p class="feed-demo-disclaimer">Fictional news website · Illustrative animation. The share menu varies by device and browser.</p>
+  </div>
+ </div>
+ <div class="feed-create">
+  <div class="feed-create-content">
+   <span class="eyebrow">And you can publish, too</span>
+   <h3>Your space to post. Your audience to build.</h3>
+   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
+   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
+   <a class="button" href="/social/create">Create your first post</a>
+  </div>
+  <div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div>
+ </div>
+ <div class="feed-principles">
+  <span class="eyebrow">The idea behind SecondWatch</span>
+  <h3>Social, without handing over the steering wheel.</h3>
+  <p class="lede">You decide which sources matter. Today, Feed is built around the subscriptions you select. Our direction is a social experience where you control the algorithm, retain control of your content and choose how—and where—to run the service.</p>
+  <div class="feed-principle-grid">
+   <article><span aria-hidden="true">◉</span><strong>Your sources, your timeline</strong><p>Choose who and what to follow today. User-configurable ranking and algorithms are on the roadmap.</p><small class="feed-feature-label">Following available · Algorithm controls planned</small></article>
+   <article><span aria-hidden="true">⌘</span><strong>Open source, self-hosting</strong><p>Built with portability in mind. A public open-source release and easy self-hosting are part of the project vision.</p><small class="feed-feature-label">Planned · Not yet publicly released</small></article>
+   <article><span aria-hidden="true">↗</span><strong>Your content. Your data.</strong><p>Your posts already have open RSS, Atom and JSON feeds. Easier export and stronger data portability are goals for upcoming releases.</p><small class="feed-feature-label">Public feeds available · Export tools planned</small></article>
+   <article><span aria-hidden="true">✦</span><strong>Advertising on your terms</strong><p>The goal isn’t to promise an ad-free world: the long-term goal is to let people who run the service choose whether and how to manage ads.</p><small class="feed-feature-label">Future concept · Not available yet</small></article>
+  </div>
+ </div>
+</div></section>
+<section class="wrap hero" id="auction"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
  <div class="story-topline"><span class="story-kicker"><span class="story-pulse"></span> SEE HOW IT WORKS</span><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
  <div class="story-stage">
   <!-- One reusable original vector sneaker; only the shoe colors change. -->
@@ -312,113 +411,12 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <span class="visual-note">Fictional eVay marketplace · illustrative demo (Android-style sharing)</span>
 </div></section>
 <section class="section soft" id="how"><div class="wrap"><span class="eyebrow">SecondWatch Auction · Getting started</span><h2>Three steps. That's it.</h2><p class="lede">No need to copy item links one by one. Save the URL of a search with its supported filters, and SecondWatch monitors it for you.</p><div class="steps"><article class="step"><div class="step-num">01</div><h3>Search on Vinted</h3><p>Open a catalog or brand search. Choose the brands, sizes, price range and other filters you want.</p></article><article class="step"><div class="step-num">02</div><h3>Copy the URL</h3><p>Copy the address from your browser. In SecondWatch, tap <strong>+ Add</strong>, paste the URL and save. That's all you need.</p></article><article class="step"><div class="step-num">03</div><h3>Watch your Auction results</h3><p>SecondWatch checks the saved search periodically and shows the results in <strong>Today</strong> and <strong>Previous days</strong>. You can filter by saved search.</p></article></div></div></section>
-<section class="section" id="shortcuts"><div class="wrap"><span class="eyebrow">Fast shortcuts</span><h2>From the browser to SecondWatch</h2><p class="lede">Pasting the URL always works. If you prefer, use a browser shortcut on desktop or the Share menu from an installed app on supported Android devices.</p><div class="guide-cards">
+<section class="section" id="shortcuts"><div class="wrap"><span class="eyebrow">Auction · Fast shortcuts</span><h2>Save a Vinted search from your browser</h2><p class="lede">Pasting the URL always works. If you prefer, use a browser shortcut on desktop or the Share menu from an installed app on supported Android devices.</p><div class="guide-cards">
 <article class="guide" id="mobile"><div class="guide-head"><span class="step-num">▣</span><h3>On mobile</h3></div><p><strong>Install SecondWatch as an app.</strong> On compatible Android browsers, you can send search links using Share.</p><div class="preview"><div class="preview-label">Illustrative Android share-sheet preview</div><div class="phone"><div class="phone-top"></div><div class="phone-url">vinted.it/catalog?brand_ids...</div><div class="share-row"><span>Search results</span><span class="share-icon" aria-label="Share">↗</span></div><div class="share-sheet"><div class="tiny" style="margin-bottom:8px">Share link with…</div><div class="share-choice"><img src="/icon.svg" alt="">SecondWatch</div></div></div></div><ol><li>Open SecondWatch in Chrome on Android and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>, if offered.</li><li>Open a Vinted catalog or brand search in your browser.</li><li>Tap <strong>Share</strong> and select <strong>SecondWatch</strong>, if available.</li><li>SecondWatch opens and saves the search.</li></ol><div class="notice"><strong>iPhone / iPad or no SecondWatch in Share?</strong> Copy the search URL, open SecondWatch and use <strong>+ Add</strong>. Share-target availability depends on your operating system and browser.</div></article>
 <article class="guide" id="desktop"><div class="guide-head"><span class="step-num">⌘</span><h3>On desktop</h3></div><p><strong>Use the bookmarklet.</strong> It takes the current Vinted search URL directly to SecondWatch.</p><div class="preview"><div class="preview-label">Illustrative browser preview</div><div class="browser-bar"><span>🔒</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">vinted.it/catalog?search_text=...</span><span>☆</span></div><div class="browser-bar" style="margin-top:7px;background:#fbf9fe;justify-content:space-between"><span class="bookmark">➕ Save to SecondWatch</span><span class="tiny">Bookmarks bar</span></div></div><ol><li>Show the bookmarks bar in Chrome, Edge, Firefox or Safari.</li><li>Drag the button below onto your bookmarks bar.</li><li>Open any Vinted catalog or brand search and click the bookmarklet.</li><li>SecondWatch opens and saves the search to your account.</li></ol><a id="bookmarklet" href="#desktop" class="button bookmarklet" draggable="true">➕ Save to SecondWatch</a><p class="tiny">Drag this link to your bookmarks bar — clicking it on this help page won't add a search.</p></article>
 </div></div></section>
-<section class="section feed-overview" id="choose"><div class="wrap">
- <span class="eyebrow">Two sides of SecondWatch</span><h2>One account. Two ways to follow what matters.</h2>
- <p class="lede">Auction tracks the Vinted searches you save. Feed collects the news, creators and podcasts you choose—and gives you a place to publish. Switch between both from the same account.</p>
- <div class="feed-product-pair">
-  <a class="feed-product-card" href="#how"><span class="feed-product-symbol feed-product-auction" aria-hidden="true">⌕</span><span><strong>Auction</strong><small>Save a Vinted search URL. Discover new matches over time.</small></span><span class="feed-product-arrow" aria-hidden="true">↗</span></a>
-  <a class="feed-product-card feed-product-card-accent" href="#social"><span class="feed-product-symbol feed-product-feed" aria-hidden="true">◉</span><span><strong>Feed</strong><small>Follow any supported source by link. Read, share and publish.</small></span><span class="feed-product-arrow" aria-hidden="true">↗</span></a>
- </div>
-</div></section>
-<section class="section feed-section" id="social"><div class="wrap">
- <div class="feed-intro-grid">
-  <div>
-   <span class="eyebrow">SecondWatch Feed</span>
-   <h2>Everything you choose to follow.<br>Your feed, your rules.</h2>
-   <p class="lede">Follow the sites you read, the newsletters you love and the podcasts or creators you don't want to miss. <strong>Just add a link.</strong> Feed discovers supported RSS, Atom, podcast and public profile sources for you. No special feed URL needed when a website is discoverable.</p>
-   <p class="feed-clarifier">Unlike <strong>Auction</strong>, which watches Vinted searches, <strong>Feed</strong> brings articles, episodes, updates and your own posts into one timeline.</p>
-   <div class="feed-quick-actions"><a class="button" href="/social/follow">+ Follow a source</a><a class="button secondary" href="/social">Explore Feed</a></div>
-  </div>
-  <div class="feed-source-panel" aria-label="Examples of sources you can follow by sharing a link">
-   <div class="feed-source-heading"><span>FOLLOW FROM A LINK</span><span class="feed-source-status">● Supported sources</span></div>
-   <div class="feed-source-grid">
-    <div class="feed-brand"><img src="https://www.google.com/s2/favicons?domain=www.repubblica.it&amp;sz=64" width="31" height="31" loading="lazy" alt="la Repubblica logo"><span><strong>la Repubblica</strong><small>News website · RSS</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/substack/FF6719" width="31" height="31" loading="lazy" alt="Substack logo"><span><strong>Substack</strong><small>Newsletters</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/bluesky/0285FF" width="31" height="31" loading="lazy" alt="Bluesky logo"><span><strong>Bluesky</strong><small>Public profiles</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/mastodon/6364FF" width="31" height="31" loading="lazy" alt="Mastodon logo"><span><strong>Mastodon</strong><small>Public profiles</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/youtube/FF0033" width="31" height="31" loading="lazy" alt="YouTube logo"><span><strong>YouTube</strong><small>Channels</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/spotify/1DB954" width="31" height="31" loading="lazy" alt="Spotify logo"><span><strong>Spotify</strong><small>Podcast shows</small></span></div>
-    <div class="feed-brand"><img src="https://cdn.simpleicons.org/applepodcasts/9933CC" width="31" height="31" loading="lazy" alt="Apple Podcasts logo"><span><strong>Apple Podcasts</strong><small>Podcast shows</small></span></div>
-    <div class="feed-brand"><span class="feed-rss-icon" aria-hidden="true">◔</span><span><strong>RSS / Atom</strong><small>Blogs &amp; independent sites</small></span></div>
-   </div>
-   <p class="feed-source-foot">Examples, not endorsements. Availability depends on each site's public feed.</p>
-  </div>
- </div>
- <div class="feed-share-showcase">
-  <div class="feed-share-copy">
-   <span class="eyebrow">A link is all you need</span>
-   <h3>Found a news site? Share it to Feed.</h3>
-   <p>On Android, install SecondWatch as a PWA, open a news website, tap your browser's <strong>Share</strong> action and choose <strong>SecondWatch</strong>. Feed discovers followable sources and adds them to your list. You can also paste the link in <strong>+ Follow</strong>.</p>
-   <p class="feed-smallprint">Already following that source? You can create a post instead. If a link is ambiguous, Feed asks whether you want to follow it or publish it.</p>
-   <div class="feed-sequence" aria-hidden="true"><span>1 · Open a site</span><span>2 · Share</span><span>3 · Follow</span></div>
-  </div>
-  <div class="feed-demo-shell" id="feedDemo" role="img" aria-label="Animated demonstration: a news website opened in a mobile browser, its link shared using the Android share sheet, and the news source added to SecondWatch Feed.">
-   <div class="feed-demo-top"><span><span class="feed-demo-led"></span> HOW FEED WORKS</span><button id="feedDemoReplay" type="button" aria-label="Replay the Feed demonstration">↻ Replay</button></div>
-   <div class="feed-demo-stage">
-    <div class="feed-demo-scene feed-demo-news">
-     <div class="feed-demo-phone">
-      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
-      <div class="feed-demo-url">🔒 www.repubblica.it <span>⋮</span></div>
-      <div class="feed-demo-newshead"><span class="feed-demo-newspaper-mark">R</span><strong>la Repubblica</strong><small>NEWS</small></div>
-      <div class="feed-demo-article"><span class="feed-demo-category">WORLD NEWS</span><strong>The stories that shape our world</strong><span>Independent voices and the latest headlines, all in one place.</span><div class="feed-demo-news-visual"><span>WORLD</span></div></div>
-      <div class="feed-demo-browser-actions"><span>←</span><span>⌂</span><span class="feed-demo-share-highlight">↗ <small>Share</small></span><span>☰</span></div>
-     </div>
-     <div class="feed-demo-step">1 / 3 · Open a news site</div>
-    </div>
-    <div class="feed-demo-scene feed-demo-share">
-     <div class="feed-demo-phone">
-      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
-      <div class="feed-demo-url">🔒 www.repubblica.it <span>⋮</span></div>
-      <div class="feed-demo-newshead"><span class="feed-demo-newspaper-mark">R</span><strong>la Repubblica</strong><small>NEWS</small></div>
-      <div class="feed-demo-sharesheet"><div class="feed-demo-grabber"></div><strong>Share link</strong><span class="feed-demo-link">repubblica.it</span><div class="feed-demo-apps"><span class="feed-demo-other-app">✉<small>Mail</small></span><span class="feed-demo-other-app">↗<small>Messages</small></span><span class="feed-demo-target"><img src="/icon.svg" width="37" height="37" alt=""><small>SecondWatch</small></span></div></div>
-     </div>
-     <div class="feed-demo-step">2 / 3 · Share to SecondWatch</div>
-    </div>
-    <div class="feed-demo-scene feed-demo-added">
-     <div class="feed-demo-phone">
-      <div class="feed-demo-phone-top"><span>9:41</span><span>●●●</span></div>
-      <div class="feed-demo-appbar"><span class="feed-demo-appsymbol">◉</span><strong>Feed</strong><span>＋ ☰</span></div>
-      <div class="feed-demo-follow-title">Follow a source</div>
-      <div class="feed-demo-follow-url">https://www.repubblica.it <span>✓</span></div>
-      <div class="feed-demo-follow-result"><div class="feed-demo-follow-icon">R</div><div><strong>la Repubblica</strong><small>Homepage news feed</small></div><b>Following ✓</b></div>
-      <div class="feed-demo-feedstory"><span>YOUR FEED</span><strong>News and creators, together</strong><div></div><div></div></div>
-      <div class="feed-demo-nav">⌂ <span>◉ Feed</span> ♡</div>
-     </div>
-     <div class="feed-demo-step">3 / 3 · Source added to Feed</div>
-    </div>
-   </div>
-   <div class="feed-demo-progress" aria-hidden="true"><span></span></div>
-   <p class="feed-demo-disclaimer">Illustrative animation · The share menu varies by device and browser.</p>
-  </div>
- </div>
- <div class="feed-create">
-  <div class="feed-create-content">
-   <span class="eyebrow">And you can publish, too</span>
-   <h3>Your space to post. Your audience to build.</h3>
-   <p>Just like a social network: share <strong>text, photos, videos and links</strong>, build your public profile and let others follow your posts. Your own public RSS, Atom and JSON Feed are generated for you, so people can subscribe even from other feed readers.</p>
-   <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
-   <a class="button" href="/social/create">Create your first post</a>
-  </div>
-  <div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div>
- </div>
- <div class="feed-principles">
-  <span class="eyebrow">The idea behind SecondWatch</span>
-  <h3>Social, without handing over the steering wheel.</h3>
-  <p class="lede">You decide which sources matter. Today, Feed is built around the subscriptions you select. Our direction is a social experience where you control the algorithm, retain control of your content and choose how—and where—to run the service.</p>
-  <div class="feed-principle-grid">
-   <article><span aria-hidden="true">◉</span><strong>Your sources, your timeline</strong><p>Choose who and what to follow today. User-configurable ranking and algorithms are on the roadmap.</p><small class="feed-feature-label">Following available · Algorithm controls planned</small></article>
-   <article><span aria-hidden="true">⌘</span><strong>Open source, self-hosting</strong><p>Built with portability in mind. A public open-source release and easy self-hosting are part of the project vision.</p><small class="feed-feature-label">Planned · Not yet publicly released</small></article>
-   <article><span aria-hidden="true">↗</span><strong>Your content, your data</strong><p>Your posts already have open RSS, Atom and JSON feeds. Easier export and stronger data portability are goals for upcoming releases.</p><small class="feed-feature-label">Public feeds available · Export tools planned</small></article>
-   <article><span aria-hidden="true">✦</span><strong>Advertising on your terms</strong><p>No promise of an ad-free world: the long-term goal is to let people who run the service choose whether and how to manage ads.</p><small class="feed-feature-label">Future concept · Not available yet</small></article>
-  </div>
- </div>
-</div></section>
-<section class="section soft" id="get-started"><div class="wrap"><span class="eyebrow">SecondWatch Auction</span><h2>One home for all your searches</h2><p class="lede">Each saved search can have a custom name. The feed merges matches from your searches, organized by listing date when available or first scan time otherwise. New listings may not be immediate, and some images or dates can be unavailable.</p><div class="cta"><div><h2>Ready to find your next one?</h2><p>Sign in to save searches, or return to your feed.</p></div><div class="auth-links"><!--FOOTER_ACTIONS--></div></div></div></section>
-</main><footer class="wrap legal"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Currently only Vinted searches are supported. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer>
+<section class="section soft" id="get-started"><div class="wrap"><span class="eyebrow">SecondWatch Auction</span><h2>One home for all your searches</h2><p class="lede">Each saved search can have a custom name. Auction merges matches from your searches, organized by listing date when available or first scan time otherwise. New listings may not be immediate, and some images or dates can be unavailable.</p><div class="cta"><div><h2>Ready to follow what matters?</h2><p>Sign in to follow your favorite sources, publish posts and monitor Vinted searches.</p></div><div class="auth-links"><!--FOOTER_ACTIONS--></div></div></div></section>
+</main><footer class="wrap legal"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Auction currently supports Vinted searches. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer>
 <script>
 const appOrigin=location.origin;
 const bookmarkCode="javascript:(()=>{if(!/^https:\\/\\/(www\\.)?vinted\\./.test(location.href)||!(location.pathname==='/catalog'||/^\\/brand\\/\\d+/.test(location.pathname))){alert("+JSON.stringify(window.SW_I18N?.t('Open a Vinted catalog or brand page first')||'Open a Vinted catalog or brand page first')+");return;}location.href="+JSON.stringify(appOrigin+"/?add=")+"+encodeURIComponent(location.href)})()";
