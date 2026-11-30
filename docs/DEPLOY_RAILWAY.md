@@ -13,7 +13,7 @@ Create a template through the [Railway template composer](https://docs.railway.c
 | Template name | SecondWatch — Your Feed & Auction |
 | Source type | **GitHub repository**, not a prebuilt image |
 | Source repository | `https://github.com/jesty/VintedWatch` |
-| Branch | **Public release branch.** Use `main` only after the tested Feed/Auction code is deliberately released there; during preparation the current implementation is on `feature/social-react-integration`. |
+| Branch | **`main`** — the canonical branch containing Feed, Auction and the current deployment configuration. |
 | Root directory | `/` |
 | Build | Detect the repository's root `Dockerfile` automatically (Playwright v1.58.0 browsers included) |
 | Start | Dockerfile's `CMD ["npm","start"]` |
@@ -57,7 +57,7 @@ A missing/misconfigured volume risks data loss during redeployment. Back up the 
 
 ## Publish the actual one-click template
 
-After the repository is made public and a release branch contains this version:
+After the repository is made public, with the current version on `main`:
 
 1. Go to [Railway Templates](https://railway.com/templates) / your workspace's templates editor and create a template with the single GitHub service above. **Do not clone an existing production service's credentials or data.**
 2. Set the volume, service variables, generated domain and service configuration.
@@ -65,8 +65,8 @@ After the repository is made public and a release branch contains this version:
 4. Publish the template. Railway will provide its **real template URL** and deployment button embed code.
 5. Only then add the official **Deploy on Railway** button to `README.md` and the SecondWatch public homepage. Do not invent a URL or point a deployment button at the production instance.
 
-### Repository branch caution
+### Repository source
 
-The active development and current Railway deployment use `feature/social-react-integration`. This guide is being committed **only to that branch**; `main` remains untouched. Publishing the repository does not automatically make a template pointed at `main` run the current feature code. A separate, explicit release/merge decision is required before switching the template source to `main`.
+`main` is the canonical development and Railway production branch. The previous integration branch was merged and retired. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
 
 Documentation: [Create Railway template](https://docs.railway.com/templates/create), [Template best practices](https://docs.railway.com/templates/best-practices), [Railway variables](https://docs.railway.com/variables/reference), [Volume persistence](https://docs.railway.com/volumes).
