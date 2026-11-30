@@ -76,6 +76,15 @@ These are **not claims of completed deployment or full device test**:
 
 **Review notes:** Sessions are persisted synchronously in a JSON store, matching existing single-process deployment. Do not run multiple Railway replicas without adding an atomic shared datastore. Expiry is tied to the 30-day signed session cookie. Privacy: do not record precise IPs or fingerprint devices. Test revocation and cookie upgrade on actual browsers, especially Android PWA and laptop. Do not promise that deleting a passkey closes all previously signed-in sessions.
 
+## Public homepage / Help (2026-11-30)
+
+- **The logged-out homepage and `/help` use the same template**, `web/help.html` (served from `src/server.ts` through `helpPage`). The logged-in `/` page is Auction, `web/index.html`; **do not confuse these**.
+- Leave the established Vinted Auction hero, animated shoe-search demo, three-step guide, mobile share tutorial and browser bookmarklet functionally intact. Only add the compact product distinction navigation/overview.
+- Feed now has a substantial dedicated public section (`#social`) with source examples and external provider logo icons (la Repubblica, Substack, Bluesky, Mastodon, YouTube, Spotify and Apple Podcasts, RSS/Atom), link-follow and Android Share explanation, CSS **animated illustrative news-website → system share sheet → Feed follow** (16-second loop with Replay and reduced-motion support), creator posts preview and explanation of public RSS/Atom/JSON feeds.
+- Public roadmap copy must be carefully worded: following/subscriptions and public author feeds **are available**; user-controlled algorithms, an open-source **public release**, easy independent hosting, comprehensive data export and user-defined advertising management **are goals, not shipped features**. The project is currently a private GitHub repo. Do not promise current public open-source availability or ADV controls.
+- English source UI with translations in `web/i18n.js`. Preserve the non-affiliation notice for Vinted and ensure provider logos represent examples, not affiliations/endorsements.
+- Regression checks in `src/help-landing.test.ts`; they verify product clarity, animation, examples, disclaimers, future-vs-current labels. If editing the help page, keep animation accessible and responsive.
+
 ## Architecture / file lookup
 
 | Concern | Files |
