@@ -328,6 +328,39 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  .top .nav .button{padding:8px 7px;font-size:11px}
 }
 
+
+/* Public self-hosting quick start; all links are verified documentation, not fake deploy URLs. */
+.sw-selfhost{background:linear-gradient(180deg,#f6f0ff,#faf8ff);border-top:1px solid #e6daf3;border-bottom:1px solid #e6daf3}
+.sw-selfhost-head{display:flex;align-items:flex-end;justify-content:space-between;gap:25px;margin-bottom:25px}
+.sw-selfhost-head h2{font-size:clamp(28px,3.8vw,42px);line-height:1.15;max-width:740px;margin:10px 0 16px}
+.sw-selfhost-head .lede{font-size:15px;line-height:1.75;max-width:700px;margin:0}
+.sw-selfhost-tag{font-size:12px;color:#664491;border:1px solid #dfcfef;background:#fff;border-radius:999px;padding:10px 13px;white-space:nowrap;font-weight:750}
+.sw-host-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.sw-host-card{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid #e4d7ef;border-radius:19px;padding:21px;box-shadow:0 12px 35px #4930690b}
+.sw-host-primary{background:linear-gradient(155deg,#f0e5ff,#fff 68%);border-color:#bda0ee;box-shadow:0 14px 36px #6646a21a}
+.sw-host-top{display:flex;align-items:center;justify-content:space-between;gap:7px;min-height:43px}
+.sw-host-logo{width:42px;height:42px;border-radius:13px;background:#efe7fd;display:grid;place-items:center;font-size:26px;color:#6b3db8}
+.sw-host-tag{font-size:10px;font-weight:800;color:#8156ae;border-radius:999px;background:#f2ecfc;padding:5px 8px;line-height:1.35;text-align:right}
+.sw-host-card h3{margin:17px 0 7px;font-size:23px}
+.sw-host-card p{color:#73657e;font-size:13px;line-height:1.65;flex:1;margin:0 0 20px}
+.sw-host-links{margin-top:auto}
+.sw-host-primary .button{width:100%;padding:11px 8px;text-align:center;font-size:12px}
+.sw-host-textlink{color:#683eb0;font-size:13px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.sw-host-card>small{font-size:10px;line-height:1.5;color:#8e7a9d;margin-top:12px}
+.sw-selfhost-how{display:grid;grid-template-columns:.9fr 1.1fr;gap:25px;align-items:center;margin-top:21px;padding:22px;border:1px solid #e4d7f0;border-radius:17px;background:#fff}
+.sw-selfhost-how-text{font-size:14px;line-height:1.65;color:#726582}
+.sw-selfhost-how-text strong{display:block;color:#38294d;font-size:17px;margin-bottom:5px}
+.sw-selfhost-settings{display:grid;gap:7px;min-width:0}
+.sw-selfhost-settings code{overflow-wrap:anywhere;display:block;background:#f3eef9;border:1px solid #eee4f9;border-radius:8px;padding:9px 11px;color:#5d4288;font-size:11px}
+.sw-selfhost-bottom{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:18px}
+.sw-selfhost-bottom p{max-width:780px;font-size:13px;line-height:1.65;color:#71617e;margin:0}
+.sw-selfhost-bottom code{font-size:11px;overflow-wrap:anywhere}
+.sw-selfhost-bottom a{flex-shrink:0}
+.sw-selfhost-note{font-size:11px;color:#8a7996;line-height:1.6;margin:20px 0 0}
+@media(max-width:980px){.sw-host-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.sw-selfhost-head{display:block}.sw-selfhost-tag{display:inline-block;margin-top:16px}.sw-selfhost-how{grid-template-columns:1fr;padding:16px;gap:12px}.sw-selfhost-bottom{display:block}.sw-selfhost-bottom a{display:inline-block;margin-top:10px}}
+@media(max-width:480px){.sw-host-grid{grid-template-columns:1fr}.sw-host-card{padding:18px}.sw-host-card h3{margin-top:11px}.sw-host-card p{margin-bottom:13px}.sw-selfhost-head h2{font-size:31px}}
+
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#auction">Auction</a><a href="#get-started">Get started</a><!--NAV_ACTION--></nav></div></header>
 <main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#social">◉ Feed · Follow news &amp; creators</a><a href="#auction">⌕ Auction · Watch Vinted searches</a></div>
@@ -335,7 +368,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
  <span class="eyebrow">SECONDWATCH · FOLLOW WHAT MATTERS</span>
  <h1>Your interest, your algorithm, your data.<br>Everything in a good place.</h1>
  <p>News, creators and podcasts in <strong>Feed</strong>. Saved Vinted searches in <strong>Auction</strong>. One account, two spaces, with more choice about what you follow and publish.</p>
- <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#auction">Discover Auction ↓</a></div>
+ <div class="sw-claim-actions"><a class="button" href="#social">Explore Feed ↓</a><a class="button secondary" href="#auction">Discover Auction ↓</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
 </section>
 <section class="section feed-section" id="social"><div class="wrap">
  <div class="feed-intro-grid">
@@ -474,6 +507,48 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 <article class="guide" id="mobile"><div class="guide-head"><span class="step-num">▣</span><h3>On mobile</h3></div><p><strong>Install SecondWatch as an app.</strong> On compatible Android browsers, you can share a news site, podcast or Vinted search directly to SecondWatch.</p><div class="preview"><div class="preview-label">Illustrative Android share-sheet preview</div><div class="phone"><div class="phone-top"></div><div class="phone-url">vinted.it/catalog?brand_ids...</div><div class="share-row"><span>Search results</span><span class="share-icon" aria-label="Share">↗</span></div><div class="share-sheet"><div class="tiny" style="margin-bottom:8px">Share link with…</div><div class="share-choice"><img src="/icon.svg" alt="">SecondWatch</div></div></div></div><ol><li>Open SecondWatch in Chrome on Android and choose <strong>Install app</strong> or <strong>Add to Home screen</strong>, if offered.</li><li>Open a news website, podcast or creator profile, or a Vinted catalog or brand search.</li><li>Tap <strong>Share</strong> and select <strong>SecondWatch</strong>, if available.</li><li>SecondWatch routes Vinted searches to <strong>Auction</strong>, or discovers public sources in <strong>Feed</strong>. If a link is ambiguous, you choose whether to follow or create a post.</li></ol><div class="notice"><strong>iPhone / iPad or no SecondWatch in Share?</strong> Copy the URL and paste it into <strong>+ Follow</strong> in Feed or <strong>+ Add</strong> in Auction. Share-target availability depends on your operating system and browser.</div></article>
 <article class="guide" id="desktop"><div class="guide-head"><span class="step-num">⌘</span><h3>On desktop</h3></div><p><strong>One bookmarklet for Auction and Feed.</strong> From a Vinted catalog or brand search, it opens Auction. From a news site, blog, podcast or creator profile, Feed looks for a source to follow. For other links, you can create a post instead.</p><div class="preview"><div class="preview-label">Illustrative browser preview</div><div class="browser-bar"><span>🔒</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">vinted.it/catalog?search_text=...</span><span>☆</span></div><div class="browser-bar" style="margin-top:7px;background:#fbf9fe;justify-content:space-between"><span class="bookmark">➕ Send to SecondWatch</span><span class="tiny">Bookmarks bar</span></div></div><ol><li>Show the bookmarks bar in Chrome, Edge, Firefox or Safari.</li><li>Drag the button below onto your bookmarks bar.</li><li>Open a Vinted search, a news website, podcast or any other web page, then click the bookmarklet.</li><li>SecondWatch routes Vinted searches to <strong>Auction</strong>, discovers followable sources in <strong>Feed</strong>, or lets you make a post from the link. If the choice is unclear, you decide.</li></ol><a id="bookmarklet" href="#desktop" class="button bookmarklet" draggable="true">➕ Send to SecondWatch</a><p class="tiny">Drag this link to your bookmarks bar. The bookmarklet uses the current page address; some browsers or protected pages may block bookmarklets. On phones, use Share when available.</p></article>
 </div></div></section>
+<section class="section sw-selfhost" id="self-host"><div class="wrap">
+ <div class="sw-selfhost-head">
+  <div><span class="eyebrow">Self-host SecondWatch · Quick start</span><h2>Your Feed. Your Auction. Your own server.</h2><p class="lede">Run your own independent SecondWatch installation, with your own users, data and settings. Choose a hosting service, connect the source or Docker image, and set up HTTPS and persistent storage.</p></div>
+  <div class="sw-selfhost-tag">⌁ <span>Independent installation</span></div>
+ </div>
+ <div class="sw-host-grid">
+  <article class="sw-host-card sw-host-primary">
+   <div class="sw-host-top"><span class="sw-host-logo" aria-hidden="true">🚂</span><span class="sw-host-tag">Recommended start</span></div>
+   <h3>Railway</h3>
+   <p>Deploy directly from the public GitHub repository. Set the domain, a persistent volume and your own session secret.</p>
+   <div class="sw-host-links"><a class="button" href="https://github.com/jesty/VintedWatch/blob/feature/social-react-integration/docs/DEPLOY_RAILWAY.md" target="_blank" rel="noopener noreferrer">Railway setup guide ↗</a></div>
+   <small>GitHub-source template planned · Not a live one-click deploy yet</small>
+  </article>
+  <article class="sw-host-card">
+   <div class="sw-host-top"><span class="sw-host-logo" aria-hidden="true">◈</span><span class="sw-host-tag">Managed hosting</span></div>
+   <h3>Render</h3>
+   <p>Use the Docker image with a web service, HTTPS and a persistent disk on a supported plan.</p>
+   <div class="sw-host-links"><a class="sw-host-textlink" href="https://github.com/jesty/VintedWatch/blob/feature/social-react-integration/docs/DEPLOY_DOCKER.md" target="_blank" rel="noopener noreferrer">Render instructions ↗</a></div>
+  </article>
+  <article class="sw-host-card">
+   <div class="sw-host-top"><span class="sw-host-logo" aria-hidden="true">✈</span><span class="sw-host-tag">Cloud machines</span></div>
+   <h3>Fly.io</h3>
+   <p>Run a single Fly Machine with the Docker image, HTTPS and a persistent Fly Volume.</p>
+   <div class="sw-host-links"><a class="sw-host-textlink" href="https://github.com/jesty/VintedWatch/blob/feature/social-react-integration/docs/DEPLOY_DOCKER.md" target="_blank" rel="noopener noreferrer">Fly.io instructions ↗</a></div>
+  </article>
+  <article class="sw-host-card">
+   <div class="sw-host-top"><span class="sw-host-logo" aria-hidden="true">⬡</span><span class="sw-host-tag">Your own VPS</span></div>
+   <h3>Coolify</h3>
+   <p>Install on a server you control using a Docker image, a mounted volume and an HTTPS domain.</p>
+   <div class="sw-host-links"><a class="sw-host-textlink" href="https://github.com/jesty/VintedWatch/blob/feature/social-react-integration/docs/DEPLOY_DOCKER.md" target="_blank" rel="noopener noreferrer">Coolify instructions ↗</a></div>
+  </article>
+ </div>
+ <div class="sw-selfhost-how">
+  <div class="sw-selfhost-how-text"><strong>Every installation needs three things:</strong> <span>an HTTPS address for passkeys, a stable private session secret, and persistent storage for your content.</span></div>
+  <div class="sw-selfhost-settings"><code>PUBLIC_URL=https://your-domain</code><code>SESSION_SECRET=your-private-secret</code><code>VINTED_WATCH_DATA_DIR=/data</code></div>
+ </div>
+ <div class="sw-selfhost-bottom">
+  <p><strong>Prefer Docker?</strong> The GitHub Container Registry image is <code>ghcr.io/jesty/secondwatch:feature</code>. Anonymous downloads require the GHCR package to be published and marked Public; this is not yet a verified one-click installer.</p>
+  <a class="sw-host-textlink" href="https://github.com/jesty/VintedWatch/blob/feature/social-react-integration/docs/DEPLOY_DOCKER.md" target="_blank" rel="noopener noreferrer">Docker &amp; other hosting options ↗</a>
+ </div>
+ <p class="sw-selfhost-note">Self-hosting is being prepared for the public repository release. The installation guides may require GitHub access until the repository is made public. Each instance has its own data; accounts are not automatically transferred between servers.</p>
+</div></section>
 <section class="section soft sw-final-cta" id="get-started"><div class="wrap"><span class="eyebrow">One SecondWatch account</span><h2>Choose what you follow. Keep what you create.</h2><p class="lede">Discover sources in Feed, share your own content, and keep an eye on saved Vinted searches in Auction. Your follows, posts and searches are part of the same account.</p><div class="cta"><div><h2>Ready to follow what matters?</h2><p>Sign in to follow your favorite sources, publish posts and monitor Vinted searches.</p></div><div class="auth-links"><!--FOOTER_ACTIONS--></div></div></div></section>
 </main><footer class="wrap legal"><strong>Independent service · Not affiliated with Vinted</strong><p>SecondWatch is an independent, unofficial tool and is not affiliated with, endorsed by, sponsored by, or associated with Vinted. Auction currently supports Vinted searches. Vinted may change, restrict, or discontinue access to its services at any time, and SecondWatch may stop working without notice. Listings, prices, images and notifications may be incomplete, delayed or inaccurate. The service is provided “as is”, without warranties of availability, reliability or accuracy. To the maximum extent permitted by applicable law, its operators disclaim responsibility and liability for losses or damages arising from use of or reliance on this service. Vinted is a trademark of its respective owner.</p></footer>
 <script>
