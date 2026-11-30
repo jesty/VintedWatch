@@ -8,7 +8,7 @@ import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
 import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
-import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
+import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
 import {VintedBrowser} from './scraper.js';
@@ -273,7 +273,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const input=await body(req);
    const pairId=String(input.id||''),secret=String(input.secret||'');
-   const owner=linkRegistrationOwner(pairId,secret,false);
+   const owner=linkExistingCredentialOwner(pairId,secret);
    json(res,200,await authenticationOptions(res,owner.id));return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/link/existing/verify'){
