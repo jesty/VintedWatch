@@ -90,16 +90,33 @@
    if(!data.passkeys.length){list.textContent=t('No passkeys registered');return}
    for(const key of data.passkeys){
     const row=document.createElement('div');row.className='sw-passkey-row';
-    const name=document.createElement('span');
-    const date=new Date(key.createdAt).toLocaleDateString(document.documentElement.lang);
-    name.textContent=t('Passkey')+' · '+date;
-    const del=document.createElement('button');del.type='button';del.textContent=t('Remove');del.className='btn';
-    del.onclick=async()=>{
-     if(!confirm(t('Remove this passkey?')))return;
-     try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
+    const description=document.createElement('div');description.className='sw-passkey-info';
+    const name=document.createElement('strong');
+    const date=document.createElement('small');
+    name.textContent=key.name||t('Unnamed device');
+    date.textContent=new Date(key.createdAt).toLocaleDateString(document.documentElement.lang)+(key.current?' · '+t('Current device'):'');
+    description.append(name,date);
+    const actions=document.createElement('div');actions.className='sw-passkey-actions';
+    const edit=document.createElement('button');edit.type='button';edit.textContent=t('Edit name');edit.className='btn';
+    edit.onclick=async()=>{
+     const changed=prompt(t('Device name'),key.name||'');
+     if(changed===null)return;
+     const clean=changed.trim();
+     if(!clean||clean.length>60){alert(t('Enter a device name (maximum 60 characters).'));return}
+     try{await api('/api/passkeys/'+encodeURIComponent(key.id),{name:clean},'PATCH');await refresh()}
      catch(error){alert(message(error))}
     };
-    row.append(name,del);list.append(row);
+    actions.append(edit);
+    if(!key.current){
+     const del=document.createElement('button');del.type='button';del.textContent=t('Remove');del.className='btn';
+     del.onclick=async()=>{
+      if(!confirm(t('Remove this passkey? You will no longer be able to sign in using this credential.')))return;
+      try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
+      catch(error){alert(message(error))}
+     };
+     actions.append(del);
+    }
+    row.append(description,actions);list.append(row);
    }
   }
   button.addEventListener('click',()=>busy(button,async()=>{
