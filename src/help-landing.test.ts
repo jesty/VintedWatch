@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const help=()=>readFile(new URL('../web/help.html',import.meta.url),'utf8');
+
+test('landing and Help keep Vinted Auction guide and add a distinct Feed journey',async()=>{
+ const html=await help();
+ assert.match(html,/Your saved searches/);
+ assert.match(html,/Three steps\. That's it\./);
+ assert.match(html,/Search on Vinted/);
+ assert.match(html,/One account\. Two ways to follow what matters/);
+ assert.match(html,/id="social"/);
+ assert.match(html,/href="\/social\/follow"/);
+ assert.match(html,/href="\/social\/create"/);
+ assert.match(html,/Follow.*sources/i);
+ assert.match(html,/Substack|Bluesky/);
+ assert.match(html,/Spotify|Apple Podcasts/);
+ assert.match(html,/repubblica\.it/);
+ assert.match(html,/src="https:\/\/cdn\.simpleicons\.org\//);
+ assert.match(html,/id="feedDemo"/);
+ assert.match(html,/id="feedDemoReplay"/);
+ assert.match(html,/feed-demo-news/);
+ assert.match(html,/feed-demo-sharesheet/);
+ assert.match(html,/feed-demo-added/);
+ assert.match(html,/@keyframes sw-feed-share/);
+ assert.match(html,/prefers-reduced-motion/);
+});
+
+test('landing distinguishes working Feed features from future open-source and ad goals',async()=>{
+ const html=await help();
+ assert.match(html,/RSS, Atom and JSON Feed/);
+ assert.match(html,/Planned · Not yet publicly released/);
+ assert.match(html,/Future concept · Not available yet/);
+ assert.match(html,/Algorithm controls planned/);
+ assert.match(html,/Public feeds available · Export tools planned/);
+ assert.match(html,/not affiliated with Vinted/i);
+});
