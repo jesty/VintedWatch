@@ -1,11 +1,11 @@
 name: Publish SecondWatch Docker image (GHCR)
 
-# Keep development snapshots separate from versioned releases.
-# Do not publish a mutable "latest" tag from the feature branch.
+# Publish from the canonical main branch and from version tags.
+# Do not publish a mutable "latest" tag from unversioned main builds.
 on:
   push:
     branches:
-      - feature/social-react-integration
+      - main
     tags:
       - 'v*'
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
 
 concurrency:
   group: secondwatch-ghcr-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref == 'refs/heads/feature/social-react-integration' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
   publish:
@@ -55,7 +55,7 @@ jobs:
         with:
           images: ghcr.io/jesty/secondwatch
           tags: |
-            type=raw,value=feature,enable=${{ github.ref == 'refs/heads/feature/social-react-integration' }}
+            type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-,format=short
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
