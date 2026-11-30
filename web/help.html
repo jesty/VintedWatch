@@ -376,6 +376,7 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 @media(min-width:801px){.demo-carousel .demo-slides{min-height:490px}}
 @media(max-width:800px){.demo-carousel{margin-top:42px}.demo-controls{gap:5px}.demo-controls button{padding:8px 9px;font-size:11px}}
 .publish-demo-stage{min-height:405px;border-radius:16px;background:radial-gradient(circle at 70% 20%,#fff,#ece5f8 70%);display:grid;place-items:center;padding:20px}.publish-demo-stage .feed-post-preview{width:min(100%,320px)}.publish-demo-playing .publish-progress span{animation:sw-feed-progress 12s linear infinite}.publish-demo-playing .feed-post-preview{animation:sw-publish-card 12s ease-in-out infinite}@keyframes sw-publish-card{0%{opacity:.25;transform:translateY(12px)}10%,100%{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.publish-demo-playing .feed-post-preview,.publish-demo-playing .publish-progress span{animation:none!important}.publish-progress span{width:100%}}
+.demo-carousel .demo-stage-toggle{position:relative;cursor:pointer;touch-action:manipulation}.demo-stage-toggle:focus-visible{outline:2px solid #7446d9;outline-offset:3px}.demo-carousel .demo-slide[data-paused="true"] *{animation-play-state:paused!important}.demo-play-feedback{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;z-index:20;opacity:0;transition:opacity .15s}.demo-play-feedback.visible{opacity:1}.demo-play-feedback svg{width:64px;height:64px;padding:17px;border-radius:50%;background:#24133dc9;color:white;box-shadow:0 6px 25px #0003}@media(prefers-reduced-motion:reduce){.demo-play-feedback{transition:none}}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
 <main>
@@ -591,8 +592,23 @@ const demos=[document.getElementById('feedDemo'),document.getElementById('story'
 const playing=['feed-demo-playing','story-playing','publish-demo-playing'];
 const progress=[demos[0].querySelector('.feed-demo-progress>span'),demos[1].querySelector('.story-progress span'),demos[2].querySelector('.publish-progress span')];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let active=0;
+let active=0,paused=false,feedbackTimer;
+const stages=demos.map(demo=>demo.querySelector('.feed-demo-stage,.story-stage,.publish-demo-stage'));
+const feedback=stages.map(stage=>{const el=document.createElement('span');el.className='demo-play-feedback';el.setAttribute('aria-hidden','true');stage.append(el);return el});
+function playbackLabel(){return paused?'Play demonstration':'Pause demonstration'}
+function resetPlayback(){clearTimeout(feedbackTimer);paused=false;slides.forEach(slide=>delete slide.dataset.paused);feedback.forEach(el=>el.classList.remove('visible'));stages.forEach(stage=>stage.setAttribute('aria-label',window.SW_I18N?.t(playbackLabel())||playbackLabel()))}
+function togglePlayback(index){
+ if(index!==active||reduced.matches)return;
+ paused=!paused;
+ slides[index].dataset.paused=String(paused);
+ const stage=stages[index],el=feedback[index];
+ stage.setAttribute('aria-label',window.SW_I18N?.t(playbackLabel())||playbackLabel());
+ el.innerHTML=paused?'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>':'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3v18l15-9z"/></svg>';
+ clearTimeout(feedbackTimer);el.classList.add('visible');feedbackTimer=setTimeout(()=>el.classList.remove('visible'),2000);
+}
+stages.forEach((stage,index)=>{stage.classList.add('demo-stage-toggle');stage.setAttribute('role','button');stage.tabIndex=0;stage.addEventListener('click',()=>togglePlayback(index));stage.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePlayback(index)}})});
 function showDemo(index){
+ resetPlayback();
  active=(index+slides.length)%slides.length;
  demos.forEach((demo,i)=>demo.classList.remove(playing[i]));
  slides.forEach((slide,i)=>{slide.hidden=i!==active});
@@ -601,7 +617,7 @@ function showDemo(index){
  demos[active].classList.add(playing[active]);
 }
 // CSS animationiteration tracks the actual 16/24/12-second animation, not an independent timer.
-progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&!reduced.matches)showDemo(active+1)}));
+progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&!paused&&!reduced.matches)showDemo(active+1)}));
 document.querySelectorAll('[data-demo-select]').forEach(button=>button.addEventListener('click',event=>{
  const index=Number(button.dataset.demoSelect);showDemo(index);
  if(button.tagName==='A'){event.preventDefault();history.replaceState(null,'',button.getAttribute('href'));carousel.scrollIntoView({block:'start'});}

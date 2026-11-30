@@ -176,3 +176,12 @@ test('tutorial carousel synchronizes copy and animation with manual controls',as
  assert.match(html,/publishReplay/);
  assert.ok(html.indexOf("And you can publish, too")>html.indexOf('id="tutorials"'));
 });
+
+test('tutorial animations pause and resume on stage activation without restarting',async()=>{
+ const html=await help();
+ assert.match(html,/function togglePlayback\(index\)/);
+ assert.match(html,/animation-play-state:paused!important/);
+ assert.match(html,/feedbackTimer=setTimeout\(\(\)=>el.classList.remove\('visible'\),2000\)/);
+ assert.match(html,/index===active&&!paused&&!reduced.matches/);
+ assert.match(html,/stage.addEventListener\('keydown'/);
+});
