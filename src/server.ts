@@ -1,5 +1,5 @@
 import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm} from 'node:fs/promises';
+import {readFile,mkdir,rm,stat} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
@@ -240,7 +240,10 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){
    await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url,async id=>{
     const existing=await listUserIds();
-    return existing.includes(id)||(await listPasskeys(id)).length>0;
+    if(existing.includes(id)||(await listPasskeys(id)).length>0)return true;
+    // Feed-only accounts may have data under social/users without an Auction record.
+    try{const record=await stat(join(ROOT,'social','users',id+'.json'));return record.isFile()}
+    catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return false;throw error}
    });
    redirect(res,'/social/devices');return;
   }
