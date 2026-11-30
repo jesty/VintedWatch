@@ -24,7 +24,7 @@ test('landing and Help present one feed and preserve both demonstrations',async(
  const feedAt=html.indexOf('id="social"'),auctionAt=html.indexOf('id="searches"');
  assert.ok(feedAt>0&&auctionAt>feedAt,'Feed overview must precede search demo');
  assert.doesNotMatch(html,/<div class="wrap feed-jump"/);
- assert.ok(html.indexOf("And you can publish, too")<auctionAt);
+ assert.ok(html.indexOf("And you can publish, too")>auctionAt);
  assert.doesNotMatch(html,/cdn\.simpleicons\.org/);
  for(const name of ['Substack','Bluesky','Mastodon','YouTube','Spotify','Apple Podcasts']){
   assert.ok(html.includes('aria-label="'+name+' logo"'),name+' icon should be embedded directly');
@@ -171,5 +171,7 @@ test('tutorial carousel synchronizes copy and animation with manual controls',as
  assert.match(html,/slides.forEach\(\(slide,i\)=>\{slide.hidden=i!==active\}\)/);
  assert.match(html,/id="demoPause"/);
  assert.match(html,/prefers-reduced-motion/);
- assert.ok(html.indexOf("And you can publish, too")<html.indexOf('id="tutorials"'));
+ assert.match(html,/data-demo-slide="publish" id="publish" hidden/);
+ assert.match(html,/publishReplay/);
+ assert.ok(html.indexOf("And you can publish, too")>html.indexOf('id="tutorials"'));
 });
