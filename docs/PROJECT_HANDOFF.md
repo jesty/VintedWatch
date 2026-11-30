@@ -132,6 +132,13 @@ These are **not claims of completed deployment or full device test**:
 - **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
 - The active development branch remains `feature/social-react-integration` and production Railway deploys from it. Do not touch `main`.
 
+## Public homepage self-host Quick Start (2026-11-30)
+
+- `web/help.html` serves both the public logged-out homepage and Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after Feed + Auction explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
+- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:feature`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `feature/social-react-integration`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
+- **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned `main`/release links instead of the feature branch.
+- Styling supports desktop cards and mobile stacking; all new text has translations in `web/i18n.js` (EN/IT/FR/ES/PT). Regression test in `src/help-landing.test.ts` covers providers, honest link statuses, required configuration and localization.
+
 ## Architecture / file lookup
 
 | Concern | Files |
