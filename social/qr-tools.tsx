@@ -36,7 +36,7 @@ export function ProfileQr({url,onClose,t}:{url:string;onClose:()=>void;t:(s:stri
  </div>;
 }
 
-export function QrScanner({onClose,onFollow,t}:{onClose:()=>void;onFollow:(url:string)=>void;t:(s:string)=>string}){
+export function QrScanner({onClose,onFollow,t,description,resultHelp,actionLabel}:{onClose:()=>void;onFollow:(url:string)=>void;t:(s:string)=>string;description?:string;resultHelp?:string;actionLabel?:string}){
  const videoRef=useRef<HTMLVideoElement|null>(null),canvasRef=useRef<HTMLCanvasElement|null>(null);
  const fileRef=useRef<HTMLInputElement|null>(null),stopped=useRef(false),found=useRef(false);
  const [url,setUrl]=useState(''),[error,setError]=useState(''),[cameraReady,setCameraReady]=useState(false);
@@ -115,13 +115,13 @@ export function QrScanner({onClose,onFollow,t}:{onClose:()=>void;onFollow:(url:s
  return <div className="sw-qr-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
   <section className="sw-qr-dialog sw-card" role="dialog" aria-modal="true" aria-labelledby="sw-qr-scanner-title">
    <div className="sw-row-between"><h2 id="sw-qr-scanner-title">{t('Scan QR code')}</h2><button type="button" className="sw-create-close" onClick={onClose} aria-label={t('Close')}>✕</button></div>
-   <p>{t('Scan a QR code containing a website or profile URL.')}</p>
+   <p>{description||t('Scan a QR code containing a website or profile URL.')}</p>
    {error&&<p role="alert" className="sw-error">{error}</p>}
    {!url&&<div className="sw-qr-camera"><video ref={videoRef} autoPlay muted playsInline aria-label={t('QR scanner camera')}/>{!cameraReady&&!error&&<p role="status">{t('Opening camera…')}</p>}</div>}
    <canvas ref={canvasRef} className="sw-qr-hidden" aria-hidden="true"/>
    {!url&&<><input ref={fileRef} type="file" accept="image/*" className="sw-file-hidden" aria-label={t('Choose QR image')} onChange={e=>{void scanImage(e.target.files?.[0]||null);e.target.value=''}}/><button type="button" className="sw-secondary" onClick={()=>fileRef.current?.click()}>{t('Choose QR image')}</button></>}
-   {url&&<div className="sw-qr-result"><strong>{t('Link found')}</strong><p>{url}</p><small>{t('Feed will try to find a source to follow at this URL.')}</small></div>}
-   <div className="sw-qr-actions"><button type="button" className="sw-secondary" onClick={onClose}>{t('Cancel')}</button>{url&&<button type="button" className="sw-primary" onClick={()=>onFollow(url)}>{t('Follow this link')}</button>}</div>
+   {url&&<div className="sw-qr-result"><strong>{t('Link found')}</strong><p>{url}</p><small>{resultHelp||t('Feed will try to find a source to follow at this URL.')}</small></div>}
+   <div className="sw-qr-actions"><button type="button" className="sw-secondary" onClick={onClose}>{t('Cancel')}</button>{url&&<button type="button" className="sw-primary" onClick={()=>onFollow(url)}>{actionLabel||t('Follow this link')}</button>}</div>
   </section>
  </div>;
 }
