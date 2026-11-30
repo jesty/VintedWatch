@@ -260,3 +260,10 @@
 :root[data-secondwatch-theme="dark"] .sw-device-approval{background:#352646;border-color:#785c9c;color:#f2ecfc}
 :root[data-secondwatch-theme="dark"] .sw-device-success{background:#1d3828;border-color:#356a4c;color:#c8f3d7}
 @media(max-width:480px){.sw-devices-page>.sw-card{padding:16px}.sw-devices-list>.sw-passkey-row{align-items:flex-start;flex-direction:column}.sw-passkey-actions{justify-content:flex-start}}
+
+/* Sessions are separately revocable; do not imply one passkey equals one device. */
+.sw-session-current{color:var(--purple-deep);font-weight:750}
+.sw-device-list .sw-row-between{align-items:center;margin-bottom:8px}
+.sw-device-list .sw-row-between>h2{margin-bottom:0}
+.sw-device-list .sw-row-between>button{min-height:36px;font-size:13px}
+:root[data-secondwatch-theme="dark"] .sw-session-current{color:#d8bfff}
