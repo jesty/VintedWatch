@@ -432,6 +432,13 @@ async function blueskyItems(source:Source):Promise<{items:Item[],error?:string}>
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 async function discoverSources(input:string):Promise<{url:string;name:string}[]>{
  const source=sourceFromUrl(input);
+ // La Repubblica documents its homepage RSS separately from its HTML page.
+ // A news homepage is a publication to follow, even when it lacks autodiscovery
+ // headers or blocks fetches of its main page.
+ const site=new URL(input);
+ if(['repubblica.it','www.repubblica.it'].includes(site.hostname.toLowerCase())&&['/','/index.html'].includes(site.pathname)){
+  return [{url:'https://www.repubblica.it/rss/homepage/rss2.0.xml',name:'la Repubblica · Homepage'}];
+ }
  if(new URL(input).hostname==='open.spotify.com')return spotifyPodcastFeeds(source.url);
  if(youtubeHost(new URL(input).hostname)){
   if(source.url.includes('/feeds/videos.xml?channel_id='))return [{url:source.url,name:source.name}];
