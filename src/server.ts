@@ -7,6 +7,7 @@ import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
+import {listSessions,renameSession,revokeSession} from './device-sessions.js';
 import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
@@ -208,7 +209,7 @@ async function main(){ensureAuthConfig();
   }
   if(req.method==='POST'&&url.pathname==='/share-target'){
    if(!correctOrigin(req)){res.writeHead(403);res.end('Share origin not allowed');return}
-   const identity=GUEST?localIdentity():session(req);
+   const identity=GUEST?localIdentity():session(req,res);
    if(!identity){redirect(res,'/');return}
    let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
    try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
@@ -230,7 +231,7 @@ async function main(){ensureAuthConfig();
   // the QR; its random proof stays on the initiating device.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/start'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   const previous=session(req)?.id;
+   const previous=session(req,res)?.id;
    const pending=startDeviceLink(previous);
    const qrUrl=new URL('/social/devices?approve='+encodeURIComponent(pending.id),process.env.PUBLIC_URL||'http://localhost:3000').href;
    const image=await QRCode.toDataURL(qrUrl,{width:320,margin:3,errorCorrectionLevel:'M'});
@@ -262,7 +263,7 @@ async function main(){ensureAuthConfig();
    try{
     const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON,typeof input.name==='string'?input.name:undefined);
     finishDeviceLink(pairId,secret);
-    passkeySignIn(res,{...owner,credentialId});
+    passkeySignIn(res,{...owner,credentialId},req);
     json(res,201,{ok:true});return;
    }catch(error){resetDeviceLink(pairId,secret);throw error}
   }
@@ -284,7 +285,7 @@ async function main(){ensureAuthConfig();
    const verified=await verifyAuthentication(req,res,input.credential as AuthenticationResponseJSON,owner.id);
    if(verified.id!==owner.id)throw Error('The passkey belongs to another account. No accounts or data were changed.');
    finishDeviceLink(pairId,secret);
-   passkeySignIn(res,verified);
+   passkeySignIn(res,verified,req);
    json(res,200,{ok:true,alreadyRegistered:true});return;
   }
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
@@ -296,7 +297,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as RegistrationResponseJSON;
    const verified=await finishStandaloneRegistration(req,res,credential);
-   passkeySignIn(res,verified);
+   passkeySignIn(res,verified,req);
    json(res,201,{ok:true});return;
   }
   // Passkey login is available before authentication, without replacing OAuth.
@@ -308,7 +309,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as AuthenticationResponseJSON;
    const verified=await verifyAuthentication(req,res,credential);
-   passkeySignIn(res,verified);
+   passkeySignIn(res,verified,req);
    json(res,200,{ok:true});return;
   }
   // Static user media is public, bounded and cached independently of the Actions image cache.
@@ -325,7 +326,7 @@ async function main(){ensureAuthConfig();
    res.writeHead(200,{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'public, max-age=60, stale-while-revalidate=300',ETag:etag,'X-Content-Type-Options':'nosniff'});
    res.end(asset.content);return;
   }
-  const identity=GUEST?localIdentity():session(req);
+  const identity=GUEST?localIdentity():session(req,res);
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/approve'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
@@ -374,6 +375,23 @@ async function main(){ensureAuthConfig();
   if(!identity){json(res,401,{error:'Sign in required'});return}
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
+  // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
+  // authorize several laptops/phones while remaining a single credential.
+  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
+   json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
+  }
+  if(!GUEST&&/^\/api\/devices\/sessions\/[a-zA-Z0-9_-]{32}$/.test(url.pathname)){
+   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   const sid=url.pathname.split('/').pop()!;
+   if(req.method==='PATCH'){
+    const input=await body(req);
+    json(res,200,{session:renameSession(id,sid,String(input.name||''))});return;
+   }
+   if(req.method==='DELETE'){
+    revokeSession(id,sid,identity.sessionId);
+    json(res,200,{ok:true});return;
+   }
+  }
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/passkeys'){
    json(res,200,{passkeys:await listPasskeys(id,identity.credentialId)});return;
   }
@@ -402,7 +420,7 @@ async function main(){ensureAuthConfig();
   if(req.method==='GET'&&url.pathname==='/api/state'){json(res,200,snapshot(id,user,identity));return}
   if(req.method==='GET'&&url.pathname==='/api/feed'){const limit=Math.max(1,Math.min(80,Number(url.searchParams.get('limit')||40)||40));const offset=Math.max(0,Math.min(100000,Number(url.searchParams.get('offset')||0)||0));const filter=url.searchParams.get('ids');const all=entriesFor(user,shared,filter===null?null:new Set(filter.split(',').filter(Boolean)));json(res,200,{items:all.slice(offset,offset+limit),total:all.length,offset,hasMore:offset+limit<all.length});return}
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res);json(res,200,{ok:true});return}
+  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res,req);json(res,200,{ok:true});return}
   if(req.method==='POST'&&url.pathname==='/api/watches'){
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
