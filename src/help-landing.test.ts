@@ -169,7 +169,8 @@ test('tutorial carousel synchronizes copy and animation with manual controls',as
  assert.match(html,/data-demo-slide="search" id="searches" hidden/);
  assert.match(html,/animationiteration/);
  assert.match(html,/slides.forEach\(\(slide,i\)=>\{slide.hidden=i!==active\}\)/);
- assert.match(html,/id="demoPause"/);
+ assert.doesNotMatch(html,/id="demo(?:Pause|Previous|Next)"/);
+ assert.match(html,/data-demo-select="2"/);
  assert.match(html,/prefers-reduced-motion/);
  assert.match(html,/data-demo-slide="publish" id="publish" hidden/);
  assert.match(html,/publishReplay/);
