@@ -541,7 +541,7 @@ function App(){
    </div>}
   {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
-  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}<p>{t('Independent service · Not affiliated with third-party brands or websites')}</p></footer>
+  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
  </div>;
 }
 const root=document.getElementById('social-root');
