@@ -126,7 +126,9 @@ test('homepage quick start presents real self-hosting guides without fake live d
  assert.match(section,/PUBLIC_URL=https:\/\/your-domain/);
  assert.match(section,/WATCH_DATA_DIR=\/data/);
  assert.match(section,/SESSION_SECRET=your-private-secret/);
- assert.match(section,/ghcr\.io\/jesty\/secondwatch:feature/);
+ assert.match(section,/ghcr\.io\/jesty\/secondwatch:main/);
+ assert.match(section,/github\.com\/jesty\/VintedWatch\/blob\/main\/docs\/DEPLOY_RAILWAY\.md/);
+ assert.doesNotMatch(section,/feature\/social-react-integration/);
  assert.match(section,/Each instance has its own data/);
  assert.match(lang,/SecondWatch sul tuo server · Avvio rapido/);
  assert.match(lang,/Ogni installazione richiede tre cose/);
