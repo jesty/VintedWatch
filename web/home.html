@@ -389,6 +389,7 @@ main > #tutorials{margin:0;padding:60px 0}
 @media(max-width:800px){main > #tutorials{padding:42px 0}}
 
 #searches.demo-slide{border:0;border-top:0}
+.demo-carousel .feed-demo-top,.demo-carousel .story-topline{justify-content:flex-end}
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#get-started">Get started</a><a href="/help">Help</a><!--NAV_ACTION--></nav></div></header>
 <main>
@@ -408,7 +409,7 @@ main > #tutorials{margin:0;padding:60px 0}
    <div class="feed-sequence" aria-hidden="true"><span>1 · Open a site</span><span>2 · Share</span><span>3 · Follow</span></div>
   </div>
   <div class="feed-demo-shell" id="feedDemo" role="img" aria-label="Animated demonstration: a news website opened in a mobile browser, its link shared using the Android share sheet, and the news source added to SecondWatch Feed.">
-   <div class="feed-demo-top"><span><span class="feed-demo-led"></span> HOW FEED WORKS</span><button id="feedDemoReplay" type="button" aria-label="Replay the Feed demonstration">↻ Replay</button></div>
+   <div class="feed-demo-top"><button id="feedDemoReplay" type="button" aria-label="Replay the Feed demonstration">↻ Replay</button></div>
    <div class="feed-demo-stage">
     <div class="feed-demo-scene feed-demo-news">
      <div class="feed-demo-phone">
@@ -447,7 +448,7 @@ main > #tutorials{margin:0;padding:60px 0}
   </div>
  </div>
   <div class="demo-slide feed-share-showcase" data-demo-slide="search" id="searches" hidden><div class="feed-share-copy"><h3>Follow a search like a creator.<br>New matches in your feed.</h3><p>Copy a Vinted catalog or brand search URL with your filters. New matches appear as posts, grouped by search and scan, with swipeable photos and details. Each search has a story with its images in sequence.</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
- <div class="story-topline"><span class="story-kicker"><span class="story-pulse"></span> SEE HOW IT WORKS</span><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
+ <div class="story-topline"><button class="story-replay" type="button" id="storyReplay" aria-label="Replay the demonstration">↻ Replay</button></div>
  <div class="story-stage">
   <!-- One reusable original vector sneaker; only the shoe colors change. -->
   <svg class="story-shoe-defs" width="0" height="0" aria-hidden="true"><defs><symbol id="story-sneaker" viewBox="0 0 160 90"><path d="M17 53c16 2 29-8 39-27l9-10 14 12 11 11c14 8 25 8 40 14 11 4 15 11 14 18H15C8 67 8 56 17 53Z" fill="currentColor"/><path d="M15 66h130v8c0 5-6 7-13 7H26c-13 0-18-6-11-15Z" fill="#faf8ff"/><path d="M20 68h121" fill="none" stroke="#4b355d" stroke-width="2.5"/><path d="m60 31 16 11m-23-4 16 11m-22-4 15 10" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M96 51c9 4 16 6 24 6" fill="none" stroke="#ffffffaa" stroke-width="5" stroke-linecap="round"/><path d="M35 55c10-4 15-10 18-21" fill="none" stroke="#ffffff88" stroke-width="3" stroke-linecap="round"/></symbol></defs></svg>
@@ -492,7 +493,7 @@ main > #tutorials{margin:0;padding:60px 0}
    <div class="feed-create-types"><span>✎ Text</span><span>▧ Photos</span><span>▶ Videos</span><span>↗ Links</span><span>◉ Public feed</span></div>
    
   </div>
-  <div class="feed-demo-shell" id="publishDemo"><div class="feed-demo-top"><span><span class="feed-demo-led"></span> HOW FEED WORKS</span><button type="button" id="publishReplay">↻ Replay</button></div><div class="publish-demo-stage"><div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div></div><div class="feed-demo-progress publish-progress" aria-hidden="true"><span></span></div></div>
+  <div class="feed-demo-shell" id="publishDemo"><div class="feed-demo-top"><button type="button" id="publishReplay">↻ Replay</button></div><div class="publish-demo-stage"><div class="feed-post-preview" aria-label="Example of a personal post in Feed"><div class="feed-post-top"><span class="feed-post-avatar">S</span><div><strong>Your public profile</strong><small>Just now · Public post</small></div><span>···</span></div><p>Morning walk, fresh ideas. A small moment worth sharing. ☀️</p><div class="feed-post-photo"><span>THE WORLD, YOUR WAY</span></div><div class="feed-post-controls">♡ <span>↗ Share</span> <span>◉ RSS</span></div></div></div><div class="feed-demo-progress publish-progress" aria-hidden="true"><span></span></div></div>
  </div>
  </div>
  <div class="demo-controls" role="group" aria-label="Tutorial controls">
