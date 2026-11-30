@@ -106,6 +106,171 @@ html:not([lang="en"]) .story-query strong{font-size:9px}.story-query strong{whit
 .sw-language-picker select:focus-visible{outline:2px solid #7446d9;outline-offset:2px}
 .nav .sw-language-picker{margin:0}.nav .sw-language-label{display:inline}
 @media(max-width:520px){.nav .sw-language-picker select{max-width:116px;font-size:12px;padding:7px 3px}}
+
+/* Product distinction: preserve the Auction tutorial; give Feed its own voice. */
+.feed-jump{display:flex;flex-wrap:wrap;gap:8px;padding-top:18px;margin-bottom:-40px;position:relative;z-index:1}
+.feed-jump a{border:1px solid #e3d6f1;background:#fff;color:#5e428c;text-decoration:none;padding:9px 13px;border-radius:999px;font-weight:750;font-size:12px}
+.feed-jump a:hover{background:#efe8ff;border-color:#a98cdb}
+.feed-overview{background:#fff;border-top:1px solid #eee7f6;border-bottom:1px solid #eee7f6}
+.feed-product-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.feed-product-card{display:flex;align-items:center;gap:14px;padding:20px;border-radius:17px;border:1px solid #e6deed;background:#faf9fd;color:#302340;text-decoration:none;transition:box-shadow .16s,transform .16s}
+.feed-product-card:hover{box-shadow:0 12px 30px #4c277c1c;transform:translateY(-2px);color:#302340}
+.feed-product-card-accent{background:linear-gradient(130deg,#f3ebff,#fbf8ff);border-color:#d6c3ef}
+.feed-product-card>span:nth-child(2){display:grid;gap:4px;flex:1}
+.feed-product-card strong{font-size:21px;font-weight:800}
+.feed-product-card small{font-size:13px;line-height:1.55;color:#756985}
+.feed-product-symbol{width:53px;height:53px;display:grid;place-items:center;flex:none;border-radius:14px;font-size:32px;font-weight:780}
+.feed-product-auction{background:#e8e1ff;color:#613bb9}
+.feed-product-feed{background:#dac8ff;color:#512aa6}
+.feed-product-arrow{font-size:20px;color:#865bb4}
+.feed-section{background:#f8f6fc}
+.feed-intro-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:33px;align-items:center}
+.feed-section h2{font-size:clamp(29px,3.8vw,48px);line-height:1.1;max-width:640px;margin:12px 0 20px}
+.feed-section h3{font-size:clamp(24px,2.7vw,34px);line-height:1.16;margin:9px 0 16px}
+.feed-section .lede{font-size:16px;line-height:1.7}
+.feed-clarifier{font-size:14px;line-height:1.7;color:#665777;max-width:570px}
+.feed-quick-actions{display:flex;gap:10px;flex-wrap:wrap;margin:23px 0 0}
+.feed-source-panel{border:1px solid #e3d5f4;border-radius:22px;background:#fff;box-shadow:0 20px 55px #4b297218;padding:19px;min-width:0}
+.feed-source-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #eee8f5;padding:0 2px 14px;color:#755692;font-weight:850;font-size:10px;letter-spacing:.11em}
+.feed-source-status{font-size:10px;letter-spacing:0;color:#3d8764;font-weight:750}
+.feed-source-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:15px}
+.feed-brand{display:flex;align-items:center;gap:10px;border:1px solid #f0eaf7;background:#fdfcff;padding:11px 9px;border-radius:13px;min-width:0}
+.feed-brand>img,.feed-rss-icon{width:31px;height:31px;flex:none;object-fit:contain}
+.feed-rss-icon{display:grid;place-items:center;border-radius:8px;background:#ff9c40;color:#fff;font-size:28px;font-weight:800}
+.feed-brand span:not(.feed-rss-icon){display:grid;gap:1px;min-width:0}
+.feed-brand strong{font-size:12px;line-height:1.2;overflow-wrap:anywhere}
+.feed-brand small{color:#8e809b;font-size:10px;line-height:1.3}
+.feed-source-foot{font-size:11px;margin:14px 2px 0;color:#8e809b}
+.feed-share-showcase{display:grid;grid-template-columns:.85fr 1.15fr;align-items:center;gap:42px;margin:74px 0}
+.feed-share-copy>p{font-size:15px;color:#736584;line-height:1.75}
+.feed-share-copy .feed-smallprint{font-size:12px;line-height:1.6}
+.feed-sequence{display:flex;flex-wrap:wrap;gap:7px;margin-top:20px}
+.feed-sequence span{border:1px solid #dcd0f2;border-radius:999px;padding:7px 10px;font-size:11px;color:#634194;font-weight:750;background:#f0eaff}
+.feed-demo-shell{min-width:0;padding:16px;border:1px solid #dfcbf5;border-radius:23px;background:linear-gradient(145deg,#eee4ff,#f9f4ff);box-shadow:0 22px 65px #4c2b751b}
+.feed-demo-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 1px 9px}
+.feed-demo-top>span{display:flex;gap:7px;align-items:center;font-size:10px;color:#6b44b4;font-weight:850;letter-spacing:.1em}
+.feed-demo-led{width:7px;height:7px;background:#9064df;border-radius:100%}
+.feed-demo-top button{font:inherit;font-size:12px;color:#693cab;background:#ffffffbb;border:1px solid #d2bfed;border-radius:9px;padding:6px 10px;font-weight:740;cursor:pointer}
+.feed-demo-top button:hover{background:#fff}
+.feed-demo-stage{position:relative;overflow:hidden;height:405px;border-radius:16px;background:radial-gradient(circle at 70% 20%,#fff 0%,#ece5f8 70%)}
+.feed-demo-scene{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;visibility:hidden;opacity:0}
+.feed-demo-phone{position:relative;height:342px;width:232px;overflow:hidden;border:7px solid #342541;border-radius:28px;background:#fff;color:#292139;box-shadow:0 11px 26px #331d5436;font-size:12px}
+.feed-demo-phone-top{height:25px;padding:4px 16px;display:flex;justify-content:space-between;font-size:10px;font-weight:750;color:#292139}
+.feed-demo-url{height:30px;margin:0 8px;padding:7px 9px;background:#eeeaf3;color:#4b4254;border-radius:8px;font-size:10px;display:flex;align-items:center;justify-content:space-between}
+.feed-demo-newshead{height:53px;display:flex;align-items:center;justify-content:center;gap:5px;border-bottom:1px solid #e3dde7;background:#fff}
+.feed-demo-newshead strong{font-family:Georgia,serif;font-size:21px;letter-spacing:-.05em;color:#191419}
+.feed-demo-newshead small{font-size:7px;letter-spacing:.1em;margin-left:4px;color:#b21220;font-weight:900}
+.feed-demo-newspaper-mark,.feed-demo-follow-icon{display:grid;place-items:center;border-radius:7px;background:#d11b28;color:#fff;width:21px;height:21px;font:bold 17px Georgia,serif}
+.feed-demo-article{padding:14px 13px;display:grid;gap:8px}
+.feed-demo-category{font-size:9px;font-weight:900;letter-spacing:.08em;color:#b11b28}
+.feed-demo-article strong{font:bold 20px/1.12 Georgia,serif}
+.feed-demo-article>span:nth-of-type(2){font:11px/1.35 Georgia,serif;color:#756c74}
+.feed-demo-news-visual{margin-top:5px;height:88px;border-radius:4px;background:linear-gradient(143deg,#87b6c8 2%,#d1e4dc 37%,#d7c09a 38%,#e0a267 72%,#806875);display:grid;place-items:end start;padding:8px}
+.feed-demo-news-visual span{font-size:10px;font-weight:850;color:#fff;letter-spacing:.12em}
+.feed-demo-browser-actions{position:absolute;bottom:0;left:0;right:0;height:35px;background:#f5f2f7;display:flex;align-items:center;justify-content:space-around;font-size:16px}
+.feed-demo-share-highlight{display:flex;align-items:center;gap:3px;border-radius:8px;background:#e4d7ff;color:#6837be;padding:4px 7px;font-size:17px;font-weight:800}
+.feed-demo-share-highlight small{font-size:10px}
+.feed-demo-sharesheet{position:absolute;bottom:0;left:0;right:0;height:214px;padding:10px 13px 15px;border-radius:17px 17px 0 0;background:#f4f1f8;box-shadow:0 -8px 26px #27143a25;display:grid;gap:8px;align-content:start}
+.feed-demo-grabber{margin:0 auto 2px;width:37px;height:4px;background:#c7bdd0;border-radius:4px}
+.feed-demo-sharesheet>strong{font-size:15px}
+.feed-demo-link{font-size:10px;padding:8px;background:#fff;border:1px solid #e9e1ef;border-radius:7px;color:#60546d}
+.feed-demo-apps{display:flex;justify-content:space-around;align-items:center;gap:12px;margin-top:4px}
+.feed-demo-other-app,.feed-demo-target{width:65px;display:grid;justify-items:center;gap:5px;line-height:1}
+.feed-demo-other-app{font-size:24px;color:#6c5a85}
+.feed-demo-other-app small,.feed-demo-target small{font-size:9px;color:#514660}
+.feed-demo-target{border:2px solid #8e63e2;border-radius:12px;background:#e9ddff;padding:6px 3px}
+.feed-demo-target img{border-radius:8px}
+.feed-demo-appbar{height:49px;display:flex;align-items:center;justify-content:space-around;background:#7545dd;color:#fff;font-weight:850;font-size:17px}
+.feed-demo-appsymbol{font-size:25px}
+.feed-demo-follow-title{font-size:17px;font-weight:820;margin:22px 14px 13px}
+.feed-demo-follow-url{font-size:10px;padding:11px;margin:0 12px;border:1px solid #d9c9e8;border-radius:9px;color:#5e4974;display:flex;justify-content:space-between;gap:5px}
+.feed-demo-follow-url span{color:#44905c;font-weight:900}
+.feed-demo-follow-result{display:flex;align-items:center;gap:7px;margin:14px 11px;padding:10px 7px;border-radius:10px;background:#f1fff5;border:1px solid #ccebd2}
+.feed-demo-follow-result .feed-demo-follow-icon{width:26px;height:26px;flex:none}
+.feed-demo-follow-result>div:nth-child(2){display:grid;gap:2px;min-width:0}
+.feed-demo-follow-result strong{font-size:10px}
+.feed-demo-follow-result small{font-size:9px;color:#66656d}
+.feed-demo-follow-result>b{font-size:9px;color:#368347;white-space:nowrap;margin-left:auto}
+.feed-demo-feedstory{margin:15px 13px;display:grid;gap:7px}
+.feed-demo-feedstory>span{font-size:9px;letter-spacing:.1em;color:#835cb9;font-weight:850}
+.feed-demo-feedstory strong{font-size:13px}
+.feed-demo-feedstory>div{height:9px;border-radius:5px;background:#ece6f2}
+.feed-demo-feedstory>div:last-child{width:63%}
+.feed-demo-nav{position:absolute;bottom:0;left:0;right:0;height:32px;display:flex;align-items:center;justify-content:space-around;background:#f6f3fa;font-size:10px;color:#695a7c}
+.feed-demo-nav span{font-weight:800;color:#7244cb}
+.feed-demo-step{color:#6b5191;font-size:11px;font-weight:750}
+.feed-demo-progress{height:4px;margin-top:13px;background:#e0d2f3;border-radius:5px;overflow:hidden}
+.feed-demo-progress>span{display:block;width:0;height:100%;border-radius:5px;background:#8151d8}
+.feed-demo-disclaimer{margin:10px 2px 0;color:#836f97;text-align:center;font-size:11px}
+.feed-demo-shell.feed-demo-playing .feed-demo-news{animation:sw-feed-news 16s linear infinite}
+.feed-demo-shell.feed-demo-playing .feed-demo-share{animation:sw-feed-share 16s linear infinite}
+.feed-demo-shell.feed-demo-playing .feed-demo-added{animation:sw-feed-added 16s linear infinite}
+.feed-demo-shell.feed-demo-playing .feed-demo-progress>span{animation:sw-feed-progress 16s linear infinite}
+@keyframes sw-feed-news{0%,2%{opacity:0;visibility:hidden;transform:translateY(12px)}6%,29%{opacity:1;visibility:visible;transform:none}35%,100%{opacity:0;visibility:hidden}}
+@keyframes sw-feed-share{0%,29%{opacity:0;visibility:hidden;transform:translateY(14px)}36%,63%{opacity:1;visibility:visible;transform:none}69%,100%{opacity:0;visibility:hidden}}
+@keyframes sw-feed-added{0%,63%{opacity:0;visibility:hidden;transform:scale(.97)}71%,98%{opacity:1;visibility:visible;transform:none}100%{opacity:0;visibility:hidden}}
+@keyframes sw-feed-progress{0%{width:0}100%{width:100%}}
+.feed-create{display:grid;grid-template-columns:1.05fr .95fr;align-items:center;gap:42px;margin:75px 0;background:#fff;border:1px solid #e8dfef;border-radius:25px;padding:35px}
+.feed-create-content p{color:#746685;font-size:15px;line-height:1.75}
+.feed-create-types{display:flex;gap:7px;flex-wrap:wrap;margin:23px 0}
+.feed-create-types span{padding:8px 10px;font-size:12px;border-radius:9px;border:1px solid #e7dafa;background:#f5efff;font-weight:700;color:#633f96}
+.feed-post-preview{padding:21px;background:#fdfcff;border-radius:18px;border:1px solid #e6dcef;box-shadow:0 14px 45px #37225814;min-width:0}
+.feed-post-top{display:flex;align-items:center;gap:10px}
+.feed-post-avatar{width:38px;height:38px;border-radius:50%;background:#7446d9;color:#fff;display:grid;place-items:center;font-weight:850}
+.feed-post-top>div{display:grid;gap:1px;flex:1}
+.feed-post-top strong{font-size:13px}
+.feed-post-top small{font-size:11px;color:#887994}
+.feed-post-top>span:last-child{font-size:21px;color:#78628d}
+.feed-post-preview>p{font-size:13px;line-height:1.5;color:#51445e}
+.feed-post-photo{height:180px;border-radius:13px;background:radial-gradient(ellipse at 75% 20%,#fae09b 0%,transparent 35%),linear-gradient(145deg,#6e8aa2 0%,#acc2a3 40%,#dcc7a5 41%,#bd9b78 70%,#76658e 100%);display:flex;align-items:flex-end;padding:16px}
+.feed-post-photo span{letter-spacing:.15em;font-size:12px;color:#fff;font-weight:850;text-shadow:0 1px 4px #473855}
+.feed-post-controls{display:flex;gap:20px;margin-top:13px;color:#786b8b;font-size:13px}
+.feed-post-controls span:last-child{margin-left:auto}
+.feed-principles{padding-top:8px}
+.feed-principles>h3{max-width:700px}
+.feed-principle-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-top:25px}
+.feed-principle-grid article{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0;border:1px solid #e6dcec;border-radius:17px;background:#fff;padding:19px}
+.feed-principle-grid article>span{font-size:28px;color:#7347c4}
+.feed-principle-grid article strong{font-size:16px;line-height:1.3}
+.feed-principle-grid article p{margin:0;color:#736583;font-size:13px;line-height:1.65;flex:1}
+.feed-feature-label{font-size:10px;line-height:1.4;color:#7858aa;font-weight:800;border-top:1px solid #eee7f6;padding-top:10px}
+@media(max-width:950px){
+ .feed-intro-grid,.feed-share-showcase,.feed-create{grid-template-columns:1fr;gap:24px}
+ .feed-intro-grid{align-items:stretch}
+ .feed-source-panel{max-width:700px}
+ .feed-share-showcase{margin:60px 0}
+ .feed-demo-shell{max-width:600px;width:100%;margin:auto}
+ .feed-create{margin:55px 0}
+ .feed-principle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+ .feed-jump{margin-bottom:-30px;padding-top:12px}
+ .feed-jump a{font-size:11px;padding:8px 10px}
+ .feed-product-pair{grid-template-columns:1fr}
+ .feed-section{padding:47px 0}
+ .feed-section h2{font-size:30px}
+ .feed-source-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .feed-brand{padding:8px 7px;gap:6px}
+ .feed-brand>img,.feed-rss-icon{width:25px;height:25px}
+ .feed-brand strong{font-size:11px}
+ .feed-brand small{font-size:9px}
+ .feed-source-panel{padding:13px}
+ .feed-share-showcase{margin:44px 0}
+ .feed-demo-stage{height:390px}
+ .feed-demo-phone{height:325px}
+ .feed-create{padding:20px;margin:40px 0}
+ .feed-post-preview{padding:15px}
+ .feed-principle-grid{grid-template-columns:1fr}
+ .feed-principle-grid article{gap:7px}
+}
+@media(prefers-reduced-motion:reduce){
+ .feed-demo-shell.feed-demo-playing .feed-demo-scene,.feed-demo-shell.feed-demo-playing .feed-demo-progress>span{animation:none!important}
+ .feed-demo-shell .feed-demo-scene{visibility:hidden;opacity:0}
+ .feed-demo-shell .feed-demo-added{visibility:visible;opacity:1;transform:none}
+ .feed-demo-shell .feed-demo-progress>span{width:100%}
+ .feed-product-card{transition:none}
+}
+
 </style><script src="/i18n.js"></script><script defer src="/passkeys.js"></script></head>
 <body><header class="top"><div class="wrap bar"><a class="brand" href="/"><img src="/icon.svg" alt="" width="43" height="43">SecondWatch</a><nav class="nav" aria-label="Site navigation"><a href="#how">How it works</a><a href="#desktop">Desktop</a><a href="#mobile">Mobile</a><a href="#social">Feed</a><!--NAV_ACTION--></nav></div></header>
 <main><div class="wrap feed-jump" aria-label="SecondWatch sections"><a href="#how">⌕ Auction · Watch Vinted searches</a><a href="#social">◉ Feed · Follow news &amp; creators</a></div><section class="wrap hero"><div><h1>Your saved searches.<br>One place to watch.</h1><p>Find what you're looking for on Vinted, copy the search URL, and let SecondWatch keep an eye on new listings. Your searches follow your account across devices.</p><div class="hero-actions"><!--HERO_ACTIONS--><a href="#how" class="button secondary">See how it works ↓</a></div><p class="tiny">Independent tool · Not affiliated with Vinted</p></div><div class="hero-visual story-shell" id="story" aria-label="Animated story: searching for blue running shoes on the fictional eVay marketplace, sharing the search with SecondWatch from the browser menu, and finding blue shoes a few days later.">
@@ -262,6 +427,10 @@ const story=document.getElementById('story');
 function replayStory(){story.classList.remove('story-playing');void story.offsetWidth;story.classList.add('story-playing')}
 story.classList.add('story-playing');
 document.getElementById('storyReplay').addEventListener('click',replayStory);
+const feedDemo=document.getElementById('feedDemo');
+function replayFeedDemo(){feedDemo.classList.remove('feed-demo-playing');void feedDemo.offsetWidth;feedDemo.classList.add('feed-demo-playing')}
+if(feedDemo){replayFeedDemo();document.getElementById('feedDemoReplay').addEventListener('click',replayFeedDemo)}
+
 if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 </script>
 </body></html>
