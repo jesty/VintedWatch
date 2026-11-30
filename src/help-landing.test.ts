@@ -109,3 +109,5 @@ test('tutorial animations pause and resume on stage activation without restartin
 test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['home.html','help.html','social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
 
 test('Help omits direct follow and legacy recovery action links',async()=>{const html=await help();assert.doesNotMatch(html,/href="\/social\/follow"/);const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');assert.match(server,/!isHelp&&\(providers.google\|\|providers.facebook\)/);});
+
+test("Vinted brand icon appears in both public templates",async()=>{for(const html of [await home(),await help()])assert.match(html,/aria-label="Vinted logo"/);});
