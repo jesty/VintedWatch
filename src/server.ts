@@ -260,7 +260,7 @@ async function main(){ensureAuthConfig();
    const pairId=String(input.id||''),secret=String(input.secret||'');
    const owner=linkRegistrationOwner(pairId,secret,false);
    try{
-    const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON);
+    const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON,typeof input.name==='string'?input.name:undefined);
     finishDeviceLink(pairId,secret);
     passkeySignIn(res,{...owner,credentialId});
     json(res,201,{ok:true});return;
