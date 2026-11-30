@@ -47,3 +47,17 @@ test('device onboarding browser script parses and never puts the private pairing
  assert.match(page,/120-second/);
  assert.match(page,/id="code"/);
 });
+
+test('synced credential pairing requires approved-account-only authentication',async()=>{
+ const app=await readFile(new URL('../web/device-link.js',import.meta.url),'utf8');
+ const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
+ const passkeys=await readFile(new URL('./passkeys.ts',import.meta.url),'utf8');
+ assert.match(app,/InvalidStateError/);
+ assert.match(app,/\/api\/devices\/link\/existing\/options/);
+ assert.match(app,/navigator\.credentials\.get/);
+ assert.match(app,/allowCredentials:options\.allowCredentials\.map/);
+ assert.match(server,/authenticationOptions\(res,owner\.id\)/);
+ assert.match(server,/verifyAuthentication\(req,res,input\.credential as AuthenticationResponseJSON,owner\.id\)/);
+ assert.match(passkeys,/approvedAccountId&&key\.userId!==approvedAccountId/);
+ assert.match(server,/typeof input\.name==='string'\?input\.name:undefined/);
+});
