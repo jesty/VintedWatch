@@ -1,8 +1,9 @@
 import {createHmac, randomBytes, timingSafeEqual, createHash} from 'node:crypto';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import {OAuth2Client} from 'google-auth-library';
+import {newSession,activeSession,legacySession,revokeCurrentSession} from './device-sessions.js';
 
-export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string};
+export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string;sessionId?:string};
 export const LOCAL_USER_ID='u_'+createHash('sha256').update('vinted-watch:single-user-local').digest('hex').slice(0,40);
 export function guestMode(){return !Object.values(providers).some(x=>x.clientId&&x.secret)&&!(publicUrl&&secret)}
 export function localIdentity():Identity{return {id:LOCAL_USER_ID,name:'Local user',provider:'local'}}
@@ -25,12 +26,31 @@ function decode<T>(token?:string):T|null{if(!token)return null;const pos=token.l
 function cookies(req:IncomingMessage):Record<string,string>{return Object.fromEntries((req.headers.cookie||'').split(';').map(x=>x.trim()).filter(x=>x.includes('=')).map(x=>{const i=x.indexOf('=');return [x.slice(0,i),x.slice(i+1)]}))}
 function setCookie(res:ServerResponse,name:string,value:string,maxAge:number){const parts=[`${name}=${value}`,'Path=/','HttpOnly','SameSite=Lax',`Max-Age=${maxAge}`];if(secure)parts.push('Secure');res.appendHeader('Set-Cookie',parts.join('; '));}
 function expire(res:ServerResponse,name:string){const parts=[`${name}=`,'Path=/','HttpOnly','SameSite=Lax','Max-Age=0'];if(secure)parts.push('Secure');res.appendHeader('Set-Cookie',parts.join('; '));}
-export function session(req:IncomingMessage):Identity|null{const decoded=decode<Identity&{exp:number}>(cookies(req)[cookieName]);if(!decoded||decoded.exp<Date.now()||!['google','facebook','passkey'].includes(decoded.provider)||!/^u_[a-f0-9]{40}$/.test(decoded.id))return null;return {id:decoded.id,name:decoded.name,provider:decoded.provider,...(decoded.provider==='passkey'&&typeof decoded.credentialId==='string'?{credentialId:decoded.credentialId}:{})}}
-export function logout(res:ServerResponse){expire(res,cookieName);}
+export function session(req:IncomingMessage,res?:ServerResponse):Identity|null{
+ const token=cookies(req)[cookieName];
+ const decoded=decode<Identity&{exp:number;sid?:string}>(token);
+ if(!decoded||decoded.exp<Date.now()||!['google','facebook','passkey'].includes(decoded.provider)||!/^u_[a-f0-9]{40}$/.test(decoded.id))return null;
+ const record=decoded.sid?activeSession(decoded.id,decoded.sid):token&&res?legacySession(decoded.id,token,decoded.provider,req,decoded.exp,decoded.credentialId):null;
+ if(!record)return null; // A revoked session must never be recreated.
+ if(!decoded.sid&&res)setCookie(res,cookieName,encode({...decoded,sid:record.id}),Math.max(1,Math.floor((decoded.exp-Date.now())/1000)));
+ return {id:decoded.id,name:decoded.name,provider:decoded.provider,
+  ...(decoded.provider==='passkey'&&typeof decoded.credentialId==='string'?{credentialId:decoded.credentialId}:{}),
+  sessionId:record.id};
+}
+export function logout(res:ServerResponse,req?:IncomingMessage){
+ if(req){
+  const token=cookies(req)[cookieName];
+  const decoded=decode<Identity&{sid?:string}>(token);
+  if(decoded?.id&&decoded.sid)revokeCurrentSession(decoded.id,decoded.sid);
+ }
+ expire(res,cookieName);
+}
 /** An already-verified WebAuthn credential signs in to its original account. */
-export function passkeySignIn(res:ServerResponse,identity:Identity){
+export function passkeySignIn(res:ServerResponse,identity:Identity,req:IncomingMessage){
  if(identity.provider!=='passkey'||!/^u_[a-f0-9]{40}$/.test(identity.id))throw Error('Invalid passkey identity');
- setCookie(res,cookieName,encode({...identity,exp:Date.now()+30*86400_000}),30*86400);
+ const exp=Date.now()+30*86400_000;
+ const record=newSession(identity.id,identity.provider,req,exp,identity.credentialId);
+ setCookie(res,cookieName,encode({...identity,sid:record.id,exp}),30*86400);
 }
 export function oauthStart(provider:'google'|'facebook',res:ServerResponse):string{
  const p=providers[provider];if(!p.clientId||!p.secret)throw Error(`${provider} login is not configured`);
@@ -70,7 +90,9 @@ export async function oauthFinish(provider:'google'|'facebook',req:IncomingMessa
  }
  const id='u_'+createHash('sha256').update(`${provider}:${subject}`).digest('hex').slice(0,40);
  const identity:Identity={id,name:String(name).slice(0,100),provider};
- setCookie(res,cookieName,encode({...identity,exp:Date.now()+30*86400_000}),30*86400);
+ const exp=Date.now()+30*86400_000;
+ const record=newSession(identity.id,provider,req,exp);
+ setCookie(res,cookieName,encode({...identity,sid:record.id,exp}),30*86400);
  return identity;
 }
 export function configuredProviders(){return Object.fromEntries(Object.entries(providers).map(([k,p])=>[k,!!p.clientId&&!!p.secret]))}
