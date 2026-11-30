@@ -123,6 +123,9 @@ function App(){
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
  const [filter,setFilter]=useState<'all'|'feed'|'auction'>('all');
+ const [visibleCount,setVisibleCount]=useState(40);
+ const timelineEnd=useRef<HTMLDivElement>(null);
+ useEffect(()=>{setVisibleCount(40)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
  const [showProfileQr,setShowProfileQr]=useState(false);
  const [showScanner,setShowScanner]=useState(false);
@@ -199,22 +202,39 @@ function App(){
  const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
- const reload=useCallback(async()=>{
+ const refreshVersion=useRef(0);
+ const reload=useCallback(async(background=false)=>{
+  const version=++refreshVersion.current;
   try{
    const next=await api<SocialState>('state');
-   setState(next);setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link);
+   if(version!==refreshVersion.current)return;
+   setState(next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
    try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
-   setOffline(false);setError('');
+   setOffline(false);if(!background)setError('');
   }catch(e){
-   setOffline(true);
+   if(version!==refreshVersion.current)return;
+   setOffline(true);if(background)return;
    try{
     const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
     if(cached?.feeds&&cached?.profile){setState(cached);setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
     else setError((e as Error).message);
    }catch{setError((e as Error).message)}
-  }finally{setLoading(false)}
+  }finally{if(version===refreshVersion.current)setLoading(false)}
  },[cacheKey]);
  useEffect(()=>{void reload()},[reload]);
+ useEffect(()=>{
+  if(!['/social','/social/','/social/settings'].includes(page)&&!page.startsWith('/social/f/'))return;
+  if(working||viewer)return;
+  let busy=false;const refresh=async()=>{if(busy||document.hidden)return;busy=true;try{await reload(true)}finally{busy=false}};
+  const timer=setInterval(()=>void refresh(),15000);
+  const onVisible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',onVisible);
+  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)};
+ },[page,working,viewer,reload]);
+ useEffect(()=>{
+  if('serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
+  const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',location.pathname)}
+  try{const pending=sessionStorage.getItem('secondwatch-pending-feed-share')||sessionStorage.getItem('vinted-watch-pending-share');if(pending){sessionStorage.removeItem('secondwatch-pending-feed-share');sessionStorage.removeItem('vinted-watch-pending-share');if(!params.has('add'))location.replace('/social/follow?'+new URLSearchParams({add:pending}).toString())}}catch{}
+ },[]);
 
  // The form, QR scanner and PWA share all enter this same decision flow.
  const followLink=useCallback(async(raw:string,note='',displayName='')=>{
@@ -287,7 +307,8 @@ function App(){
  const visible=(feed:Feed)=>activeFeed?feed.slug===activeFeed:filter==='all'||(filter==='auction'?feed.type==='auction':feed.type!=='auction');
  const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):feed.items.slice(0,3)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
- const timeline=useMemo(()=>state?.timeline.map(x=>({feed:feeds.find(f=>f.slug===x.feedSlug),item:x.item})).filter((x):x is {feed:Feed;item:Entry}=>!!x.feed).filter(x=>visible(x.feed))||[],[state,activeFeed,filter]);
+ const timeline=useMemo(()=>feeds.filter(visible).flatMap(feed=>feed.items.map(item=>({feed,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feed.slug.localeCompare(b.feed.slug)||a.item.id.localeCompare(b.item.id)),[state,activeFeed,filter]);
+ useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
  const saveAvatar=async(photo:File)=>{
@@ -340,7 +361,6 @@ function App(){
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      <strong>SecondWatch</strong>
-     <a href="/">⌕ {t('Auction')}</a>
      <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Feed')}</button>
      <div className="sw-menu-divider"/>
      <strong>{t('Settings')}</strong>
@@ -372,14 +392,15 @@ function App(){
     {!activeFeed&&<div className="sw-stories">
       {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>setViewer({feeds:stories,start:i})} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.image} alt={f.name}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
      </div>}
-    {activeFeed&&<div className="sw-filterbar"><button onClick={()=>setActiveFeed(null)}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
+    {activeFeed&&<div className="sw-filterbar"><button onClick={()=>nav('/social')}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
     {timeline.length===0&&<div className="sw-empty">{t('No posts yet')}</div>}
-    <div className="sw-timeline">{timeline.map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
+    <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
      {feed.type==='auction'?<AuctionCarousel item={item}/>:<>{item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
      <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div></>}
     </article>)}</div>
+    {visibleCount<timeline.length&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" onClick={()=>setVisibleCount(n=>n+40)}>{t('Load more')}</button></div>}
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
@@ -430,7 +451,6 @@ function App(){
    </>}
    {section==='devices'&&<Devices t={t}/>}
    {state&&section==='settings'&&<>
-    <div className="sw-card sw-settings-profile-link"><h2>{t('My profile')}</h2><p>{t('Manage your public profile and publications.')}</p><button className="sw-primary" onClick={()=>nav('/social/me')}>{t('View my profile')}</button></div>
     <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error}})} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
     <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error}))} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})}/>
    </>}
@@ -453,7 +473,7 @@ function App(){
     </div>
    </div>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
-  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}</footer>
+  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}<p>{t('Independent service · Not affiliated with Vinted')}</p></footer>
  </div>;
 }
 const root=document.getElementById('social-root');

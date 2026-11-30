@@ -519,7 +519,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)).slice(0,300)});return true;
+   send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='profile'){
    const input=await body(req);
