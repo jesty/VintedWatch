@@ -6,7 +6,7 @@ import LinkPreview from './link-preview';
 
 type Entry={id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Entry[];avatar?:string;error?:string};
-type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string};
+type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
