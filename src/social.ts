@@ -14,10 +14,10 @@ import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
-type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video';createdAt:string;updatedAt:string};
+type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[]};
-type Item={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
+type Item={id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
@@ -168,7 +168,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
-function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind}))}
+function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),externalUrl:p.link||undefined,publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind}))}
 function atomDate(s:string){return new Date(s).toUTCString()}
 async function atomicText(path:string,content:string){
  await mkdir(dirname(path),{recursive:true,mode:0o700});
@@ -527,14 +527,46 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='POST'&&path==='posts'){
    const input=await body(req);const type=input.type==='story'?'story':'post';
    const text=clean(input.text,5000),title=clean(input.title,200);
-   if(!text&&!title&&!validMedia(input.image))throw Error('Post cannot be empty');
-   const post:Post={id:randomUUID(),type,title,text,image:validMedia(input.image),link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':'image',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+   if(!text&&!title&&!validMedia(input.image)&&!validMedia(input.link))throw Error('Post cannot be empty');
+   const post:Post={id:randomUUID(),type,title,text,image:validMedia(input.image),link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':input.mediaKind==='file'?'file':'image',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
    await mutate(id,identity,user=>{user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
    send(res,201,{post});return true;
   }
   if(method==='DELETE'&&path.startsWith('posts/')){
    const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
    send(res,200,{ok:true});return true;
+  }
+  if(method==='POST'&&path==='preview'){
+   const input=await body(req);
+   const target=clean(input.url,2048);
+   await assertPublicUrl(target);
+   const u=new URL(target);
+   let title='',description='',image='';
+   try{
+    const html=await readHttp(target,500_000);
+    const tags=html.match(/<meta\b[^>]*>/gi)||[];
+    const attr=(tag:string,key:string)=>{
+     const v=new RegExp('(?:^|\s)'+key+'\s*=\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\s>]+))','i').exec(tag);
+     return v?.[1]||v?.[2]||v?.[3]||'';
+    };
+    for(const tag of tags){
+     const key=(attr(tag,'property')||attr(tag,'name')).toLowerCase();
+     const value=decodeHtmlEntities(attr(tag,'content')).trim();
+     if(key==='og:title'&&!title)title=clean(value,180);
+     if(key==='og:description'&&!description)description=clean(value,500);
+     if(key==='og:image'&&!image)image=value;
+     if(key==='twitter:image'&&!image)image=value;
+    }
+    if(!title)title=clean(decodeHtmlEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]||'').replace(/<[^>]+>/g,''),180);
+   }catch{}
+   if(image){
+    try{
+     const thumb=new URL(image,target);
+     if(!['http:','https:'].includes(thumb.protocol)||thumb.username||thumb.password)image='';
+     else image=thumb.href;
+    }catch{image=''}
+   }
+   send(res,200,{url:target,title:title||u.hostname,description,image,host:u.hostname});return true;
   }
   if(method==='POST'&&path==='discover'){
    const input=await body(req);
