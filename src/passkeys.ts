@@ -169,7 +169,7 @@ export async function finishStandaloneRegistration(req:IncomingMessage,res:Serve
  };
  keys.push(record);
  try{await persist()}catch(error){const index=keys.indexOf(record);if(index>=0)keys.splice(index,1);throw error}
- return {id:pending.userId,name:userName,provider:'passkey'};
+ return {id:pending.userId,name:userName,provider:'passkey',credentialId:credential.id};
 }
 export async function authenticationOptions(res:ServerResponse,approvedAccountId?:string){
  const keys=approvedAccountId?(await load()).filter(k=>k.userId===approvedAccountId):[];
