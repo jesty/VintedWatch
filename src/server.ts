@@ -206,8 +206,8 @@ async function main(){ensureAuthConfig();
    const search=getSharedVintedSearch(shared.params);
    const link=getSharedWebLink(shared.params);
    const note=sharedPostText(shared.params);
-   if(!shared.file&&search){redirect(res,'/?add='+encodeURIComponent(search));return}
-   if(!shared.file&&link&&isVintedLink(link)){redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));return}
+   if(search){redirect(res,'/?add='+encodeURIComponent(search));return}
+   if(link&&isVintedLink(link)){redirect(res,'/?shareError='+encodeURIComponent('Share a Vinted catalog or brand search, not an item page'));return}
    if(!shared.file&&link){redirect(res,'/social/follow?'+new URLSearchParams({add:link,...(note?{note}:{})}).toString());return}
    if(shared.file){
     const token=stashSharedFile(identity.id,shared.file);
