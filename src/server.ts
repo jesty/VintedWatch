@@ -132,18 +132,18 @@ function socialHtml(res:ServerResponse,content:string){
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
-function helpPage(template:string,identity:Identity|null):string{
+function helpPage(template:string,identity:Identity|null,isHelp=false):string{
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
  const signin=[
   '<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>',
   '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
   '<a class="button secondary" href="/devices/add">📱 Add this device</a>',
-  providers.google||providers.facebook?'<a class="legacy-recovery-link" href="/auth/recover">Recover an existing account</a>':''
+  !isHelp&&(providers.google||providers.facebook)?'<a class="legacy-recovery-link" href="/auth/recover">Recover an existing account</a>':''
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
- const nav=signedIn?'<a href="/" class="button small">My feed</a>':'<a href="#get-started" class="button small">Sign in</a>';
+ const nav=signedIn?'<a href="/" class="button small">My feed</a>':`<a href="${isHelp?'#account':'#get-started'}" class="button small">Sign in</a>`;
  return template.replace('<!--NAV_ACTION-->',nav)
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
@@ -377,7 +377,7 @@ async function main(){ensureAuthConfig();
    }
    if(await handleSocial(req,res,url,identity,auctions))return;
   }
-  if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity));return}
+  if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity,true));return}
   if(req.method==='GET'&&['/','/auction','/auctions','/index.html'].includes(url.pathname)){if(!identity){
     // Preserve a validated share across a Google/Facebook OAuth redirect in the same window.
     const pending=url.searchParams.get('add');
