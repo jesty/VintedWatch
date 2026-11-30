@@ -32,7 +32,12 @@
   return {id:cred.id,rawId:encode(cred.rawId),type:cred.type,
    authenticatorAttachment:cred.authenticatorAttachment||undefined,
    clientExtensionResults:cred.getClientExtensionResults(),
-   response:{clientDataJSON:encode(response.clientDataJSON),attestationObject:encode(response.attestationObject),transports:response.getTransports?.()||[]}
+   response:response.attestationObject?{
+    clientDataJSON:encode(response.clientDataJSON),attestationObject:encode(response.attestationObject),transports:response.getTransports?.()||[]
+   }:{
+    clientDataJSON:encode(response.clientDataJSON),authenticatorData:encode(response.authenticatorData),
+    signature:encode(response.signature),userHandle:response.userHandle?encode(response.userHandle):undefined
+   }
   };
  }
  function reset(){
