@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {Script} from 'node:vm';
 import {
  startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,
  finishDeviceLink,resetDeviceLink
@@ -34,4 +36,14 @@ test('existing account linking requires explicit device-side warning and prevent
  const own=startDeviceLink(alice.id);
  assert.throws(()=>approveDeviceLink(own.id,alice),/already signed in/);
  assert.equal(deviceLinkStatus(own.id,own.secret).status,'pending');
+});
+
+test('device onboarding browser script parses and never puts the private pairing secret in a URL',async()=>{
+ const code=await readFile(new URL('../web/device-link.js',import.meta.url),'utf8');
+ assert.doesNotThrow(()=>new Script(code,{filename:'device-link.js'}));
+ assert.ok(code.includes("'/api/devices/status'"));
+ assert.ok(!code.includes("'/api/devices/status?'"));
+ const page=await readFile(new URL('../web/device-add.html',import.meta.url),'utf8');
+ assert.match(page,/30-second/);
+ assert.match(page,/id="code"/);
 });
