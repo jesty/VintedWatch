@@ -10,7 +10,7 @@ SecondWatch's GitHub Actions workflow publishes OCI/Docker images to **GitHub Co
 
 | Tag | Meaning |
 | --- | --- |
-| `ghcr.io/jesty/secondwatch:feature` | Development snapshot from `feature/social-react-integration`, subject to change |
+| `ghcr.io/jesty/secondwatch:main` | Continuous snapshot from the `main` branch, subject to change |
 | `ghcr.io/jesty/secondwatch:sha-<short-git-sha>` | Specific published source commit |
 | `ghcr.io/jesty/secondwatch:1.2.3` | Stable, version-tagged release once `v1.2.3` is published |
 | `ghcr.io/jesty/secondwatch:latest` | Only updated when a `v*` release is tagged; not updated on feature pushes |
@@ -37,7 +37,7 @@ You **must** expose the service through an **HTTPS reverse proxy or a hosting pl
 ## Download and run (for an existing TLS reverse proxy)
 
 ```bash
-docker pull ghcr.io/jesty/secondwatch:feature
+docker pull ghcr.io/jesty/secondwatch:main
 
 docker volume create secondwatch_data
 docker run -d --name secondwatch --restart unless-stopped \
@@ -49,17 +49,17 @@ docker run -d --name secondwatch --restart unless-stopped \
   -e WATCH_DATA_DIR=/data \
   -e OPEN_BROWSER=0 \
   -v secondwatch_data:/data \
-  ghcr.io/jesty/secondwatch:feature
+  ghcr.io/jesty/secondwatch:main
 ```
 
 Replace the example domain and secret. Route `https://secondwatch.example.com` to `http://127.0.0.1:3000` through Caddy, Traefik, Nginx or your hosting provider's HTTPS proxy. **Do not** expose port 3000 publicly without HTTPS. A persistent volume is required; application data inside a temporary container will be lost on redeploy.
 
 ### Public package visibility on GitHub (owner action)
 
-1. Let [Publish SecondWatch Docker image](../.github/workflows/publish-container.yml) finish successfully on the feature branch or a version tag.
+1. Let [Publish SecondWatch Docker image](../.github/workflows/publish-container.yml) finish successfully on `main` or a version tag.
 2. Open **GitHub → profile → Packages → secondwatch → Package settings**.
 3. In **Danger Zone → Change package visibility**, choose **Public** and confirm. This changes **the container package**, not the GitHub repository visibility.
-4. Verify anonymously (in a terminal without a `docker login ghcr.io` session): `docker pull ghcr.io/jesty/secondwatch:feature`.
+4. Verify anonymously (in a terminal without a `docker login ghcr.io` session): `docker pull ghcr.io/jesty/secondwatch:main`.
 
 See [GitHub: package visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility). Once public, anyone can pull the image anonymously on the supported architecture. The package is independently configurable from the source repository.
 
@@ -74,6 +74,6 @@ All hosting services run **independent user accounts and data**; image updates w
 
 ### Release and licensing notes
 
-The currently developed application lives on `feature/social-react-integration`; the `feature` image will not be a stable release. Do not tag `:latest` from feature snapshots. Once a tested version is intentionally released, publish a version tag (for example `v1.0.0`) and verify the corresponding image.
+The current application lives on `main`; the `:main` image is a continuously updated snapshot rather than a stable release. Do not tag `:latest` from ordinary `main` pushes. Once a tested version is intentionally released, publish a version tag (for example `v1.0.0`) and verify the corresponding image.
 
 The repository does not yet include a top-level **LICENSE** file. Publishing an image does not by itself grant open-source redistribution rights. Before announcing an open-source release, the project owner should deliberately choose a license and confirm all source/dependencies and redistribution notices are appropriate.
