@@ -367,10 +367,6 @@ function App(){
     <button type="button" className="sw-icon-btn" onClick={()=>quickCameraInput.current?.click()} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
-     <strong>SecondWatch</strong>
-     <button className="selected sw-menu-social" onClick={()=>nav('/social')}><svg aria-hidden="true" focusable="false" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg> {t('Feed')}</button>
-     <div className="sw-menu-divider"/>
-     <strong>{t('Settings')}</strong>
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <label className="sw-theme-toggle">
