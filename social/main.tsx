@@ -5,21 +5,23 @@ import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
+import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
+import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/feed-algorithm';
 
 type Entry={slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
-type Feed={checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
+type Feed={watchId?:string;checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
 async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
-function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void}){
+function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,onPriority}:{heading:string;searchLabel:string;empty:string;rows:{id:string;name:string;url:string;extra?:string;last?:string;next?:string;error?:string;priority?:Priority}[];working:boolean;onEdit:(id:string,name:string)=>void;onRemove:(id:string)=>void;onPriority:(id:string,value:Priority)=>void}){
  const [query,setQuery]=useState('');const [errorsOnly,setErrorsOnly]=useState(false);const [editing,setEditing]=useState<string|null>(null);const [name,setName]=useState('');
  const errorCount=rows.filter(row=>row.error).length;
  const filtered=rows.filter(row=>(!errorsOnly||!errorCount||row.error)&&[row.name,row.url,row.extra,row.error].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).sort((a,b)=>Number(Boolean(b.error))-Number(Boolean(a.error)));
- return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
+ return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
-type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
@@ -70,12 +72,12 @@ function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;
  useEffect(()=>setFailed(false),[src]);
  return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={src} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:blankOnError?null:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
 }
-function AuctionCarousel({item}:{item:Entry}){
+function AuctionCarousel({item,onShare}:{item:Entry;onShare:(item:Entry)=>void}){
  const slides=item.slides||[item];
  const rail=useRef<HTMLDivElement>(null);
  const [index,setIndex]=useState(0);
  const move=(n:number)=>{const el=rail.current;if(el)el.scrollTo({left:el.clientWidth*n,behavior:'smooth'})};
- return <div className="sw-auction-carousel"><div className="sw-auction-rail" ref={rail} onScroll={e=>{const el=e.currentTarget;setIndex(Math.max(0,Math.min(slides.length-1,Math.round(el.scrollLeft/(el.clientWidth||1)))))}}>{slides.map(slide=><div className="sw-auction-slide" key={slide.id}>{slide.image&&<a href={slide.link} target="_blank" rel="noreferrer"><Img src={slide.image} alt={slide.title} wide/></a>}<div className="sw-entry-body"><h2>{slide.title}</h2><p>{slide.description}</p><div className="sw-entry-foot"><a href={slide.link} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div></div>)}</div>{slides.length>1&&<div className="sw-auction-controls"><button type="button" disabled={index===0} onClick={()=>move(index-1)} aria-label={t('Previous')}>‹</button><span aria-live="polite">{index+1} / {slides.length}</span><button type="button" disabled={index===slides.length-1} onClick={()=>move(index+1)} aria-label={t('Next')}>›</button></div>}</div>;
+ return <div className="sw-auction-carousel"><div className="sw-auction-rail" ref={rail} onScroll={e=>{const el=e.currentTarget;setIndex(Math.max(0,Math.min(slides.length-1,Math.round(el.scrollLeft/(el.clientWidth||1)))))}}>{slides.map(slide=><div className="sw-auction-slide" key={slide.id}>{slide.image&&<a href={slide.link} target="_blank" rel="noreferrer"><Img src={slide.image} alt={slide.title} wide/></a>}<div className="sw-entry-body"><h2>{slide.title}</h2><p>{slide.description}</p><div className="sw-entry-foot"><a href={slide.link} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>onShare(slide)}/></div></div></div>)}</div>{slides.length>1&&<div className="sw-auction-controls"><button type="button" disabled={index===0} onClick={()=>move(index-1)} aria-label={t('Previous')}>‹</button><span aria-live="polite">{index+1} / {slides.length}</span><button type="button" disabled={index===slides.length-1} onClick={()=>move(index+1)} aria-label={t('Next')}>›</button></div>}</div>;
 }
 function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void}){
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
@@ -102,6 +104,32 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <div className="sw-story-content"><h2>{story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
    <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
+  </div>
+ </div>;
+}
+function ShareButton({onClick}:{onClick:()=>void}){
+ return <button type="button" className="sw-share-button" onClick={onClick} aria-label={t('Share')}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>{t('Share')}</button>
+}
+function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;onSecondWatch:()=>void}){
+ const [copied,setCopied]=useState(false);
+ const textBox=useRef<HTMLTextAreaElement>(null);
+ const dialog=useRef<HTMLDivElement>(null);
+ useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.focus();return ()=>previous?.focus()},[]);
+ const copy=async()=>{try{await navigator.clipboard.writeText(shareText(post));setCopied(true)}catch{textBox.current?.focus();textBox.current?.select();try{setCopied(document.execCommand('copy'))}catch{}}};
+ return <div className="sw-create-overlay sw-share-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
+  <div ref={dialog} tabIndex={-1} className="sw-create-dialog sw-share-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-share-title" onKeyDown={e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const elements=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button,a[href],textarea')||[]);if(e.shiftKey&&document.activeElement===elements[0]){e.preventDefault();elements.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===elements.at(-1)){e.preventDefault();elements[0]?.focus()}}}}>
+   <div className="sw-row-between"><h2 id="sw-share-title">{t('Share post')}</h2><button className="sw-create-close" onClick={close} aria-label={t('Close')}>✕</button></div>
+   <p className="sw-share-title">{post.title}</p>
+   <div className="sw-share-destinations">
+    <button type="button" onClick={onSecondWatch}><img src="/icon.svg" width="23" height="23" alt=""/>SecondWatch</button>
+    {shareDestinations(post).map(d=><a key={d.name} href={d.href} target="_blank" rel="noopener noreferrer">{d.name} ↗</a>)}
+   </div>
+   <label className="sw-share-copy-label">{t('Text and link')}<textarea ref={textBox} readOnly rows={3} value={shareText(post)}/></label>
+   <button type="button" className="sw-secondary" onClick={()=>void copy()}>{t('Copy text and link')}</button>
+   {copied&&<p role="status">{t('Copied to clipboard')}</p>}
+   <p className="sw-hint">{t('For Instagram and TikTok, copy the text and link, then create a post in the platform. Media uploads may be required.')}</p>
+   <div className="sw-share-destinations"><a href="https://www.tiktok.com/upload" target="_blank" rel="noopener noreferrer">TikTok ↗</a><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div>
+   {post.image&&<a href={post.image} target="_blank" rel="noopener noreferrer">{t('Open original media')} ↗</a>}
   </div>
  </div>;
 }
@@ -132,6 +160,7 @@ function App(){
  const timelineEnd=useRef<HTMLDivElement>(null);
  useEffect(()=>{setVisibleCount(40)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
+ const [sharePost,setSharePost]=useState<SharePost|null>(null);
  const [showProfileQr,setShowProfileQr]=useState(false);
  const [showScanner,setShowScanner]=useState(false);
  const quickCameraInput=useRef<HTMLInputElement|null>(null);
@@ -202,8 +231,19 @@ function App(){
  const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
  const [alreadyFollowingNotice,setAlreadyFollowingNotice]=useState(false);
  const [working,setWorking]=useState(false);
+ const algorithm=useMemo(()=>normalizeAlgorithm(state?.algorithm),[state?.algorithm]);
  const sharedComposerHandled=useRef<string|null>(null);
  const nav=useCallback((path:string)=>{window.history.pushState(null,'',path);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);window.scrollTo(0,0)},[]);
+ const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
+  const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
+  const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image?shareUrl(entry.image,location.origin):null};
+  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(mobile&&typeof navigator.share==='function'){
+   try{await navigator.share({title:post.title,text:post.title,url:post.url});return}catch(e){if((e as Error).name==='AbortError')return}
+  }
+  setSharePost(post);
+ };
+ const shareOnSecondWatch=(post:SharePost)=>{setSharePost(null);setKind('post');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);nav('/social/create')};
  const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
@@ -228,7 +268,7 @@ function App(){
  },[cacheKey]);
  useEffect(()=>{void reload()},[reload]);
  useEffect(()=>{
-  if(!['/social','/social/','/social/settings'].includes(page)&&!page.startsWith('/social/f/'))return;
+  if(!['/social','/social/','/social/settings','/social/settings/algorithm'].includes(page)&&!page.startsWith('/social/f/'))return;
   if(working||viewer)return;
   let busy=false;const refresh=async()=>{if(busy||document.hidden)return;busy=true;try{await reload(true)}finally{busy=false}};
   const timer=setInterval(()=>void refresh(),15000);
@@ -312,7 +352,11 @@ function App(){
  const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
  const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):feed.items.slice(0,3)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
- const timeline=useMemo(()=>feeds.filter(visible).flatMap(feed=>feed.items.map(item=>({feed,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feed.slug.localeCompare(b.feed.slug)||a.item.id.localeCompare(b.item.id)),[state,activeFeed,filter]);
+ const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>feed.items.map(item=>({feed,item}))),algorithm,state?.read||[]),[state,activeFeed,filter,algorithm]);
+ const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
+ const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
+ const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
+ const setReadStatus=(id:string,read:boolean)=>void doAction(()=>api('read','POST',{id,read}));
  useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
@@ -352,7 +396,7 @@ function App(){
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
   setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
  })};
- const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className="sw-social-shell">
   <header className="sw-globalbar">
    <div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
@@ -370,6 +414,7 @@ function App(){
     {menu&&<nav className="sw-globalmenu">
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
+     <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <label className="sw-theme-toggle">
       <span>{t('Dark mode')}</span>
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
@@ -387,7 +432,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='algorithm'?t('My algorithm'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -399,9 +444,10 @@ function App(){
     {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
     <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
-     {feed.type==='auction'?<AuctionCarousel item={item}/>:<>{item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
+     {feed.type==='auction'?<AuctionCarousel item={item} onShare={slide=>void openShare(slide)}/>:<>{item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
-     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a></div></div></>}
+     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/></div></div></>}
+     <div className="sw-read-action"><button type="button" className="sw-secondary" disabled={working} onClick={()=>setReadStatus(readKey(feed.slug,item.id),!state.read?.includes(readKey(feed.slug,item.id)))}>{t(state.read?.includes(readKey(feed.slug,item.id))?'Mark as unread':'Mark as read')}</button></div>
     </article>)}</div>
     {visibleCount<timeline.length&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" onClick={()=>setVisibleCount(n=>n+40)}>{t('Load more')}</button></div>}
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
@@ -450,12 +496,22 @@ function App(){
     </form>}
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
-    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>} </article>)}
+    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
    {section==='devices'&&<Devices t={t}/>}
+   {state&&section==='algorithm'&&<div className="sw-card sw-algorithm">
+    <p>{t('Choose how your timeline is organized. Settings are saved to your account.')}</p>
+    <label>{t('Order')}<select disabled={working} value={algorithm.order} onChange={e=>updateAlgorithm({order:e.target.value as FeedAlgorithm['order']})}><option value="chronological">{t('Newest first')}</option><option value="priority">{t('Priority first')}</option><option value="unread">{t('Unread first')}</option></select></label>
+    <label className="sw-algorithm-check"><input type="checkbox" disabled={working} checked={algorithm.balance} onChange={e=>updateAlgorithm({balance:e.target.checked})}/><span>{t('Balance sources')}<small>{t('Avoid too many consecutive posts from one source.')}</small></span></label>
+    <label>{t('Source diversity')}<select disabled={working} value={algorithm.diversity} onChange={e=>updateAlgorithm({diversity:Number(e.target.value) as FeedAlgorithm['diversity']})}>{[0,25,50,75,100].map(n=><option key={n} value={n}>{n===0?t('Off'):n+'%'}</option>)}</select><small>{t('Higher values look further back for a different source.')}</small></label>
+    <label>{t('Read posts')}<select disabled={working} value={algorithm.read} onChange={e=>updateAlgorithm({read:e.target.value as FeedAlgorithm['read']})}><option value="show">{t('Show')}</option><option value="last">{t('Move to bottom')}</option><option value="hide">{t('Hide')}</option></select></label>
+    <p>{t('Mark posts as read using the button below each post. Choose Show to see them again.')}</p>
+    <p>{t('Set source and search priorities in Followed.')}</p><button className="sw-secondary" onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
+    <button className="sw-secondary" disabled={working} onClick={()=>{if(window.confirm(t('Reset algorithm settings?')))saveAlgorithm(defaultAlgorithm())}}>{t('Reset settings')}</button>
+   </div>}
    {state&&section==='settings'&&<>
-    <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error}})} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
-    <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error}))} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})}/>
+    <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error,priority:algorithm.priorities[s.slug]||'normal'}})} onPriority={setPriority} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
+    <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error,priority:algorithm.priorities[state.feeds.find(f=>f.watchId===w.id)?.slug||'']||'normal'}))} onPriority={(id,value)=>{const slug=state.feeds.find(f=>f.watchId===id)?.slug;if(slug)setPriority(slug,value)}} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})}/>
    </>}
   </main>
   <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
@@ -475,6 +531,7 @@ function App(){
      <button className="sw-create-option" onClick={()=>startPost('story')}><span className="sw-create-option-icon">▣</span><span><strong>{t('New story')}</strong><small>{t('Share a moment with your followers')}</small></span></button>
     </div>
    </div>}
+  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
   <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors.')}<p>{t('Independent service · Not affiliated with third-party brands or websites')}</p></footer>
  </div>;

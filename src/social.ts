@@ -13,11 +13,12 @@ import {XMLParser} from 'fast-xml-parser';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
+import {defaultAlgorithm,normalizeAlgorithm,type FeedAlgorithm} from './feed-algorithm.js';
 
 type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
-type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[]};
+type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
 type Item={id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
@@ -147,10 +148,10 @@ async function externalItems(source:Source):Promise<FetchResult>{
  rssInflight.set(source.url,work);
  try{return await work}finally{rssInflight.delete(source.url)}
 }
-function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[]}}
+function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
- try{const parsed=JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
+ try{const parsed=JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
 }
 async function save(id:string,record:SocialUser,regeneratePublic=true){
  const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
@@ -519,7 +520,20 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+  }
+  if(method==='PUT'&&path==='algorithm'){
+   const input=await body(req);
+   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid algorithm settings');
+   const algorithm=normalizeAlgorithm(input);
+   await mutate(id,identity,user=>{user.algorithm=algorithm},false);
+   send(res,200,{algorithm});return true;
+  }
+  if(method==='POST'&&path==='read'){
+   const input=await body(req);const key=clean(input.id,500);
+   if(!key||!key.includes(':')||typeof input.read!=='boolean')throw Error('Invalid read state');
+   await mutate(id,identity,user=>{user.read=(input.read?[...new Set([...user.read,key])]:user.read.filter(v=>v!==key)).slice(-5000)},false);
+   send(res,200,{ok:true});return true;
   }
   if(method==='PUT'&&path==='profile'){
    const input=await body(req);

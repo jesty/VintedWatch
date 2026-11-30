@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {defaultAlgorithm,normalizeAlgorithm,rankFeed} from './feed-algorithm.js';
+const items=['a1','a2','a3','b1','c1'].map((id,i)=>({feed:{slug:id[0]},item:{id,publishedAt:new Date(10000-i*1000).toISOString()}}));
+const ids=(x:typeof items)=>x.map(v=>v.item.id);
+test('default is chronological without dropping entries',()=>{assert.deepEqual(ids(rankFeed([...items].reverse(),defaultAlgorithm(),[])),ids(items))});
+test('priority applies to all source kinds, with stable chronology within each tier',()=>{assert.deepEqual(ids(rankFeed(items,{...defaultAlgorithm(),order:'priority',priorities:{b:'high',a:'low'}},[])),['b1','c1','a1','a2','a3'])});
+test('balance diversifies without dropping items',()=>{const out=ids(rankFeed(items,{...defaultAlgorithm(),balance:true},[]));assert.equal(out[1],'b1');assert.deepEqual([...out].sort(),ids(items).sort())});
+test('read modes support hide and last independently',()=>{assert.deepEqual(ids(rankFeed(items,{...defaultAlgorithm(),read:'hide'},['a:a1'])),['a2','a3','b1','c1']);assert.equal(ids(rankFeed(items,{...defaultAlgorithm(),order:'unread'},['a:a1'])).at(-1),'a1')});
+test('normalizes invalid values and unsafe priority keys',()=>{assert.deepEqual(normalizeAlgorithm(JSON.parse('{"order":"bad","diversity":99,"balance":"true","priorities":{"__proto__":"high","a":"high","b":"bad"}}')),{...defaultAlgorithm(),priorities:{a:'high'}})});

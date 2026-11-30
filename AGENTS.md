@@ -6,8 +6,8 @@
 
 - **App:** SecondWatch. One personal feed for followed sources, Vinted searches, posts and stories.
 - **GitHub:** `jesty/VintedWatch`, private.
-- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Current work is on `feature/unified-feed-auctions` until the user approves merging.
-- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/unified-feed-auctions`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
+- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Current work is on `feature/configurable-feed-algorithm` until the user approves merging.
+- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/configurable-feed-algorithm`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
 - **User language:** Italian. Prefer concise, action-focused communication, then verify GitHub CI and Railway deployment. Never claim a deployment or test succeeded without checking.
 
 ## Stack and main entry points

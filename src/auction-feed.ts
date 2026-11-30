@@ -4,7 +4,7 @@ import {canonicalSearchUrl} from './urls.js';
 
 export type AuctionSlide={id:string;title:string;description:string;image:string|null;link:string;publishedAt:string};
 export type AuctionEntry=AuctionSlide & {slides:AuctionSlide[]};
-export type AuctionFeed={slug:string;name:string;handle:string;bio:string;url:string;type:'auction';items:AuctionEntry[]};
+export type AuctionFeed={slug:string;name:string;handle:string;bio:string;url:string;type:'auction';watchId:string;items:AuctionEntry[]};
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex').slice(0,32);
 
 /** Only pass watches belonging to the authenticated account. Never publish these as RSS. */
@@ -30,7 +30,7 @@ export function auctionFeeds(watches:Watch[]):AuctionFeed[]{
    slides.sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)||a.id.localeCompare(b.id));
    return {...slides[0],id:hash(url+'\n'+batch),publishedAt:batch==='legacy'?slides[0].publishedAt:batch,slides};
   }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
-  byUrl.set(url,{slug,name:watch.name,handle:'Vinted',bio:url,url,type:'auction',items});
+  byUrl.set(url,{slug,name:watch.name,handle:'Vinted',bio:url,url,type:'auction',watchId:watch.id,items});
  }
  return [...byUrl.values()];
 }
