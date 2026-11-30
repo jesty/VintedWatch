@@ -30,7 +30,9 @@ h1{font-size:26px;margin:6px 0 12px}p{margin:6px 0 14px}label{display:grid;gap:6
 <div class="actions">
 <button type="button" id="start">Generate 120-second QR</button>
 <button type="button" id="continue" hidden>Continue and create passkey</button>
+<button type="button" id="existing" class="secondary" hidden>Accedi con una passkey già disponibile</button>
 <button type="button" class="secondary" id="cancel" hidden>Keep existing account</button>
 </div>
+<p class="muted">Se il dispositivo ha già una passkey SecondWatch sincronizzata dell’account principale, usala per accedere: non è necessario registrarla di nuovo. Una passkey di un altro account non verrà collegata automaticamente.</p>
 <p class="muted">Approval alone never creates a passkey. Your device will request biometric/passkey verification before it joins the main account.</p>
 </main></body></html>
