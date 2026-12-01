@@ -1,3 +1,4 @@
+import {storageReady,readLedger,writeLedger,transaction,commentPage} from './sqlite-store.js';
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,verify,createPublicKey} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
@@ -44,8 +45,8 @@ export type StoredComment={id:string;text:string;createdAt:string;author:Author|
 type Ledger={comments:StoredComment[];nonces:Record<string,number>};
 export function canDelete(c:StoredComment,actor:string|undefined,owner:string,token?:string){return !!(actor&&(actor===owner||actor===c.author?.profile)||token&&c.tokenHash===digest(token))}
 const ledgerPath=(post:string)=>join(dir(),'comments',digest(post)+'.json');
-async function load(post:string):Promise<Ledger>{try{return JSON.parse(await readFile(ledgerPath(post),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return {comments:[],nonces:{}};throw e}}
-async function save(post:string,data:Ledger){await mkdir(join(dir(),'comments'),{recursive:true,mode:0o700});const p=ledgerPath(post),tmp=p+'.'+randomUUID()+'.tmp';await writeFile(tmp,JSON.stringify(data),{mode:0o600});await rename(tmp,p)}
+async function load(post:string):Promise<Ledger>{if(storageReady())return readLedger<Ledger>(digest(post));try{return JSON.parse(await readFile(ledgerPath(post),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return {comments:[],nonces:{}};throw e}}
+async function save(post:string,data:Ledger){if(storageReady()){transaction(()=>writeLedger(digest(post),data));return}await mkdir(join(dir(),'comments'),{recursive:true,mode:0o700});const p=ledgerPath(post),tmp=p+'.'+randomUUID()+'.tmp';await writeFile(tmp,JSON.stringify(data),{mode:0o600});await rename(tmp,p)}
 export async function listComments(post:string){return (await load(post)).comments.map(({tokenHash,...c})=>c)}
 const limits=new Map<string,{count:number;until:number}>();
 export function rateLimit(key:string,max=12){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);const v=limits.get(key)||{count:0,until:now+60000};if(v.count>=max||limits.size>=10000&&!limits.has(key))throw Error('Too many comment requests');v.count++;limits.set(key,v)}
