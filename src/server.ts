@@ -1,17 +1,17 @@
-import {setupTokenValid,authRequestAllowed} from './security.js';
-import {openStorage,hasSocial,socialIds} from './sqlite-store.js';
+import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
+import {database,openStorage,hasSocial,socialIds} from './sqlite-store.js';
 import {migrateJson} from './migrate-json.js';
-import {startPerformanceMonitor} from './performance.js';
+import {startPerformanceMonitor,rssGate,imageGate,uploadGate} from './performance.js';
 import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm,stat,readdir} from 'node:fs/promises';
+import {readFile,mkdir,rm,stat,readdir,statfs} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {listSessions,renameSession,revokeSession} from './device-sessions.js';
+import {listSessions,renameSession,revokeSession,revokeOtherSessions} from './device-sessions.js';
 import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
@@ -27,6 +27,7 @@ import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialSta
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
+const actionLimits=new RateLimiter();
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
 const PORT=Number(process.env.PORT||3000);
@@ -70,10 +71,11 @@ async function refreshWorker(){
 }
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
-function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
-function socialHtml(res:ServerResponse,content:string){
+function nonceHtml(content:string,nonce:string){return content.replace(/<script(?=[\\s>])/gi,'<script nonce="'+nonce+'"')}
+function html(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
+function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; form-action 'self'"});
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"});
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
@@ -92,6 +94,19 @@ function helpPage(template:string,identity:Identity|null):string{
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
 }
+async function healthReport(){
+ const readMetric=async(name:string)=>{try{const v=(await readFile('/sys/fs/cgroup/'+name,'utf8')).trim();return /^\d+$/.test(v)?Number(v):null}catch{return null}};
+ const disk=await statfs(ROOT);const fileSize=async(name:string)=>(await stat(join(ROOT,name)).catch(()=>null))?.size||0;
+ const scan=scannerStatus();const cpu=await readFile('/sys/fs/cgroup/cpu.stat','utf8').catch(()=> '');
+ const quota=await readFile('/sys/fs/cgroup/cpu.max','utf8').catch(()=> '');
+ const count=(table:'profiles'|'sources'|'publications')=>Number(database().prepare('SELECT count(*) AS n FROM '+table).get()?.n||0);
+ return {sampledAt:new Date().toISOString(),uptimeSeconds:Math.floor(process.uptime()),cpuUsageMicroseconds:Number(/usage_usec (\d+)/.exec(cpu)?.[1])||null,cpuQuota:quota.trim()||null,containerMemoryBytes:await readMetric('memory.current'),containerMemoryLimitBytes:await readMetric('memory.max'),webRssBytes:process.memoryUsage().rss,diskTotalBytes:disk.blocks*disk.bsize,diskAvailableBytes:disk.bavail*disk.bsize,databaseBytes:await fileSize('secondwatch.db')+await fileSize('secondwatch.db-wal'),profiles:count('profiles'),sources:count('sources'),publications:count('publications'),searches:watchedUrls().size,rssCache:rssCacheStats(),imageCache:imageCacheStats(),queues:{rss:rssGate.stats(),image:imageGate.stats(),upload:uploadGate.stats()},scraper:{alive:!!scan&&Date.now()-scan.heartbeat<30000,scanning:!!scan?.scanning,nextCheck:scan?.nextCheck||null,paused:SCAN_PAUSED,sandbox:process.env.CHROMIUM_SANDBOX!=='false'},security:{nonRoot:typeof process.getuid==='function'?process.getuid()!==0:null,manualScraping:false}};
+}
+function healthPage(){return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>System health · SecondWatch</title><style>body{font:16px system-ui;max-width:800px;margin:2rem auto;padding:0 1rem;color:#222}section{border:1px solid #ccc;border-radius:12px;padding:1rem;margin:1rem 0}dl{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}dd{margin:0;text-align:right;overflow-wrap:anywhere}h2{font-size:1.1rem}@media(prefers-color-scheme:dark){body{background:#201729;color:#eee}a{color:#cdbaff}}</style></head><body><a href="/social">← SecondWatch</a><h1>System health</h1><p>Administrator only · read-only · updates every 30 seconds</p><p id="status" role="status"></p><div id="report"></div><script>
+let previous;const bytes=n=>n==null?'Unavailable':(n/1048576).toFixed(1)+' MiB';
+async function refresh(){try{const r=await fetch('/api/admin/health',{cache:'no-store'});if(!r.ok)throw Error('Report unavailable ('+r.status+')');const d=await r.json();let cpu='Collecting sample';if(previous&&d.cpuUsageMicroseconds!=null&&previous.cpuUsageMicroseconds!=null){const elapsed=Date.parse(d.sampledAt)-Date.parse(previous.sampledAt);if(elapsed>0&&d.cpuUsageMicroseconds>=previous.cpuUsageMicroseconds)cpu=((d.cpuUsageMicroseconds-previous.cpuUsageMicroseconds)/elapsed/10).toFixed(1)+'% of one CPU'}previous=d;const groups={'Resources':{'CPU':cpu,'CPU quota':d.cpuQuota||'Unavailable','Container memory':bytes(d.containerMemoryBytes),'Memory limit':bytes(d.containerMemoryLimitBytes),'Web process RAM':bytes(d.webRssBytes),'Disk total':bytes(d.diskTotalBytes),'Disk available':bytes(d.diskAvailableBytes),'SQLite + WAL':bytes(d.databaseBytes),'Web uptime':Math.floor(d.uptimeSeconds/60)+' min'},'Application':{'Profiles':d.profiles,'Sources':d.sources,'Publications':d.publications,'Active searches':d.searches,'RSS cache':bytes(d.rssCache.estimatedBytes),'Image cache':JSON.stringify(d.imageCache),'Queues':JSON.stringify(d.queues)},'Scraper and security':{'Worker':d.scraper.alive?'Online':'Unavailable','Scanning':d.scraper.scanning?'Yes':'No','Next check':d.scraper.nextCheck||'—','Paused':d.scraper.paused?'Yes':'No','Sandbox':d.scraper.sandbox?'Required':'Disabled (compatibility mode)','Non-root web process':d.security.nonRoot?'Yes':'No','Manual scraping':'Disabled'}};const root=document.getElementById('report');root.replaceChildren();for(const [title,values] of Object.entries(groups)){const section=document.createElement('section'),h=document.createElement('h2'),dl=document.createElement('dl');h.textContent=title;for(const [key,value] of Object.entries(values)){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=key;dd.textContent=String(value);dl.append(dt,dd)}section.append(h,dl);root.append(section)}document.getElementById('status').textContent='Updated '+new Date(d.sampledAt).toLocaleTimeString()}catch(e){document.getElementById('report').replaceChildren();document.getElementById('status').textContent=e.message}}
+refresh();setInterval(()=>{if(!document.hidden)refresh()},30000);
+</script></body></html>`}
 async function importLegacyGuest(){
  if(!GUEST)return;
  const guest=users.get(LOCAL_USER_ID)!;
@@ -120,6 +135,8 @@ async function main(){ensureAuthConfig();
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('Permissions-Policy','geolocation=(), microphone=()');
+ if(process.env.PUBLIC_URL?.startsWith('https:'))res.setHeader('Strict-Transport-Security','max-age=31536000');
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
@@ -284,6 +301,16 @@ async function main(){ensureAuthConfig();
    res.end(asset.content);return;
   }
   const principal=GUEST?localIdentity():session(req,res);
+  const instanceAdmin=!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
+  if(url.pathname==='/api/admin/health'||url.pathname==='/admin/health'){
+   if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+   if(req.method!=='GET'){json(res,405,{error:'Read only'});return}
+   if(url.pathname==='/admin/health'){html(res,healthPage());return}
+   if(!actionLimits.allow('health:'+principal!.id,12,60000)){json(res,429,{error:'Too many requests'});return}
+   json(res,200,await healthReport());return;
+  }
+  if(principal&&req.method!=='GET'&&url.pathname.startsWith('/api/')&&!actionLimits.allow('write:'+principal.id,120,60000)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many requests'});return}
+
   // A profile is a request-scoped data identity, never an authentication identity.
   const selected=req.headers['x-secondwatch-profile']||(url.pathname.startsWith('/api/images/')?url.searchParams.get('profile'):null);
   let identity=principal;
@@ -326,7 +353,7 @@ async function main(){ensureAuthConfig();
    const requested=url.searchParams.get('profile');
    const active=!GUEST&&requested&&profileAllowed(identity.id,requested,identity.profileScope)?requested:defaultProfile(identity.id,identity.profileScope);
    const boot=JSON.stringify(active).replaceAll('<','\\u003c');
-   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};</script></head>`));
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};window.__VW_INSTANCE_ADMIN__=${Boolean(instanceAdmin)};</script></head>`));
    return;
   }
   if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
@@ -375,6 +402,7 @@ async function main(){ensureAuthConfig();
   // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
   // authorize several laptops/phones while remaining a single credential.
   if(!GUEST&&identity.profileScope&&(url.pathname.startsWith('/api/passkeys')||url.pathname.startsWith('/api/devices'))){json(res,403,{error:'Restricted passkey cannot manage devices'});return}
+  if(!GUEST&&req.method==='DELETE'&&url.pathname==='/api/devices/sessions'){if(!correctOrigin(req)||!identity.sessionId){json(res,403,{error:'Current session required'});return}json(res,200,{revoked:revokeOtherSessions(identity.id,identity.sessionId)});return}
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
    json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
   }
@@ -420,6 +448,7 @@ async function main(){ensureAuthConfig();
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res,req);json(res,200,{ok:true});return}
   if(req.method==='POST'&&url.pathname==='/api/watches'){
+   if(user.subscriptions.length>=100||!actionLimits.allow('new-search:'+id,10,3600000)){json(res,429,{error:'Search limit reached'});return}
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
@@ -438,6 +467,7 @@ async function main(){ensureAuthConfig();
   json(res,404,{error:'Not found'});
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
+ server.requestTimeout=30000;server.headersTimeout=10000;
  server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
