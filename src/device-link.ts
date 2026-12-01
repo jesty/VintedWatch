@@ -11,7 +11,7 @@ type Pair={
 };
 const requests=new Map<string,Pair>();
 const QR_TTL=120_000;
-const ENROLL_TTL=120_000;
+const ENROLL_TTL=300_000;
 const MAX_PENDING=100;
 const now=()=>Date.now();
 function sweep(){
@@ -55,7 +55,7 @@ export function linkRegistrationOwner(id:string,secret:string,starting:boolean):
  const p=find(id,secret);
  if(!p.owner||!p.approvedAt||p.approvedAt+ENROLL_TTL<=now())throw Error('Device pairing is not approved or has expired');
  if(starting){
-  if(p.state!=='approved')throw Error('Device pairing is already in progress');
+  if(p.state!=='approved'&&p.state!=='registering')throw Error('Device pairing is no longer available');
   p.state='registering';
  }else if(p.state!=='registering')throw Error('Device pairing is not awaiting passkey verification');
  return p.owner;
