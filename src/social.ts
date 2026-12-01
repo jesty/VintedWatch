@@ -505,7 +505,8 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  }
  if(new URL(input).hostname==='podcasts.apple.com')return [await applePodcastFeed(source.url)];
  if(source.type==='user'||source.type==='bluesky'||source.url!==new URL(input).href){
-  return [{url:source.url,name:source.type==='user'?'SecondWatch author':source.name}];
+  if(source.type==='user'){const target='u_'+new URL(source.url).pathname.split('/')[3];const other=await load(target);return [{url:source.url,name:other.profile.nick}]}
+  return [{url:source.url,name:source.name}];
  }
  const page=await readHttp(input);
  try{
@@ -558,7 +559,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:source.customName?source.name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
+   return {...source,name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
   const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
@@ -706,7 +707,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     await assertPublicUrl(source.url);
     const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
    }
-   source.customName=Boolean(clean(input.name,100));source.name=clean(input.name,100)||source.name;source.handle=source.name;source.bio=clean(input.bio,500)||source.bio;
+   const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(requestedName==='SecondWatch author'||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
