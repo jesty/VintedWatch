@@ -21,7 +21,7 @@ import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.j
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
-import {initializeFamilies,signupAllowed,claimFirstAccount,claimExistingAdmin,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
+import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
@@ -370,8 +370,7 @@ async function main(){ensureAuthConfig();
    if(req.method==='POST'){
     if(principal.profileScope){json(res,403,{error:'Restricted passkey cannot manage accounts'});return}
     const input=await body(req);
-    if(url.pathname==='/api/family/setup')claimExistingAdmin(principal.id,input.token);
-    else if(url.pathname==='/api/family/create')makeFamily(principal.id,input.name);
+    if(url.pathname==='/api/family/create')makeFamily(principal.id,input.name);
     else if(url.pathname==='/api/family/profile')addOwnProfile(principal.id,input.name);
     else if(url.pathname==='/api/family/invite')inviteMember(principal.id,input.name,input.role);
     else if(url.pathname==='/api/family/leave')departFamily(principal.id);

@@ -1,4 +1,4 @@
-import {randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,renameSync} from 'node:fs';
 import {join,dirname} from 'node:path';
 import {ROOT} from './multi-store.js';
@@ -25,20 +25,14 @@ export function initializeFamilies(existing:string[]){
 export function isPrimaryAccount(principal:string){return !load().profiles.some(p=>p.id===principal)}
 export function signupAllowed(){const s=load();return !s.instanceAdmin&&!s.principals.length}
 export function claimFirstAccount(principal:string){const s=load();if(!signupAllowed())throw Error('Registration requires administrator approval');save({...s,...bootstrap(s,principal)})}
-export function claimExistingAdmin(principal:string,proof:unknown){
- const s=load(),secret=process.env.FAMILY_ADMIN_SETUP_TOKEN||'';
- if(s.instanceAdmin||!s.principals.includes(principal)||secret.length<32||typeof proof!=='string')throw Error('Administrator setup unavailable');
- const a=Buffer.from(secret),b=Buffer.from(proof);if(a.length!==b.length||!timingSafeEqual(a,b))throw Error('Invalid administrator setup token');
- save({...s,...bootstrap(s,principal)});
-}
 export function profileAllowed(principal:string,profile:string,scope?:string[]){return canAccessProfile(load(),principal,profile)&&(!scope||scope.includes(profile))}
 export function allowedProfileScope(principal:string,value:unknown):string[]|undefined{if(value===undefined)return undefined;if(!Array.isArray(value)||!value.length||value.length>100||value.some(x=>typeof x!=='string'||!profileAllowed(principal,x)))throw Error('Invalid profile scope');return [...new Set(value as string[])].sort()}
 export function defaultProfile(principal:string,scope?:string[]){const chosen=scope?scope.find(p=>profileAllowed(principal,p,scope)):principal;if(!chosen)throw Error('No authorized profile');return chosen}
 export function profileName(principal:string,profile:string,fallback:string){return load().profiles.find(p=>p.id===profile&&p.principalId===principal)?.name||fallback}
 export function familyView(principal:string,scope?:string[]){
  const s=load(),family=s.families.find(f=>f.members.some(m=>m.principalId===principal));
- const view={instanceAdmin:s.instanceAdmin===principal,setupRequired:!s.instanceAdmin,profiles:[{id:principal,name:s.names[principal]||'Primary profile'},...s.profiles.filter(p=>p.principalId===principal).map(p=>({id:p.id,name:p.name}))],family:family?{id:family.id,name:family.name,role:family.members.find(m=>m.principalId===principal)!.role,members:family.members.map(m=>({id:m.principalId,name:s.names[m.principalId]||'Family member',role:m.role,pending:s.pending.includes(m.principalId)}))}:null};
- return scope?{...view,restricted:true,instanceAdmin:false,setupRequired:false,family:null,profiles:view.profiles.filter(p=>scope.includes(p.id))}:{...view,restricted:false};
+ const view={instanceAdmin:s.instanceAdmin===principal,profiles:[{id:principal,name:s.names[principal]||'Primary profile'},...s.profiles.filter(p=>p.principalId===principal).map(p=>({id:p.id,name:p.name}))],family:family?{id:family.id,name:family.name,role:family.members.find(m=>m.principalId===principal)!.role,members:family.members.map(m=>({id:m.principalId,name:s.names[m.principalId]||'Family member',role:m.role,pending:s.pending.includes(m.principalId)}))}:null};
+ return scope?{...view,restricted:true,instanceAdmin:false,family:null,profiles:view.profiles.filter(p=>scope.includes(p.id))}:{...view,restricted:false};
 }
 export function addOwnProfile(principal:string,value:unknown){const s=load(),profile=id();save({...s,...createProfile(s,principal,profile,name(value))});return profile}
 export function makeFamily(principal:string,value:unknown){const s=load();save({...s,...createFamily(s,principal,randomUUID(),name(value))})}
