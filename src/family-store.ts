@@ -17,7 +17,10 @@ function load():Registry{
 function save(next:Registry){mkdirSync(dirname(file),{recursive:true,mode:0o700});const tmp=file+'.'+randomUUID()+'.tmp';writeFileSync(tmp,JSON.stringify(next),{mode:0o600,flag:'wx'});renameSync(tmp,file);current=next;return next}
 export function initializeFamilies(existing:string[]){
  const state=load();const principals=[...new Set([...state.principals,...existing.filter(x=>/^u_[a-f0-9]{40}$/.test(x)&&!state.profiles.some(p=>p.id===x))])];
- if(principals.length!==state.principals.length)save({...state,principals});
+ const next={...state,principals};
+ // The persisted account inventory, never login order, determines sole ownership.
+ if(!state.instanceAdmin&&principals.length===1&&!state.pending.includes(principals[0]))save({...next,...bootstrap(next,principals[0])});
+ else if(principals.length!==state.principals.length)save(next);
 }
 export function isPrimaryAccount(principal:string){return !load().profiles.some(p=>p.id===principal)}
 export function signupAllowed(){const s=load();return !s.instanceAdmin&&!s.principals.length}

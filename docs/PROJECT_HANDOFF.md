@@ -194,3 +194,5 @@ After any meaningful change, update this handoff with **what changed, what's nex
 - Family registry/API and Family and profiles screen added. Existing deployment requires explicit administrator setup token. Profile data routes use validated per-tab header; device/passkey routes remain principal-scoped. New member QR selects pending principal. Remaining: scoped credentials, native share/image profile routing, full integration tests and real-device verification.
 
 - Credential scope, quick profile selector, profile-aware uploads/images, migration and access tests added. Native share defaults to the first authorized profile; no parental controls yet. Check CI and physical device pairing before merge.
+
+- Single-account migration: startup assigns the sole existing principal as instance administrator without FAMILY_ADMIN_SETUP_TOKEN, deduplicating account IDs across credential and data inventories and excluding secondary profiles. Multiple existing principals still require explicit operator proof. Existing administrator is never replaced. Family creation remains explicit. Added isolated regression test.
