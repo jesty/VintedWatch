@@ -495,8 +495,8 @@ function App(){
      <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
      <input ref={videoCameraInput} className="sw-file-hidden" type="file" accept="video/mp4,video/webm" capture="environment" onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
      <input ref={libraryInput} className="sw-file-hidden" type="file" multiple={kind==='post'} accept={kind==='story'?'image/*,video/mp4,video/webm':'image/*,video/mp4,video/webm,application/pdf,text/plain,application/zip,.docx,.xlsx'} aria-label={t('Gallery')} onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
-     <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()}>📷 {t('Take a photo')}</button>
-     <button type="button" className="sw-secondary" onClick={()=>videoCameraInput.current?.click()}>🎥 {t('Record video')}</button>
+     <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()} aria-label={t('Take a photo')} title={t('Take a photo')}>📷 {t('Photo')}</button>
+     <button type="button" className="sw-secondary" onClick={()=>videoCameraInput.current?.click()} aria-label={t('Record video')} title={t('Record video')}>🎥 {t('Video')}</button>
      <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Gallery')}</button>
     </div>
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>

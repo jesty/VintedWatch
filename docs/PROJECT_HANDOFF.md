@@ -207,3 +207,5 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 - Full-height post composer expands message space to fill the dynamic viewport, with natural scrolling for media and keyboard. Story photos are independent transformed overlays: one-finger drag, two-finger midpoint pinch/rotation, desktop size/rotation controls and reset. Validated transform persisted with the story and rendered in timeline, story viewer and public permalink. Gesture geometry regression tests added.
 
 - Story composer simplified: tap an overlay to select it, tap photo/background or Close to deselect. Add text opens a focused field only on demand; editing controls appear only for a selected overlay. Removed the selection dropdown and separate photo editor from stories; posts retain individual photo editing.
+
+- Contextual story controls now appear over the canvas near the selected media/text/emoji; tapping empty canvas deselects. Compact Aa and background color toolbar, photo/video/gallery in one row for both publication types.
