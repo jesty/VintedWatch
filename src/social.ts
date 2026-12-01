@@ -1,3 +1,4 @@
+import {ByteLru,boundedInt,rssGate} from './performance.js';
 /**
  * SecondWatch Social: multi-user microblogging + external RSS/Atom reader.
  * Personal feeds and public profile HTML are materialized on write, not generated per request.
@@ -80,7 +81,9 @@ export function recordFeedRead(id:string){advanceReads();addRead(id,lastMinute,1
 function socialStats(id:string):SocialStats{advanceReads();return {followers:followers.get(id)?.size||0,following:following.get(id)?.size||0,reads24h:reads.get(id)?.total||0}}
 
 type FetchResult={expires:number;checkedAt:string;items:Item[];error?:string};
-const rssCache=new Map<string,FetchResult>();
+const rssCache=new ByteLru<FetchResult>(boundedInt('RSS_CACHE_MB',64,4,256)*1_000_000,1000,30*60_000);
+setInterval(()=>rssCache.prune(),60000).unref();
+export const rssCacheStats=()=>rssCache.stats();
 const rssInflight=new Map<string,Promise<FetchResult>>();
 const publicBase=()=>new URL((process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,''));
 const baseUrl=(id:string)=>new URL('/social/u/'+id.slice(2)+'/',publicBase()).href;
@@ -107,18 +110,19 @@ async function assertPublicUrl(s:string){
  const addresses=await lookup(u.hostname,{all:true,verbatim:true});
  if(!addresses.length||addresses.some(a=>isPrivateIp(a.address)))throw Error('Private network feed addresses are not permitted');
 }
-async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{
+async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(()=>readHttpInternal(url,maxBytes))}
+async function readHttpInternal(url:string,maxBytes:number):Promise<string>{
  let current=url;
  for(let redirects=0;redirects<4;redirects++){
   await assertPublicUrl(current);
   const r=await fetch(current,{redirect:'manual',signal:AbortSignal.timeout(12_000),headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'SecondWatch/1.0 RSS reader'}});
   if([301,302,303,307,308].includes(r.status)){
    const location=r.headers.get('location');if(!location)throw Error('Invalid feed redirect');
-   current=new URL(location,current).href;continue;
+   await r.body?.cancel().catch(()=>{});current=new URL(location,current).href;continue;
   }
-  if(!r.ok)throw Error('RSS unavailable ('+r.status+')');
+  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('RSS unavailable ('+r.status+')')}
   const contentLength=Number(r.headers.get('content-length')||0);
-  if(contentLength>maxBytes)throw Error('Feed exceeds size limit');
+  if(contentLength>maxBytes){await r.body?.cancel().catch(()=>{});throw Error('Feed exceeds size limit')}
   if(!r.body)throw Error('Empty feed');
   const chunks:Uint8Array[]=[];let size=0;const reader=r.body.getReader();
   try{
@@ -127,7 +131,7 @@ async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{
     if(size>maxBytes)throw Error('Feed exceeds size limit');
     chunks.push(value);
    }
-  }finally{reader.releaseLock()}
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
   return Buffer.concat(chunks).toString('utf8');
  }
  throw Error('Too many RSS redirects');
@@ -501,6 +505,11 @@ export function sourceFromUrl(input:unknown):Source{
  return {slug,name:host,handle:host,bio:'',url,type:'rss'};
 }
 async function blueskyItems(source:Source):Promise<FetchResult>{
+ const pending=rssInflight.get(source.url);if(pending)return pending;
+ const work=blueskyItemsInternal(source);rssInflight.set(source.url,work);
+ try{return await work}finally{rssInflight.delete(source.url)}
+}
+async function blueskyItemsInternal(source:Source):Promise<FetchResult>{
  const cached=rssCache.get(source.url);
  if(cached&&cached.expires>Date.now())return cached;
  const actor=new URL(source.url).pathname.split('/')[2];
