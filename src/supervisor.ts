@@ -1,5 +1,15 @@
 import {spawn,type ChildProcess} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+// Resolve the provider-assigned HTTPS origin before importing any application module.
+if(!process.env.PUBLIC_URL){
+ if(process.env.RENDER_EXTERNAL_URL)process.env.PUBLIC_URL=process.env.RENDER_EXTERNAL_URL;
+ else if(process.env.RAILWAY_PUBLIC_DOMAIN)process.env.PUBLIC_URL='https://'+process.env.RAILWAY_PUBLIC_DOMAIN;
+ else if(process.env.FLY_APP_NAME)process.env.PUBLIC_URL='https://'+process.env.FLY_APP_NAME+'.fly.dev';
+}
+if(process.env.RENDER_EXTERNAL_URL||process.env.RAILWAY_PUBLIC_DOMAIN||process.env.FLY_APP_NAME){
+ process.env.HOST||='0.0.0.0';
+ if(!process.env.SESSION_SECRET||process.env.SESSION_SECRET.length<32)throw Error('Cloud deployment requires a stable SESSION_SECRET of at least 32 characters');
+}
 const role=process.env.SERVICE_ROLE||'all';
 if(!['all','web','scraper'].includes(role))throw Error('SERVICE_ROLE must be all, web or scraper');
 type Role='web'|'scraper';
