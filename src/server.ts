@@ -9,7 +9,7 @@ import {randomUUID,createHash} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
-import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
+import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
 import {listSessions,renameSession,revokeSession} from './device-sessions.js';
 import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
@@ -77,18 +77,16 @@ function socialHtml(res:ServerResponse,content:string){
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
-function helpPage(template:string,identity:Identity|null,isHelp=false):string{
+function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
- const providers=configuredProviders();
  const signin=[
   (GUEST||signupAllowed())?'<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>':'',
   '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
-  '<a class="button secondary" href="/devices/add">📱 Add this device</a>',
-  !isHelp&&(providers.google||providers.facebook)?'<a class="legacy-recovery-link" href="/auth/recover">Recover an existing account</a>':''
+  '<a class="button secondary" href="/devices/add">📱 Add this device</a>'
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
- const nav=signedIn?'<a href="/" class="button small">My feed</a>':`<a href="${isHelp?'#account':'#get-started'}" class="button small">Sign in</a>`;
+ const nav=signedIn?'<a href="/" class="button small">My feed</a>':`<a href="#get-started" class="button small">Sign in</a>`;
  return template.replace('<!--NAV_ACTION-->',nav)
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
@@ -168,29 +166,8 @@ async function main(){ensureAuthConfig();
    }
    redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());return;
   }
-  // Temporary recovery only: passkeys are the sole supported sign-in method.
-  // Never create a new account via a retired OAuth provider; legacy account IDs
-  // are preserved so original Auction / Feed data remain accessible.
-  if(!GUEST&&req.method==='GET'&&url.pathname==='/auth/recover'){
-   const providers=configuredProviders();
-   const links=[
-    providers.google?'<a href="/auth/google">Recover using Google</a>':'',
-    providers.facebook?'<a href="/auth/facebook">Recover using Facebook</a>':''
-   ].filter(Boolean).join('');
-   html(res,`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SecondWatch · Recover existing account</title><script src="/i18n.js"></script><style>body{font:16px/1.6 system-ui,sans-serif;max-width:560px;margin:6vh auto;padding:20px;color:#332544;background:#faf7ff}main{padding:24px;border:1px solid #e6dcef;border-radius:20px;background:#fff}h1{line-height:1.2}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header .sw-language-header{display:flex;gap:6px;align-items:center}header .sw-language-label{font-size:23px}header select{max-width:124px;padding:8px;border:1px solid #dac9f4;border-radius:8px;background:#fff;color:#332544}nav{display:flex;gap:12px;flex-wrap:wrap}a{color:#6634be}nav a{border:1px solid #dac9f4;padding:10px 14px;border-radius:9px;text-decoration:none}p{color:#625572}</style></head><body><main><header class="nav"><a href="/">← SecondWatch</a></header><h1>Recover an existing account</h1><p>Google and Facebook are no longer standard sign-in options. If you already have data in a legacy account, use your original provider once to recover it. Your searches, posts and follows will remain attached to that account.</p><nav>${links||'<p>Legacy recovery is not available on this installation.</p>'}</nav><p><strong>Before signing out:</strong> open Settings → Devices and add a passkey to your existing account. Next time, sign in with that passkey. Do not create a separate account if you want to keep your old data.</p></main></body></html>`);
-   return;
-  }
-  if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)$/.test(url.pathname)){redirect(res,oauthStart(url.pathname.split('/')[2] as 'google'|'facebook',res));return}
-  if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){
-   await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url,async id=>{
-    const existing=await listUserIds();
-    if(!isPrimaryAccount(id))return false;
-    if(existing.includes(id)||(await listPasskeys(id)).length>0)return true;
-    // Feed-only accounts may have data under social/users without an Auction record.
-    return hasSocial(id)
-   });
-   redirect(res,'/social/devices');return;
-  }
+  // Retired sign-in URLs no longer expose legacy recovery.
+  if(req.method==='GET'&&/^\/auth\/(recover|google|facebook)(?:\/callback)?$/.test(url.pathname)){redirect(res,'/');return}
   // New device starts an expiring pairing request. Only its public ID goes into
   // the QR; its random proof stays on the initiating device.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/start'){
