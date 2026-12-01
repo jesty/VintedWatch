@@ -29,7 +29,7 @@ async function main(){
   const regular=Date.now()>=due||requests.some(r=>!r.url);
   const pending=new Set([...requests.map(r=>r.url).filter(u=>u&&active.has(u)),...(regular?[...active]:[])]);
   for(const r of requests)if(r.url&&!active.has(r.url))acknowledgeRequest(r.url,r.requested);
-  if(!pending.size){for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);due=Date.now()+shared.settings.pollMs;nextCheck=active.size?new Date(Math.max(due,Date.now())).toISOString():null;publish();await sleep(1500);continue}
+  if(!pending.size){for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);if(regular||!active.size)due=Date.now()+shared.settings.pollMs;nextCheck=active.size?new Date(Math.max(due,Date.now())).toISOString():null;publish();await sleep(1500);continue}
   scanning=true;nextCheck=null;let count=0;const processed=new Set<string>();
   try{while(pending.size&&!stopped){
    const url=pending.values().next().value!;pending.delete(url);if(processed.has(url)||!(await subscriptions()).has(url))continue;processed.add(url);
