@@ -321,3 +321,5 @@
 
 /* Shared publication labels and age classification. */
 .sw-form .sw-publication-labels{display:grid;gap:12px;min-width:0;margin:0;padding:12px;border:1px solid var(--stroke);border-radius:12px}.sw-publication-labels legend{font-weight:700;color:var(--ink);padding:0 6px}.sw-age-badge{background:#a20d21;color:#fff}.sw-adv-media>.sw-age-badge{top:8px;bottom:auto;left:8px;right:auto}.sw-story-age{position:absolute;top:76px;left:12px;z-index:8;pointer-events:none}.sw-adv-text>.sw-adv-badge{margin-right:8px}
+
+.sw-label-options{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:8px;overflow-x:auto;padding:2px}.sw-form .sw-label-options .sw-adv-option{flex:none;white-space:nowrap;gap:4px;font-size:clamp(11px,3vw,14px)}
