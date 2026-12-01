@@ -20,7 +20,7 @@ import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
-import {publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead} from './social.js';
+import {publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt} from './social.js';
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
@@ -346,6 +346,7 @@ async function main(){ensureAuthConfig();
    if(await serveMedia(req,res,url.pathname))return;
    json(res,404,{error:'Media not found'});return;
   }
+  if(req.method==='GET'&&url.pathname==='/ads.txt'){const content=adSenseAdsTxt();res.writeHead(content?200:404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(content);return}
   if(await publicComments(req,res,url))return;
   // Public social profiles and RSS/Atom/JSON feeds are independent of login.
   if(req.method==='GET'&&/^\/social\/u\/([a-f0-9]{40})(?:\/|$)/.test(url.pathname)){
@@ -419,7 +420,7 @@ async function main(){ensureAuthConfig();
     let account=users.get(identity.id);if(!account){account=await loadUser(identity.id);users.set(identity.id,account)}
     auctions=auctionFeeds(userWatches(account,shared));
    }
-   if(await handleSocial(req,res,url,identity,auctions))return;
+   if(await handleSocial(req,res,url,identity,auctions,!!principal&&!principal.profileScope&&(!GUEST&&familyView(principal.id).instanceAdmin)))return;
   }
   if(req.method==='GET'&&url.pathname==='/help'){html(res,helpPage(helpTemplate,identity,true));return}
   if(req.method==='GET'&&['/','/auction','/auctions','/index.html'].includes(url.pathname)){if(!identity){
