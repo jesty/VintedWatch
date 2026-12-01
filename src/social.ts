@@ -29,6 +29,47 @@ const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
 const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
 const queues=new Map<string,Promise<void>>();
+type SocialStats={followers:number;following:number;reads24h:number};
+const followers=new Map<string,Set<string>>();
+const following=new Map<string,Set<string>>();
+const reads=new Map<string,{total:number;buckets:Map<number,number>}>();
+const expiration=new Map<number,Set<string>>();
+let statsReady:Promise<void>|undefined;
+let dirty=false;
+let lastMinute=Math.floor(Date.now()/60000);
+function targetIds(user:SocialUser){const ids=new Set<string>();for(const source of user.sources){if(source.type!=='user')continue;try{const u=new URL(source.url);const m=/^\/social\/u\/([a-f0-9]{40})\/$/.exec(u.pathname);if(u.origin===publicBase().origin&&m)ids.add('u_'+m[1])}catch{}}return ids}
+function syncEdges(id:string,next:Set<string>){
+ const prev=following.get(id)||new Set<string>();
+ for(const target of prev)if(!next.has(target)){const set=followers.get(target);set?.delete(id);if(!set?.size)followers.delete(target)}
+ for(const target of next)if(!prev.has(target)){let set=followers.get(target);if(!set)followers.set(target,set=new Set());set.add(id)}
+ if(next.size)following.set(id,next);else following.delete(id);
+}
+function advanceReads(now=Math.floor(Date.now()/60000)){
+ if(now<=lastMinute)return;
+ const start=Math.max(lastMinute+1,now-1440);
+ if(now-lastMinute>1440){reads.clear();expiration.clear();dirty=true}
+ else for(let minute=start;minute<=now;minute++){const expired=minute-1440;for(const id of expiration.get(expired)||[]){const r=reads.get(id);if(!r)continue;r.total-=r.buckets.get(expired)||0;r.buckets.delete(expired);if(!r.total)reads.delete(id);dirty=true}expiration.delete(expired)}
+ lastMinute=now;
+}
+function addRead(id:string,minute:number,count:number){
+ let r=reads.get(id);if(!r)reads.set(id,r={total:0,buckets:new Map()});
+ r.total+=count;r.buckets.set(minute,(r.buckets.get(minute)||0)+count);
+ let set=expiration.get(minute);if(!set)expiration.set(minute,set=new Set());set.add(id);
+}
+export function initializeSocialStats(){
+ if(!statsReady)statsReady=(async()=>{
+  for(const name of await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id))syncEdges(id,targetIds(await load(id)))}
+  const saved=await readFile(join(DIR,'feed-reads.json'),'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '{}';throw e});
+  lastMinute=Math.floor(Date.now()/60000);
+  for(const [id,buckets] of Object.entries(JSON.parse(saved))){if(!validId(id)||!Array.isArray(buckets))continue;for(const entry of buckets){if(!Array.isArray(entry))continue;const [minute,count]=entry;if(Number.isSafeInteger(minute)&&minute>lastMinute-1440&&minute<=lastMinute&&Number.isSafeInteger(count)&&count>0)addRead(id,minute,count)}}
+  let writing=false;
+  setInterval(async()=>{advanceReads();if(!dirty||writing)return;writing=true;dirty=false;try{await atomicText(join(DIR,'feed-reads.json'),JSON.stringify(Object.fromEntries([...reads].map(([id,r])=>[id,[...r.buckets]]))))}catch(e){dirty=true;console.error('Feed statistics save failed',e)}finally{writing=false}},30000).unref();
+ })();
+ return statsReady;
+}
+export function recordFeedRead(id:string){advanceReads();addRead(id,lastMinute,1);dirty=true}
+function socialStats(id:string):SocialStats{advanceReads();return {followers:followers.get(id)?.size||0,following:following.get(id)?.size||0,reads24h:reads.get(id)?.total||0}}
+
 type FetchResult={expires:number;checkedAt:string;items:Item[];error?:string};
 const rssCache=new Map<string,FetchResult>();
 const rssInflight=new Map<string,Promise<FetchResult>>();
@@ -174,7 +215,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  queues.set(id,queued);
  await prior.catch(()=>{});
  try{
-  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);return result;
+  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);syncEdges(id,targetIds(user));return result;
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -532,6 +573,16 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
+  if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
+  if(method==='GET'&&/^profiles\/u_[a-f0-9]{40}\/stats$/.test(path)){const target=path.split('/')[1];send(res,200,{...socialStats(target),isFollowing:following.get(id)?.has(target)||false,followsYou:followers.get(id)?.has(target)||false});return true}
+  if(method==='GET'&&(path==='followers'||path==='following')){
+   const ids=path==='followers'?followers.get(id):following.get(id);
+   const offset=Math.max(0,Number.parseInt(url.searchParams.get('offset')||'0',10)||0);
+   const page=[...(ids||[])].slice(offset,offset+30);
+   const profiles=await Promise.all(page.map(async target=>{const user=await load(target);return {id:target,name:user.profile.nick,avatar:user.profile.avatar,url:baseUrl(target),isFollowing:following.get(id)?.has(target)||false}}));
+   send(res,200,{profiles,total:ids?.size||0});return true;
+  }
+  if(method==='DELETE'&&/^follow\/u_[a-f0-9]{40}$/.test(path)){const target=path.slice(7);await mutate(id,identity,user=>{user.sources=user.sources.filter(source=>!(source.type==='user'&&source.url===baseUrl(target)))},false);send(res,200,{ok:true,stats:socialStats(id),targetStats:socialStats(target)});return true}
   if(method==='PUT'&&path==='comment-policy'){const input=await body(req);const policy=commentPolicy(input);await mutate(id,identity,user=>{user.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='PUT'&&/^posts\/[a-f0-9-]{36}\/comment-policy$/.test(path)){const pid=path.split('/')[1];const policy=commentPolicy(await body(req));await mutate(id,identity,user=>{const p=user.posts.find(p=>p.id===pid);if(!p)throw Error('Post not found');p.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='POST'&&path==='comments'){
@@ -551,7 +602,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   send(res,200,{commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
@@ -660,8 +711,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(!validId(target)||target===id)throw Error('Invalid profile');
    const other=await load(target);if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this user');user.sources.push(source)},false);
-   send(res,201,{source});return true;
+   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=100)throw Error('Too many followed sources');user.sources.push(source)},false);
+   send(res,201,{source,stats:socialStats(id),targetStats:socialStats(target)});return true;
   }
   if(method==='PATCH'&&/^sources\/[^/]+$/.test(path)){
    const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>100)throw Error('Invalid source name');
