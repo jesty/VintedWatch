@@ -29,6 +29,10 @@ type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
+const AD_SETTINGS=join(DIR,'adsense-settings.json');
+type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
+let adSettings:AdSenseSettings={enabled:false,hostPublisherId:'',privacyUrl:'',googleCmpPublished:false,platformApproved:false};
+let adSettingsQueue=Promise.resolve();
 const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
 const queues=new Map<string,Promise<void>>();
 type SocialStats={followers:number;following:number;reads24h:number};
@@ -62,6 +66,7 @@ function addRead(id:string,minute:number,count:number){
 }
 export function initializeSocialStats(){
  if(!statsReady)statsReady=(async()=>{
+  const savedAds=await readFile(AD_SETTINGS,'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '';throw e});if(savedAds){try{adSettings=validateAdSettings(JSON.parse(savedAds))}catch(e){console.error('Invalid AdSense settings; advertising disabled',e)}}
   for(const name of await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id)){const user=await load(id);syncEdges(id,targetIds(user));indexAds(id,user)}}
   const saved=await readFile(join(DIR,'feed-reads.json'),'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '{}';throw e});
   lastMinute=Math.floor(Date.now()/60000);
@@ -272,8 +277,17 @@ export async function generatePublicFiles(id:string,user:SocialUser){
  }
 }
 function affiliateUrl(value:unknown):string|null{try{const u=new URL(clean(value,2048));return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
-function adDeliveryEnabled(){return process.env.ADSENSE_ENABLED==='true'&&/^ca-pub-\d{16}$/.test(process.env.ADSENSE_HOST_PUBLISHER_ID||'')&&process.env.ADSENSE_CMP_READY==='true'}
-function adMarkup(provider:AdProvider|undefined){if(!provider)return '';if(provider.type==='affiliate'){const url=affiliateUrl(provider.url);if(!url)return '';return '<aside aria-label="Advertisement" style="margin:24px 0;padding:16px;border:1px solid #dfd6ed;border-radius:12px"><small>ADV · Affiliate</small><p>'+escapeHtml(provider.bannerText)+'</p><a href="'+escapeHtml(url)+'" target="_blank" rel="sponsored noopener noreferrer">'+escapeHtml(provider.name)+' ↗</a></aside>'}if(!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=process.env.ADSENSE_HOST_PUBLISHER_ID!;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
+function validateAdSettings(input:any):AdSenseSettings{
+ const hostPublisherId=clean(input.hostPublisherId,30),privacyUrl=clean(input.privacyUrl,2048);
+ if(hostPublisherId&&!/^ca-pub-\d{16}$/.test(hostPublisherId))throw Error('Invalid platform Publisher ID');
+ if(privacyUrl&&!affiliateUrl(privacyUrl))throw Error('Invalid HTTPS privacy policy URL');
+ for(const k of ['enabled','googleCmpPublished','platformApproved'])if(typeof input[k]!=='boolean')throw Error('Invalid AdSense setting');
+ if(input.enabled&&(!hostPublisherId||!privacyUrl||!input.googleCmpPublished||!input.platformApproved))throw Error('Complete platform approval and consent setup before enabling ads');
+ return {hostPublisherId,privacyUrl,enabled:input.enabled,googleCmpPublished:input.googleCmpPublished,platformApproved:input.platformApproved};
+}
+function adDeliveryEnabled(){return adSettings.enabled&&adSettings.platformApproved&&adSettings.googleCmpPublished&&!!adSettings.hostPublisherId&&!!adSettings.privacyUrl}
+export function adSenseAdsTxt(){return adSettings.hostPublisherId?'google.com, '+adSettings.hostPublisherId.replace(/^ca-/,'')+', DIRECT, f08c47fec0942fa0\n':''}
+function adMarkup(provider:AdProvider|undefined){if(!provider)return '';if(provider.type==='affiliate'){const url=affiliateUrl(provider.url);if(!url)return '';return '<aside aria-label="Advertisement" style="margin:24px 0;padding:16px;border:1px solid #dfd6ed;border-radius:12px"><small>ADV · Affiliate</small><p>'+escapeHtml(provider.bannerText)+'</p><a href="'+escapeHtml(url)+'" target="_blank" rel="sponsored noopener noreferrer">'+escapeHtml(provider.name)+' ↗</a></aside>'}if(!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=adSettings.hostPublisherId;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><p><a href="'+escapeHtml(adSettings.privacyUrl)+'" rel="noopener noreferrer">Privacy policy</a></p><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
  if(!match)return null;
@@ -588,10 +602,15 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return true}
  try{const post=new URL(url.pathname.slice(0,-9),origin()).href;rateLimit('public:'+String(req.socket.remoteAddress),120);const publication=await existingPublication(post);if(req.method==='GET'){send(res,200,{comments:listComments(post),policy:publication.policy});return true}if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Invalid comment request'});return true}const input=await body(req);if(input.envelope){const intent=await authenticateEnvelope(input.envelope,post);rateLimit('author:'+intent.author.profile);const current=await existingPublication(post);if(intent.operation==='add')enforceCommentPolicy(current.policy,false);send(res,200,{...changeComments(post,current.owner,intent.operation,intent.text,intent.comment,intent.author,undefined,intent),policy:current.policy})}else{rateLimit('anonymous:'+String(req.socket.remoteAddress));if(input.operation!=='add'&&input.operation!=='delete')throw Error('Invalid comment request');const current=await existingPublication(post);if(input.operation==='add')enforceCommentPolicy(current.policy,true);send(res,200,{...changeComments(post,current.owner,input.operation,input.text,input.comment,null,typeof input.token==='string'?input.token:undefined),policy:current.policy})}}catch(e){send(res,400,{error:e instanceof Error?e.message:'Comments unavailable'})}return true
 }
-export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[]):Promise<boolean>{
+export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[],canManageAds=false):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
+  if(path==='adsense-settings'){
+   if(!canManageAds){send(res,403,{error:'Instance administrator required'});return true}
+   if(method==='GET'){send(res,200,{settings:adSettings});return true}
+   if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
+  }
   if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
   if(method==='GET'&&/^profiles\/u_[a-f0-9]{40}\/stats$/.test(path)){const target=path.split('/')[1];send(res,200,{...socialStats(target),isFollowing:following.get(id)?.has(target)||false,followsYou:followers.get(id)?.has(target)||false});return true}
   if(method==='GET'&&(path==='followers'||path==='following')){
@@ -636,7 +655,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
