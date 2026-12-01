@@ -25,7 +25,7 @@ import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type D
 import {IMAGE_DIR,imageCacheStats,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt} from './social.js';
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
-import {uploadMedia,serveMedia} from './social-media.js';
+import {uploadMedia,serveMedia,pruneOrphanMedia} from './social-media.js';
 
 const actionLimits=new RateLimiter();
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
@@ -75,7 +75,7 @@ function nonceHtml(content:string,nonce:string){return content.replace(/<script(
 function html(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
 function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"});
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"});
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
@@ -173,7 +173,7 @@ async function main(){ensureAuthConfig();
    const identity=GUEST?localIdentity():session(req,res);
    if(!identity){redirect(res,'/');return}
    let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
-   try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
+   try{shared=await uploadGate.run(()=>parseAndroidShare(req))}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
    const target=classifyFollowLink(shared.params);
    const link=target?.url;
    const note=sharedPostText(shared.params);
@@ -285,7 +285,8 @@ async function main(){ensureAuthConfig();
   }
   // Static user media is public, bounded and cached independently of the Actions image cache.
   if(req.method==='GET'&&url.pathname.startsWith('/social/media/')){
-   if(await serveMedia(req,res,url.pathname))return;
+   const owner='u_'+url.pathname.split('/')[3];const viewer=GUEST?localIdentity():session(req,res);const own=!!viewer&&(GUEST?viewer.id===owner:profileAllowed(viewer.id,owner,viewer.profileScope));
+   if(await serveMedia(req,res,url.pathname,own))return;
    json(res,404,{error:'Media not found'});return;
   }
   if(req.method==='GET'&&url.pathname==='/ads.txt'){const content=adSenseAdsTxt();res.writeHead(content?200:404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(content);return}
@@ -468,7 +469,7 @@ async function main(){ensureAuthConfig();
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
  server.requestTimeout=30000;server.headersTimeout=10000;
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref()});
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});
