@@ -172,3 +172,13 @@ Story photos can be moved with one finger and resized/rotated with two fingers; 
 Video stories advance when playback ends; their progress bar follows actual media playback rather than wall-clock time.
 
 Personal stories appear in the story strip and personal posts in the timeline. My profile has separate Post and Story tabs with deletion. RSS and search previews retain existing behavior.
+
+## Advertising (AdSense for Platforms)
+
+Profile owners can create named Google AdSense configurations with their publisher ID and ad slot in Settings → Advertising. Select one separately for a public profile or each new publication. Selecting a publication provider forces the ADV disclosure even if the configuration is later removed. AI Generated and age labels are independent.
+
+Actual Google ad requests are disabled by default. In the Advertising section, the instance administrator can configure AdSense platform settings: the platform publisher ID, privacy policy HTTPS URL, confirmation of Google platform/domain approval, confirmation that Google Privacy & messaging certified consent messages have been published and tested, and the enable switch. Settings are persisted atomically in the social data directory. No environment variables or restart are needed. The host publisher ads.txt entry is served at /ads.txt once an ID is saved. Confirm the required seller relationship and platform-domain whitelist with Google, and onboard child publishers before enabling. Google Privacy & messaging must be configured in the Google account; the confirmation checkbox is not itself a consent mechanism or approval verification. Disable Auto ads in Google to keep placements limited to selected pages. See https://developers.google.com/adsense/platforms/transparent/ad-tags and https://support.google.com/adsense/answer/13554116 .
+
+Affiliate providers can be configured independently with a name, HTTPS affiliate URL and banner text, without Google setup or third-party scripts.
+
+One responsive ad placement is appended to the standalone public post/story page or the public profile page, not the scrolling timeline. Sponsored stories can be opened as standalone pages; the timed story overlay does not automatically request or refresh Google ads. Age-labelled publications, and profiles containing them, do not request ads as a conservative eligibility rule. Ads are never embedded in RSS/Atom/JSON feeds. Ad delivery is subject to Google approval, consent, available inventory and browser blocking. Removing a provider stops delivery for its publications without removing ADV labels.
