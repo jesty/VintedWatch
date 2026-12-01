@@ -224,3 +224,5 @@ User approved automatic read after 5 continuous seconds at 50% visibility (half 
 - Global and individual publication comment policy is persisted per profile; global restrictions take precedence. Disabling creation retains existing comments and moderation/deletion. Enforcement applies to local, signed remote and anonymous public requests, including a recheck after signature lookup.
 
 - React comment button in timeline, own profile and story viewer; panel fetches only on open, anonymous optional with browser deletion tokens, own/author deletion, external read-only comments and RSS counts. Global moderation in Settings; own publication dropdown in timeline/viewer. Story still timer and video pause while menu or comments panel is open. Added five-language UI labels. CI and real-device validation pending.
+
+- Comment UI: use a right-aligned × for authorized deletion with confirmation; remove anonymous checkbox from signed-in composer, which always submits authenticated comments. Anonymous public API and existing anonymous deletion tokens remain supported.
