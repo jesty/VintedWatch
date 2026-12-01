@@ -564,6 +564,8 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
 async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
 export async function publicComments(req:IncomingMessage,res:ServerResponse,url:URL):Promise<boolean>{
  if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey});return true}
+ const statsMatch=/^\/social\/u\/([a-f0-9]{40})\/stats$/.exec(url.pathname);
+ if(statsMatch&&req.method==='GET'){send(res,200,socialStats('u_'+statsMatch[1]));return true}
  if(!/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/comments$/.test(url.pathname))return false;
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return true}
