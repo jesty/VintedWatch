@@ -43,3 +43,7 @@ Heroku dynos and DigitalOcean App Platform use ephemeral local filesystems. A de
 These provider configurations require end-to-end testing on fresh services; only the existing Railway installation has been exercised in production. Provider charges and plan limits vary.
 
 Official references: [Railway templates](https://docs.railway.com/templates/create), [Render Blueprint](https://render.com/docs/blueprint-spec), [Render button](https://render.com/docs/deploy-to-render), [Fly volumes](https://fly.io/docs/volumes/), [Coolify](https://coolify.io/docs/), [Koyeb volumes](https://www.koyeb.com/docs/reference/volumes), [Heroku filesystem](https://devcenter.heroku.com/articles/preparing-a-codebase-for-heroku-deployment), [DigitalOcean storage](https://docs.digitalocean.com/products/app-platform/how-to/store-data/).
+
+### First administrator and browser security
+
+On new installations set a unique random `SETUP_TOKEN` (at least 32 characters). Render generates it automatically; the Hetzner installer stores it in the private `.env` file. Retrieve it privately for the first passkey enrollment. Existing accounts do not require a token. The container drops root privileges before starting Node and requires Chromium sandbox support; if the host denies sandbox startup, scraping fails without falling back to an unsandboxed browser. Check scraper logs after deployment. Do not grant privileged mode to bypass this restriction.
