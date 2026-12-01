@@ -32,7 +32,8 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
 type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
-type SocialState={canManageAds?:boolean;profileAdProviderId?:string|null;adProviders?:AdProvider[];adsEnabled?:boolean;stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+type TimelinePage={cursor:string|null;token:string;total:number};
+type SocialState={timelinePage?:TimelinePage;canManageAds?:boolean;profileAdProviderId?:string|null;adProviders?:AdProvider[];adsEnabled?:boolean;stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
@@ -246,8 +247,11 @@ function App(){
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
  const [filter,setFilter]=useState<{feed:boolean;auction:boolean}>({feed:true,auction:true});
  const [visibleCount,setVisibleCount]=useState(40);
+ const [pageBusy,setPageBusy]=useState(false);
+ const pageRequest=useRef(false);
+ const scopeVersion=useRef(0);
  const timelineEnd=useRef<HTMLDivElement>(null);
- useEffect(()=>{setVisibleCount(40)},[activeFeed,filter,page]);
+ useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;setPageBusy(false)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
  const [sharePost,setSharePost]=useState<SharePost|null>(null);
  const [showProfileQr,setShowProfileQr]=useState(false);
@@ -361,9 +365,10 @@ function App(){
  const reload=useCallback(async(background=false)=>{
   const version=++refreshVersion.current;
   try{
-   const next=await api<SocialState>('state?compact=1');
+   const params=new URLSearchParams({paged:'1',feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});
+   const next=await api<SocialState>('state?'+params);
    if(version!==refreshVersion.current)return;
-   setState(next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
+   setState(old=>background&&old?.timelinePage&&(old.timeline.length>40||pageRequest.current)?{...next,timeline:old.timeline,timelinePage:old.timelinePage}:next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
    try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
    setOffline(false);if(!background)setError('');
   }catch(e){
@@ -375,7 +380,7 @@ function App(){
     else setError((e as Error).message);
    }catch{setError((e as Error).message)}
   }finally{if(version===refreshVersion.current)setLoading(false)}
- },[cacheKey]);
+ },[cacheKey,activeFeed,filter.feed,filter.auction]);
  useEffect(()=>{void reload()},[reload]);
  useEffect(()=>{
   if(!['/social','/social/','/social/settings','/social/settings/algorithm'].includes(page)&&!page.startsWith('/social/f/'))return;
@@ -471,7 +476,9 @@ function App(){
  // Defer ranking changes caused by this session's automatic reads until leaving/reopening the timeline.
  useEffect(()=>{setAutoRead([])},[page,activeFeed,filter,algorithm]);
  const deferredRead=new Set(autoRead);
- const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
+ const timeline=useMemo(()=>state?.timelinePage?state.timeline.flatMap(({feedSlug,item})=>{const feed=state.feeds.find(f=>f.slug===feedSlug);return feed&&visible(feed)?[{feed,item}]:[]}):rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
+ const hasMore=!!state?.timelinePage?.cursor;
+ const loadNext=async()=>{const current=state?.timelinePage;if(!current?.cursor||pageRequest.current)return;pageRequest.current=true;setPageBusy(true);const version=scopeVersion.current;try{const params=new URLSearchParams({cursor:current.cursor,feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});const next=await api<TimelinePage&{items:SocialState['timeline']}>('timeline?'+params);if(version!==scopeVersion.current)return;setState(old=>old?.timelinePage?.token===current.token?{...old,timeline:[...old.timeline,...next.items],timelinePage:{cursor:next.cursor,token:next.token,total:next.total}}:old);setVisibleCount(n=>n+40)}catch(e){if(version!==scopeVersion.current)return;if((e as Error).message==='Timeline expired'){setVisibleCount(40);await reload()}else setError((e as Error).message)}finally{if(version===scopeVersion.current){pageRequest.current=false;setPageBusy(false)}}};
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
@@ -479,7 +486,7 @@ function App(){
  const flushReads=useCallback(async()=>{if(readBusy.current||!pendingReads.current.size)return;readBusy.current=true;const ids=[...pendingReads.current].slice(0,100);try{await api('read','POST',{ids,read:true});ids.forEach(id=>pendingReads.current.delete(id))}catch{}finally{readBusy.current=false;if(pendingReads.current.size)readTimer.current=setTimeout(()=>void flushReads(),3000)}},[]);
  const autoMarkRead=useCallback(async(id:string)=>{pendingReads.current.add(id);setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old);if(readTimer.current)clearTimeout(readTimer.current);readTimer.current=setTimeout(()=>void flushReads(),2000)},[flushReads]);
  useEffect(()=>{const flush=()=>{if(document.hidden)void flushReads()};document.addEventListener('visibilitychange',flush);return()=>{document.removeEventListener('visibilitychange',flush);if(readTimer.current)clearTimeout(readTimer.current);void flushReads()}},[flushReads]);
- useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
+ useEffect(()=>{const node=timelineEnd.current;if(!node||pageBusy||(visibleCount>=timeline.length&&!hasMore)||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page,hasMore,pageBusy,state?.timelinePage?.cursor]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
  const saveAvatar=async(photo:File)=>{
@@ -579,7 +586,7 @@ function App(){
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
      <div className="sw-entry-body"><h2>{publicationDetailPath(item.link)?<a className="sw-post-detail-link" href={publicationDetailPath(item.link)!} onClick={e=>{if(!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(publicationDetailPath(item.link)!)}}}>{item.title}</a>:item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={publicationDetailPath(item.link)||item.link||'#'} target={publicationDetailPath(item.link)?undefined:'_blank'} rel="noreferrer" onClick={e=>{const path=publicationDetailPath(item.link);if(path&&!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(path)}}}>{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/>{commentButton(feed,item)}</div></div></>}
     </ReadArticle>)}</div>
-    {visibleCount<timeline.length&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" onClick={()=>setVisibleCount(n=>n+40)}>{t('Load more')}</button></div>}
+    {(visibleCount<timeline.length||hasMore)&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" disabled={pageBusy} onClick={()=>visibleCount<timeline.length?setVisibleCount(n=>n+40):void loadNext()}>{t('Load more')}</button></div>}
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
