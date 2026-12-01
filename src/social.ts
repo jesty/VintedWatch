@@ -267,7 +267,9 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
  const id='u_'+match[1];const name=match[2]||'index.html';
  const file=join(PUBLIC,match[1],name.startsWith('post/')?name+'.html':name);
  try{
-  const content=await readFile(file);
+  let content=await readFile(file);
+  if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on SecondWatch</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
+
   const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
   return {content,type};
  }catch(error){
