@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createServer} from 'node:net';
+import {openStorage,closeStorage,putRecord,getRecord} from './sqlite-store.js';
+import {enqueueScan,takeRequests,acknowledgeRequest,acquireLease,releaseLease,ensureWatch,commitScan} from './scan-queue.js';
+import type {Shared} from './multi-store.js';
+import type {Watch} from './model.js';
+const sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
+async function until<T>(fn:()=>T|undefined|Promise<T|undefined>,ms=30000){const end=Date.now()+ms;while(Date.now()<end){const v=await fn();if(v!==undefined)return v;await sleep(100)}throw Error('Timed out waiting for worker or web server')}
+test('durable scan commands and fenced commits',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'sw-queue-'));
+ try{
+ await openStorage(root);
+ const url='https://www.vinted.it/catalog?search_text=test',watch:Watch={id:'a',url,name:'test',latest:[],seenIds:[],initialized:false};
+ putRecord('shared','searches',{version:2,watches:[],settings:{pollMs:180000,betweenSearchMs:5000}});
+ enqueueScan(url);const request=takeRequests()[0];assert.equal(takeRequests().length,1);
+ await sleep(2);enqueueScan(url);acknowledgeRequest(url,request.requested);assert.equal(takeRequests().length,1);
+ assert.equal(acquireLease('one'),true);assert.equal(acquireLease('two'),false);
+ ensureWatch(watch);assert.throws(()=>commitScan('two',watch,[]),/lease/);
+ commitScan('one',{...watch,initialized:true},[]);
+ assert.equal(getRecord<Shared>('shared','searches')!.watches[0].initialized,true);
+ const next=takeRequests()[0];acknowledgeRequest(url,next.requested);assert.equal(takeRequests().length,0);
+ releaseLease('one');assert.equal(acquireLease('two'),true);releaseLease('two');
+ }finally{closeStorage();await rm(root,{recursive:true,force:true})}
+});
+test('scraper SIGKILL does not interrupt HTTP and supervisor restarts worker',{timeout:90000,skip:process.platform==='win32'},async()=>{
+ const root=await mkdtemp(join(tmpdir(),'sw-process-'));
+ const listener=createServer();await new Promise<void>(r=>listener.listen(0,'127.0.0.1',r));const port=(listener.address() as {port:number}).port;await new Promise<void>(r=>listener.close(()=>r()));
+ const child=spawn(process.execPath,['--import','tsx','src/supervisor.ts'],{env:{...process.env,SERVICE_ROLE:'all',SCAN_PAUSED:'false',WATCH_DATA_DIR:root,PORT:String(port),HOST:'127.0.0.1',PUBLIC_URL:'http://127.0.0.1:'+port,OPEN_BROWSER:'0'},stdio:['ignore','pipe','pipe']});
+ let output='';child.stdout.on('data',x=>output+=x);child.stderr.on('data',x=>output+=x);
+ const workerPids=()=>[...output.matchAll(/Supervisor started scraper pid=(\d+)/g)].map(m=>Number(m[1]));
+ const webPids=()=>[...output.matchAll(/Supervisor started web pid=(\d+)/g)].map(m=>Number(m[1]));
+ const get=async()=>{try{return await fetch('http://127.0.0.1:'+port+'/')}catch{return undefined}};
+ try{
+ await until(async()=>{const r=await get();return r&&r.status<500?true:undefined});
+ const pid=await until(()=>workerPids().at(-1));const web=webPids()[0];
+ process.kill(pid,'SIGKILL');
+ const response=await get();assert.ok(response&&response.status<500,'HTTP remains available after scraper crash');
+ const replacement=await until(()=>workerPids().find(p=>p!==pid));assert.notEqual(replacement,pid);
+ assert.deepEqual(webPids(),[web]);assert.ok((await get())!.status<500);
+ }catch(e){throw Error(String(e)+'\n'+output.slice(-8000))}finally{
+ child.kill('SIGTERM');await Promise.race([new Promise<void>(r=>child.once('exit',()=>r())),sleep(12000)]);if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');await rm(root,{recursive:true,force:true});
+ }
+});
