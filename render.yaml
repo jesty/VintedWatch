@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: secondwatch
+    runtime: docker
+    plan: standard
+    numInstances: 1
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    disk:
+      name: secondwatch-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: WATCH_DATA_DIR
+        value: /data
+      - key: HOST
+        value: 0.0.0.0
+      - key: SERVICE_ROLE
+        value: all
+      - key: OPEN_BROWSER
+        value: "0"

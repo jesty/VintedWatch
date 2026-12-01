@@ -1,0 +1,34 @@
+services:
+  secondwatch:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8080"
+      PUBLIC_URL: ${PUBLIC_URL:?Set your HTTPS domain}
+      SESSION_SECRET: ${SESSION_SECRET:?Set a stable private secret}
+      WATCH_DATA_DIR: /data
+      SERVICE_ROLE: all
+      OPEN_BROWSER: "0"
+    volumes:
+      - secondwatch-data:/data
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set your HTTPS domain}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  secondwatch-data:
+  caddy-data:
+  caddy-config:

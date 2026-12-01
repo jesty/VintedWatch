@@ -2,11 +2,15 @@
 
 SecondWatch is a single-service, self-hostable web app with one personal feed for sources, followed Vinted searches and personal posts. Each Railway installation must have its **own persistent volume, public HTTPS domain, session secret and user data**. It does not share accounts or data with the hosted demonstration instance.
 
-> **Availability:** The GitHub repository is currently private. This guide is ready for its future public release, but a working public **Deploy on Railway** button will only be available after an official Railway template is created and published. No template URL has been assigned yet.
+> **Availability:** The GitHub repository is public. A working public **Deploy on Railway** button requires an official Railway template to be created and published. No template URL has been assigned yet.
+
+## Install now using GitHub
+
+[Open a new Railway project](https://railway.com/new). Select Deploy from GitHub, connect or fork the public repository, choose main, and configure the service below. Attach the persistent volume, generate the public domain and set a stable secret before starting. The repository includes railway.toml for Docker build, health check and restart policy; it cannot provision the volume or secret by itself.
 
 ## Public-repository template blueprint
 
-Create a template through the [Railway template composer](https://docs.railway.com/templates/create) once the GitHub repository is public.
+Create a template through the [Railway template composer](https://docs.railway.com/templates/create) using the public GitHub repository.
 
 | Setting | Value |
 | --- | --- |
@@ -16,10 +20,10 @@ Create a template through the [Railway template composer](https://docs.railway.c
 | Branch | **`main`** — the canonical branch for future public releases and deployment templates. |
 | Root directory | `/` |
 | Build | Detect the repository's root `Dockerfile` automatically (Playwright v1.58.0 browsers included) |
-| Start | Dockerfile's `CMD ["npm","start"]` |
+| Start | Dockerfile supervisor entrypoint |
 | Public networking | **HTTP**, generate an HTTPS `*.up.railway.app` domain |
 | Volume | Attach **one persistent volume** to the app service, mounted at `/data` |
-| Service replicas | **1** (the scanner and device-pairing state are single-process) |
+| Service replicas | **1** (SQLite and media use a single local volume) |
 
 Configure **service variables** in the template editor:
 
@@ -40,13 +44,13 @@ Railway defines `RAILWAY_PUBLIC_DOMAIN` as a hostname, not a full URL, and can g
 
 ### Why the volume is required
 
-The app writes JSON, image caches, public profile files, uploaded media and passkey metadata to the application data directory. These files are **not** safely stored in a stateless Docker container. The default `src/multi-store.ts` path uses `WATCH_DATA_DIR` first, then the legacy `VINTED_WATCH_DATA_DIR` (to preserve older installations), then Railway's `RAILWAY_VOLUME_MOUNT_PATH`, then a local development directory.
+The app writes SQLite, authentication metadata, image caches, public profile files, uploaded media and passkey metadata to the application data directory. These files are **not** safely stored in a stateless Docker container. The default `src/multi-store.ts` path uses `WATCH_DATA_DIR` first, then the legacy `VINTED_WATCH_DATA_DIR` (to preserve older installations), then Railway's `RAILWAY_VOLUME_MOUNT_PATH`, then a local development directory.
 
-A missing/misconfigured volume risks data loss during redeployment. Back up the volume before upgrades; also back up the **stable** `SESSION_SECRET` securely. Do not use multiple replicas with the same JSON store.
+A missing/misconfigured volume risks data loss during redeployment. Back up the volume before upgrades; also back up the **stable** `SESSION_SECRET` securely. Do not use multiple replicas with the same SQLite volume.
 
 ### First-use verification
 
-1. Deploy from the newly public GitHub source with the HTTPS domain and persistent volume attached.
+1. Deploy from the public GitHub source with the HTTPS domain and persistent volume attached.
 2. Open the **new** `PUBLIC_URL`; expect the public homepage, not the unauthenticated guest feed.
 3. Choose **Create account with a passkey**; enroll it on the new domain, then sign out and sign back in.
 4. Follow a Vinted search and a public source from the same plus menu. Publish a small post, then redeploy **the same service** and verify all data persists.
@@ -57,7 +61,7 @@ A missing/misconfigured volume risks data loss during redeployment. Back up the 
 
 ## Publish the actual one-click template
 
-After the repository is made public, with the current version on `main`:
+With the current version on `main`:
 
 1. Go to [Railway Templates](https://railway.com/templates) / your workspace's templates editor and create a template with the single GitHub service above. **Do not clone an existing production service's credentials or data.**
 2. Set the volume, service variables, generated domain and service configuration.
@@ -67,6 +71,6 @@ After the repository is made public, with the current version on `main`:
 
 ### Repository source
 
-`main` remains the intended public template and release branch. The hosted development instance currently deploys `feature/unified-feed-auctions` for testing. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
+`main` remains the intended public template and release branch. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
 
 Documentation: [Create Railway template](https://docs.railway.com/templates/create), [Template best practices](https://docs.railway.com/templates/best-practices), [Railway variables](https://docs.railway.com/variables/reference), [Volume persistence](https://docs.railway.com/volumes).

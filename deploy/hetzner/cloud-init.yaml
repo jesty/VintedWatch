@@ -1,0 +1,11 @@
+#cloud-config
+# Select Hetzner Docker CE (x86-64). Replace the example hostname BEFORE launch.
+# Point the DNS record to the server and allow TCP 80/443 in its firewall.
+package_update: true
+packages:
+  - git
+  - openssl
+  - curl
+runcmd:
+  - [bash, -ec, 'git clone --branch main https://github.com/jesty/VintedWatch.git /opt/secondwatch']
+  - [bash, -ec, 'PUBLIC_URL=https://secondwatch.example.com bash /opt/secondwatch/deploy/hetzner/install.sh']
