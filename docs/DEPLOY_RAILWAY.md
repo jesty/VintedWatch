@@ -4,6 +4,10 @@ SecondWatch is a single-service, self-hostable web app with one personal feed fo
 
 > **Availability:** The GitHub repository is public. A working public **Deploy on Railway** button requires an official Railway template to be created and published. No template URL has been assigned yet.
 
+## Install now using GitHub
+
+[Open a new Railway project](https://railway.com/new). Select Deploy from GitHub, connect or fork the public repository, choose main, and configure the service below. Attach the persistent volume, generate the public domain and set a stable secret before starting. The repository includes railway.toml for Docker build, health check and restart policy; it cannot provision the volume or secret by itself.
+
 ## Public-repository template blueprint
 
 Create a template through the [Railway template composer](https://docs.railway.com/templates/create) using the public GitHub repository.
