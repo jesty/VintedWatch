@@ -38,9 +38,9 @@ try{
  assert.equal(js.status,200,'React bundle must be served');
  assert.ok(js.text.length>20_000);
  assert.equal(css.status,200);
- assert.equal(state.status,200,'SecondWatch auth is shared with Social routes');
+ assert.equal(state.status,200,'ownsfera auth is shared with Social routes');
  assert.equal(missing.status,404,'Nonexistent public feeds must not be invented');
- console.log('SecondWatch smoke passed: unified Feed, legacy redirects, Social React, assets, shared session, public RSS routing');
+ console.log('ownsfera smoke passed: unified Feed, legacy redirects, Social React, assets, shared session, public RSS routing');
 }finally{
  child.kill('SIGTERM');
  await pause(350);
