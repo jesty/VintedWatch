@@ -16,4 +16,4 @@ COPY web ./web
 COPY tsconfig.json ./
 RUN npm run build:social
 EXPOSE 8080
-CMD ["npm", "start"]
+CMD ["node", "--import", "tsx", "src/supervisor.ts"]
