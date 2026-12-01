@@ -103,6 +103,29 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
  const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
  const [menuOpen,setMenuOpen]=useState(false);const paused=menuOpen||commentsOpen;const stage=useRef<HTMLDivElement>(null);
  const advancing=useRef(false);
+ const swipeStart=useRef<{x:number;y:number;id:number}|null>(null);
+ const suppressClick=useRef(0);
+ const skipFeed=()=>{
+  if(!feed||paused||advancing.current)return;
+  advancing.current=true;
+  if(story)markSeen(feed.slug+':'+story.id);
+  setProgress(0);
+  if(f<feeds.length-1){setF(f+1);setI(0)}else close();
+ };
+ const onSwipeStart=(e:React.TouchEvent<HTMLDivElement>)=>{
+  swipeStart.current=null;
+  if(paused||e.touches.length!==1)return;
+  const target=e.target as HTMLElement;
+  if(target.closest('a,button,input,textarea,select')&&!target.closest('.sw-story-navigation'))return;
+  const touch=e.touches[0];swipeStart.current={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+ };
+ const onSwipeEnd=(e:React.TouchEvent<HTMLDivElement>)=>{
+  const start=swipeStart.current;swipeStart.current=null;
+  if(!start||paused)return;
+  const touch=Array.from(e.changedTouches).find(t=>t.identifier===start.id);if(!touch)return;
+  const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+  if(dx>=65&&dx>Math.abs(dy)*1.5){suppressClick.current=Date.now()+450;skipFeed()}
+ };
  useEffect(()=>{advancing.current=false},[f,i]);
  const next=useCallback(()=>{
   if(!feed||advancing.current||paused)return;
@@ -122,7 +145,7 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(paused)return;if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next,paused]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
-  <div className="sw-story-view" ref={stage}>
+  <div className="sw-story-view" ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} onTouchCancel={()=>{swipeStart.current=null}} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
    {story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>{story.adv&&<span className="sw-story-adv"><AdvBadge/></span>}{story.aiGenerated&&<span className="sw-story-ai"><AiBadge/></span>}{story.ageRating&&<span className="sw-story-age"><AgeBadge age={story.ageRating}/></span>}
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
