@@ -1,3 +1,4 @@
+import {revokeCredentialSessions} from './device-sessions.js';
 import {randomBytes} from 'node:crypto';
 import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -94,6 +95,7 @@ export async function deletePasskey(userId:string,keyId:string,currentCredential
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
  if(keys.filter(k=>k.userId===userId&&!k.profileScope).length<=1&&!keys[index].profileScope)throw Error('Keep at least one passkey for this account');
+ revokeCredentialSessions(userId,keyId);
  const [removed]=keys.splice(index,1);
  try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
