@@ -1,5 +1,6 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
+import {createPortal} from 'react-dom';
 import PhotoEditor from './photo-editor';
 import {ReadArticle} from './auto-read';
 import {CommentsPanel,CommentButton,PublicationMenu,type CommentTarget} from './comments';
@@ -28,7 +29,7 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  const filtered=rows.filter(row=>(!errorsOnly||!errorCount||row.error)&&[row.name,row.url,row.extra,row.error].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).sort((a,b)=>Number(Boolean(b.error))-Number(Boolean(a.error)));
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
-type SocialState={commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+type SocialState={stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
@@ -149,6 +150,41 @@ function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;o
   </div>
  </div>;
 }
+type Stats={followers:number;following:number;reads24h:number};
+type SocialPerson={id:string;name:string;avatar?:string;url:string;isFollowing:boolean};
+function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<unknown>}){
+ const [stats,setStats]=useState<Stats|undefined>(initial);
+ const [kind,setKind]=useState<'followers'|'following'|null>(null);
+ const [menuPerson,setMenuPerson]=useState<string|null>(null);
+ const [menuAnchor,setMenuAnchor]=useState<{right:number;top:number;bottom:number}|null>(null);
+ useEffect(()=>{if(!menuPerson)return;const close=()=>setMenuPerson(null);const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()};window.addEventListener('resize',close);window.addEventListener('scroll',close,true);window.addEventListener('keydown',key);return()=>{window.removeEventListener('resize',close);window.removeEventListener('scroll',close,true);window.removeEventListener('keydown',key)}},[menuPerson]);
+ const [people,setPeople]=useState<SocialPerson[]>([]);
+ const [total,setTotal]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState('');
+ const update=()=>api<Stats>('stats').then(setStats);
+ useEffect(()=>{setStats(initial)},[initial]);
+ useEffect(()=>{void update().catch(()=>{});const timer=setInterval(()=>void update().catch(()=>{}),15000);return()=>clearInterval(timer)},[]);
+ async function list(which:'followers'|'following',offset=0){setBusy(true);setError('');try{const result=await api<{profiles:SocialPerson[];total:number}>(which+'?offset='+offset);setPeople(old=>offset?[...old,...result.profiles]:result.profiles);setTotal(result.total)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ function open(which:'followers'|'following'){setKind(which);setMenuPerson(null);setQuery('');setPeople([]);void list(which)}
+ async function toggle(person:SocialPerson){if(busy)return;setMenuPerson(null);setBusy(true);try{await (person.isFollowing?api('follow/'+person.id,'DELETE'):api('follow','POST',{userId:person.id}));await update();await refresh();if(kind)await list(kind)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ return <div style={{width:'100%',minWidth:0}}>
+  <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:4,alignItems:'center',margin:'12px 0',textAlign:'center'}}>
+   <button type="button" style={{whiteSpace:'nowrap',minWidth:0,padding:'6px 2px',fontSize:'clamp(11px,3vw,14px)'}} onClick={()=>open('followers')}><b>{stats?.followers??'–'}</b> {t('Followers')}</button>
+   <button type="button" style={{whiteSpace:'nowrap',minWidth:0,padding:'6px 2px',fontSize:'clamp(11px,3vw,14px)'}} onClick={()=>open('following')}><b>{stats?.following??'–'}</b> {t('Following')}</button>
+   <span style={{whiteSpace:'nowrap',fontSize:'clamp(10px,2.7vw,13px)'}}><b>{stats?.reads24h??'–'}</b> {t('Feed reads / 24h')}</span>
+  </div>
+  {kind&&<section className="sw-card" style={{width:'100%',boxSizing:'border-box',minWidth:0,overflow:'visible'}}>
+   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><h3 style={{margin:0,lineHeight:1.25,alignSelf:'center'}}>{t(kind==='followers'?'Followers':'Following')} ({total})</h3><button type="button" aria-label={t('Close')} title={t('Close')} onClick={()=>{setKind(null);setMenuPerson(null)}} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',alignSelf:'center',flexShrink:0,width:36,height:36,minHeight:36,boxSizing:'border-box',margin:0,padding:0,fontSize:24,lineHeight:1,background:'transparent',border:'none',boxShadow:'none',color:'var(--ink)'}}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+   <input type="search" style={{width:'100%',boxSizing:'border-box',margin:'10px 0'}} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')}/>
+   {error&&<p role="alert">{error}</p>}
+   {people.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(p=><div key={p.id} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0',minWidth:0}}>
+    <a href={p.url} target="_blank" rel="noreferrer" style={{display:'flex',alignItems:'center',gap:10,flex:1,minWidth:0,textDecoration:'none'}}>{p.avatar?<img src={p.avatar} alt="" style={{width:36,height:36,borderRadius:'50%',objectFit:'cover',flexShrink:0}}/>:<span aria-hidden="true" style={{width:36,height:36,borderRadius:'50%',display:'grid',placeItems:'center',background:'rgba(128,128,128,.15)',flexShrink:0}}>{p.name.slice(0,2).toUpperCase()}</span>}<span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{p.name}</span></a>
+    <div style={{position:'relative',flexShrink:0}}><button type="button" aria-label={t('Actions')+' · '+p.name} aria-expanded={menuPerson===p.id} onClick={e=>{const rect=e.currentTarget.getBoundingClientRect();setMenuAnchor({right:Math.max(8,window.innerWidth-rect.right),top:rect.bottom+4,bottom:window.innerHeight-rect.top+4});setMenuPerson(old=>old===p.id?null:p.id)}} style={{fontSize:24,lineHeight:1,padding:'6px 10px',background:'transparent',border:'none',boxShadow:'none',color:'var(--ink)'}}>⋮</button>{menuPerson===p.id&&menuAnchor&&createPortal(<><div aria-hidden="true" onClick={()=>setMenuPerson(null)} style={{position:'fixed',inset:0,zIndex:11000,background:'transparent'}}/><nav className="sw-globalmenu" aria-label={t('Actions')+' · '+p.name} style={{position:'fixed',right:Math.min(menuAnchor.right,Math.max(8,window.innerWidth-285)),...(menuAnchor.top+80<=window.innerHeight?{top:menuAnchor.top,bottom:'auto'}:{top:'auto',bottom:menuAnchor.bottom}),zIndex:11001}}><button type="button" disabled={busy} onClick={()=>void toggle(p)}>{t(p.isFollowing?'Unfollow':'Follow')}</button></nav></>,document.body)}</div>
+   </div>)}
+   {people.length<total&&<button type="button" disabled={busy} onClick={()=>void list(kind,people.length)}>{t('Load more')}</button>}
+  </section>}
+ </div>
+}
+
 function App(){
  const [state,setState]=useState<SocialState|null>(null);
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
@@ -546,6 +582,7 @@ function App(){
    </form>}
    {state&&section==='me'&&<>
     <div className="sw-profile sw-card"><button type="button" className="sw-profile-avatar sw-avatar-button" aria-label={t('Change profile photo')} title={t('Change profile photo')} onClick={()=>avatarInput.current?.click()}>{state.profile.avatar?<img src={state.profile.avatar} alt={t('Profile photo')}/>:state.profile.nick.slice(0,2).toUpperCase()}</button><div className="sw-profile-details"><div className="sw-profile-title"><h2>{state.profile.nick}</h2></div><p>{state.profile.bio||t('Your public microblog profile')}</p><div className="sw-profile-links"><a href={state.publicUrl} target="_blank" rel="noreferrer">{t('Public profile')} ↗</a><button type="button" className="sw-profile-edit-link" aria-expanded={editingProfile} onClick={()=>setEditingProfile(v=>!v)}>{t('Edit')}</button><button type="button" className="sw-profile-edit-link" onClick={()=>setShowProfileQr(true)}>{t('QRcode')}</button></div><div className="sw-feedlinks"><a href={state.publicUrl+'rss.xml'} target="_blank" rel="noreferrer">RSS</a><a href={state.publicUrl+'atom.xml'} target="_blank" rel="noreferrer">Atom</a><a href={state.publicUrl+'feed.json'} target="_blank" rel="noreferrer">JSON Feed</a></div></div></div>
+    <SocialCounters key={state.publicUrl} initial={state.stats} refresh={reload}/>
     {editingProfile&&<form className="sw-form sw-card sw-profile-editor" onSubmit={e=>{e.preventDefault();void doAction(async()=>{await api('profile','PUT',{nick,bio,link:homepage,displayName:nick});setEditingProfile(false)})}}>
       <h2>{t('Edit profile')}</h2><button className="sw-secondary" type="button" onClick={()=>avatarInput.current?.click()}>{t('Choose profile photo')}</button><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
     </form>}
