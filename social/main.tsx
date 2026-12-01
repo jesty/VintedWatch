@@ -11,6 +11,7 @@ import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} 
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
+import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
@@ -573,7 +574,7 @@ function App(){
   await api('posts','POST',{adv:adv||!!adProviderId,aiGenerated,ageRating:ageRating??null,adProviderId:adProviderId||null,type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
   setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
  })};
- const section=page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=page==='/social/settings/health'?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
   <header className="sw-globalbar">
    {section==='timeline'&&!activeFeed?<div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
@@ -597,7 +598,7 @@ function App(){
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <button onClick={()=>nav('/social/settings/advertising')}>{t('Advertising')}</button>
-     {(window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__&&<a href="/admin/health">{t('System health')}</a>}
+     {(window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__&&<button onClick={()=>nav('/social/settings/health')}>{t('System health')}</button>}
      <label className="sw-theme-toggle">
       <span>{t('Dark mode')}</span>
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
@@ -615,7 +616,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System health'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -689,6 +690,7 @@ function App(){
     {!myPublications.length&&<p className="sw-empty">{t(publicationTab==='story'?'No stories yet':'No posts yet')}</p>}
     {myPublications.map(p=><article className="sw-my-post sw-card sw-click-post" key={p.id} onClick={e=>{if((e.target as HTMLElement).closest("button,a,video,input,textarea"))return;const path=publicationDetailPath(new URL("post/"+p.id,state.publicUrl).href);if(path)nav(path)}}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button type="button" className="sw-post-delete-x" aria-label={t('Delete')} title={t('Delete')} onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>×</button></div><h3><a className="sw-post-detail-link" href={publicationDetailPath(new URL('post/'+p.id,state.publicUrl).href)||new URL('post/'+p.id,state.publicUrl).href} onClick={e=>{const path=publicationDetailPath(new URL('post/'+p.id,state.publicUrl).href);if(path&&!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(path)}}}>{p.title||t('Post')}</a></h3><AdvMedia age={p.ageRating} ai={p.aiGenerated} adv={p.adv} visual={Boolean(p.storyDesign||p.images?.length||p.image&&p.mediaKind!=='file')}>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-9 9a6 6 0 0 1-8-8L14 2a4 4 0 0 1 6 6L10 18a2 2 0 0 1-3-3l9-9"/></svg> {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}</AdvMedia><p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><CommentButton t={t} count={commentCounts[new URL('post/'+p.id,state.publicUrl).href]} onClick={()=>setCommentTarget({post:new URL('post/'+p.id,state.publicUrl).href,readOnly:false,title:p.title})}/><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
+   {section==='health'&&((window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__?<SystemHealth t={t}/>:<p role="alert">{t('Instance administrator required')}</p>)}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
    {state&&section==='advertising'&&<>{state.canManageAds&&<AdSensePlatformSettings refresh={reload}/>}<AdvertisingSettings providers={state.adProviders||[]} profileProvider={state.profileAdProviderId} enabled={!!state.adsEnabled} refresh={reload}/></>}
