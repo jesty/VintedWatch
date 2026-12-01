@@ -166,3 +166,5 @@ Create a family explicitly from the menu. Each person has independent credential
 
 ### Publication editor
 Posts support up to ten ordered photos. Stories use a vertical canvas with one image or short video, customizable background and movable text/emoji overlays. Choose from gallery, capture photo/video, share a link or open the editor. Video limit: 30 seconds in the browser, 15 MB per file.
+
+Story photos can be moved with one finger and resized/rotated with two fingers; desktop controls provide size, rotation and reset. The post composer expands to the available viewport height.

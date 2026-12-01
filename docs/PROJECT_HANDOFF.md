@@ -203,3 +203,5 @@ After any meaningful change, update this handoff with **what changed, what's nex
 Family PR #6 merged. Active branch and Railway source: feature/post-story-editor. Backend supports ordered owned image galleries (10 max), validated story overlay metadata and public profile/feed rendering. Existing publications remain compatible. UI integration and real-device validation pending.
 
 - React composer integrated: ordered photo gallery, per-photo crop/edit, camera photo/video choice, movable story overlays, background color, text styling, preview and viewer. Native capture and URL shares reuse the same composer. Video duration checked from browser metadata before publishing. Physical-device capture and final CI remain to verify.
+
+- Full-height post composer expands message space to fill the dynamic viewport, with natural scrolling for media and keyboard. Story photos are independent transformed overlays: one-finger drag, two-finger midpoint pinch/rotation, desktop size/rotation controls and reset. Validated transform persisted with the story and rendered in timeline, story viewer and public permalink. Gesture geometry regression tests added.
