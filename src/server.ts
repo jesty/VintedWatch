@@ -1,3 +1,4 @@
+import {setupTokenValid,authRequestAllowed} from './security.js';
 import {openStorage,hasSocial,socialIds} from './sqlite-store.js';
 import {migrateJson} from './migrate-json.js';
 import {startPerformanceMonitor} from './performance.js';
@@ -113,7 +114,7 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(!GUEST&&signupAllowed()&&!setupTokenValid(process.env.SETUP_TOKEN))console.warn('First registration disabled: configure a random SETUP_TOKEN of at least 32 characters');if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
  await initializeSocialStats();
  const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
@@ -121,6 +122,7 @@ async function main(){ensureAuthConfig();
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
+  if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
   // Android PWA sharing routes searches and public links to the unified Feed.
   // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
@@ -237,11 +239,15 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!signupAllowed()){json(res,403,{error:'Registration requires administrator approval'});return}
+   const input=await body(req);
+   if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    json(res,200,await standaloneRegistrationOptions(res));return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/verify'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   const credential=await body(req,256*1024) as RegistrationResponseJSON;
+   const input=await body(req,256*1024);
+   if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
+   const credential=input.credential as RegistrationResponseJSON;
    if(!signupAllowed()||signupInProgress){json(res,403,{error:'Registration requires administrator approval'});return}
    signupInProgress=true;
    let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);claimFirstAccount(verified.id)}finally{signupInProgress=false}
