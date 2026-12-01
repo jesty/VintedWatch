@@ -1,3 +1,4 @@
+import {boundedInt,imageGate} from './performance.js';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile, rename, rm, readdir, stat, unlink} from 'node:fs/promises';
 import sharp from 'sharp';
@@ -11,12 +12,13 @@ export const THUMBNAIL_WIDTH = 360;
 export const THUMBNAIL_HEIGHT = 480;
 const THUMBNAIL_QUALITY = 68;
 // Decimal GB/MB match Railway's quoted volume sizes: leave ~500 MB headroom on a 4.5 GB volume.
-export const IMAGE_CACHE_LIMIT_BYTES = 4_000_000_000;
-export const IMAGE_CACHE_CLEANUP_BYTES = 100_000_000;
+export const IMAGE_CACHE_LIMIT_BYTES = boundedInt('IMAGE_CACHE_MB',150,10,4000)*1_000_000;
+export const IMAGE_CACHE_CLEANUP_BYTES = Math.min(20_000_000,Math.floor(IMAGE_CACHE_LIMIT_BYTES/10));
 const IMAGE_FILE_NAME = /^[a-f0-9]{64}$/;
 type CachedImage={name:string;size:number;mtimeMs:number};
 let cachedImages:Map<string,CachedImage>|null=null;
 let cachedBytes=0;
+export const imageCacheStats=()=>({bytes:cachedBytes,entries:cachedImages?.size||0,limit:IMAGE_CACHE_LIMIT_BYTES});
 let cacheQueue:Promise<void>=Promise.resolve();
 export function imageKey(url: string): string {return createHash('sha256').update(url).digest('hex');}
 function allowed(url: string): boolean {
@@ -27,11 +29,11 @@ function imageBuffer(body:Buffer, mime:string) {
 }
 /** Convert untrusted downloaded images into small static thumbnails before saving to disk. */
 export async function makeThumbnail(input: Buffer): Promise<Buffer> {
- return sharp(input,{limitInputPixels:40_000_000,animated:false})
+ return imageGate.run(()=>sharp(input,{limitInputPixels:40_000_000,animated:false})
   .rotate()
   .resize(THUMBNAIL_WIDTH,THUMBNAIL_HEIGHT,{fit:'inside',withoutEnlargement:true})
   .webp({quality:THUMBNAIL_QUALITY,effort:4})
-  .toBuffer();
+  .toBuffer());
 }
 /**
  * FIFO photo cache: evict oldest stored thumbnails first, never listing/user JSON.
