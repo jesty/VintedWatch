@@ -23,8 +23,9 @@ function prune(owner:string){
  for(const r of [...expired,...excess,...global])remove(String(r.token));
 }
 export function createTimeline<I extends Entry>(owner:string,scope:string,entries:RankedEntry<I>[],algorithm:FeedAlgorithm,read:Iterable<string>){
- const d=tables(),ranked=rankFeed(entries,algorithm,read),token=randomUUID();
- transaction(()=>{prune(owner);d.prepare('INSERT INTO timeline_snapshots VALUES(?,?,?,?,?)').run(token,owner,scope,Date.now()+TTL,ranked.length);const put=d.prepare('INSERT INTO timeline_rows VALUES(?,?,?,?)');ranked.forEach(({feed,item},i)=>put.run(token,i,feed.slug,JSON.stringify(item)))});
+ const d=tables(),ranked=rankFeed(entries.slice(0,10000),algorithm,read),token=randomUUID();
+ let bytes=0;const rows:Array<{slug:string;data:string}>=[];for(const {feed,item} of ranked){const data=JSON.stringify(item);bytes+=Buffer.byteLength(data);if(bytes>4_000_000)break;rows.push({slug:feed.slug,data})}
+ transaction(()=>{prune(owner);d.prepare('INSERT INTO timeline_snapshots VALUES(?,?,?,?,?)').run(token,owner,scope,Date.now()+TTL,rows.length);const put=d.prepare('INSERT INTO timeline_rows VALUES(?,?,?,?)');rows.forEach(({slug,data},i)=>put.run(token,i,slug,data))});
  return token;
 }
 export function timelinePage<I>(owner:string,scope:string,token:string,offset:number,limit=40){
