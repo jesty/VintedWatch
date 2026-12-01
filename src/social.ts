@@ -19,7 +19,7 @@ import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,m
 
 import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPolicy} from './comment-policy.js';
 type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
-type AdProvider={id:string;name:string;type:'adsense';publisherId:string;slotId:string};
+type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
 type AgeRating=13|16|18;
 type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
@@ -271,8 +271,9 @@ export async function generatePublicFiles(id:string,user:SocialUser){
   if(/^[a-f0-9-]{36}\.html$/.test(name)&&!active.has(name))await unlink(join(postDir,name)).catch(()=>{});
  }
 }
+function affiliateUrl(value:unknown):string|null{try{const u=new URL(clean(value,2048));return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
 function adDeliveryEnabled(){return process.env.ADSENSE_ENABLED==='true'&&/^ca-pub-\d{16}$/.test(process.env.ADSENSE_HOST_PUBLISHER_ID||'')&&process.env.ADSENSE_CMP_READY==='true'}
-function adMarkup(provider:AdProvider|undefined){if(!provider||!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=process.env.ADSENSE_HOST_PUBLISHER_ID!;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
+function adMarkup(provider:AdProvider|undefined){if(!provider)return '';if(provider.type==='affiliate'){const url=affiliateUrl(provider.url);if(!url)return '';return '<aside aria-label="Advertisement" style="margin:24px 0;padding:16px;border:1px solid #dfd6ed;border-radius:12px"><small>ADV · Affiliate</small><p>'+escapeHtml(provider.bannerText)+'</p><a href="'+escapeHtml(url)+'" target="_blank" rel="sponsored noopener noreferrer">'+escapeHtml(provider.name)+' ↗</a></aside>'}if(!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=process.env.ADSENSE_HOST_PUBLISHER_ID!;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
  if(!match)return null;
@@ -614,9 +615,12 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null});return true}
   if(method==='PUT'&&path==='profile-ad-provider'){const input=await body(req);const target=input.providerId;if(target!==null&&typeof target!=='string')throw Error('Invalid advertising provider');await mutate(id,identity,user=>{if(target&&!user.adProviders?.some(p=>p.id===target))throw Error('Invalid advertising provider');user.profileAdProviderId=target||undefined},false);send(res,200,{ok:true});return true}
   if(method==='POST'&&path==='ad-providers'){
-   const input=await body(req);const name=clean(input.name,80),publisherId=clean(input.publisherId,30),slotId=clean(input.slotId,30);
-   if(!name||!/^ca-pub-\d{16}$/.test(publisherId)||!/^\d{10}$/.test(slotId)||input.type!=='adsense')throw Error('Invalid advertising provider settings');
-   const provider:AdProvider={id:randomUUID(),type:'adsense',name,publisherId,slotId};
+   const input=await body(req);const name=clean(input.name,80);
+   let provider:AdProvider;
+   if(!name)throw Error('Invalid advertising provider name');
+   if(input.type==='affiliate'){const url=affiliateUrl(input.url),bannerText=clean(input.bannerText,300);if(!url||!bannerText)throw Error('Invalid affiliate HTTPS URL or banner text');provider={id:randomUUID(),type:'affiliate',name,url,bannerText}}
+   else if(input.type==='adsense'){const publisherId=clean(input.publisherId,30),slotId=clean(input.slotId,30);if(!/^ca-pub-\d{16}$/.test(publisherId)||!/^\d{10}$/.test(slotId))throw Error('Invalid advertising provider settings');provider={id:randomUUID(),type:'adsense',name,publisherId,slotId}}
+   else throw Error('Invalid advertising provider type');
    await mutate(id,identity,user=>{const list=user.adProviders||[];if(list.length>=20)throw Error('Too many advertising providers');user.adProviders=[...list,provider]},false);
    send(res,201,{provider});return true;
   }
