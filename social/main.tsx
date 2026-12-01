@@ -1,5 +1,6 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
+import {createPortal} from 'react-dom';
 import PhotoEditor from './photo-editor';
 import {ReadArticle} from './auto-read';
 import {CommentsPanel,CommentButton,PublicationMenu,type CommentTarget} from './comments';
@@ -155,6 +156,8 @@ function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<un
  const [stats,setStats]=useState<Stats|undefined>(initial);
  const [kind,setKind]=useState<'followers'|'following'|null>(null);
  const [menuPerson,setMenuPerson]=useState<string|null>(null);
+ const [menuAnchor,setMenuAnchor]=useState<{right:number;top:number;bottom:number}|null>(null);
+ useEffect(()=>{if(!menuPerson)return;const close=()=>setMenuPerson(null);const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close()};window.addEventListener('resize',close);window.addEventListener('scroll',close,true);window.addEventListener('keydown',key);return()=>{window.removeEventListener('resize',close);window.removeEventListener('scroll',close,true);window.removeEventListener('keydown',key)}},[menuPerson]);
  const [people,setPeople]=useState<SocialPerson[]>([]);
  const [total,setTotal]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false),[query,setQuery]=useState('');
  const update=()=>api<Stats>('stats').then(setStats);
@@ -169,13 +172,13 @@ function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<un
    <button type="button" style={{whiteSpace:'nowrap',minWidth:0,padding:'6px 2px',fontSize:'clamp(11px,3vw,14px)'}} onClick={()=>open('following')}><b>{stats?.following??'–'}</b> {t('Following')}</button>
    <span style={{whiteSpace:'nowrap',fontSize:'clamp(10px,2.7vw,13px)'}}><b>{stats?.reads24h??'–'}</b> {t('Feed reads / 24h')}</span>
   </div>
-  {kind&&<section className="sw-card" style={{width:'100%',boxSizing:'border-box',minWidth:0}}>
+  {kind&&<section className="sw-card" style={{width:'100%',boxSizing:'border-box',minWidth:0,overflow:'visible'}}>
    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}><h3 style={{margin:0,lineHeight:1.25,alignSelf:'center'}}>{t(kind==='followers'?'Followers':'Following')} ({total})</h3><button type="button" aria-label={t('Close')} title={t('Close')} onClick={()=>{setKind(null);setMenuPerson(null)}} style={{display:'inline-flex',alignItems:'center',justifyContent:'center',alignSelf:'center',flexShrink:0,width:36,height:36,minHeight:36,boxSizing:'border-box',margin:0,padding:0,fontSize:24,lineHeight:1}}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
    <input type="search" style={{width:'100%',boxSizing:'border-box',margin:'10px 0'}} value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')}/>
    {error&&<p role="alert">{error}</p>}
    {people.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(p=><div key={p.id} style={{display:'flex',alignItems:'center',gap:8,padding:'8px 0',minWidth:0}}>
     <a href={p.url} target="_blank" rel="noreferrer" style={{display:'flex',alignItems:'center',gap:10,flex:1,minWidth:0,textDecoration:'none'}}>{p.avatar?<img src={p.avatar} alt="" style={{width:36,height:36,borderRadius:'50%',objectFit:'cover',flexShrink:0}}/>:<span aria-hidden="true" style={{width:36,height:36,borderRadius:'50%',display:'grid',placeItems:'center',background:'rgba(128,128,128,.15)',flexShrink:0}}>{p.name.slice(0,2).toUpperCase()}</span>}<span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{p.name}</span></a>
-    <div style={{position:'relative',flexShrink:0}}><button type="button" aria-label={t('Actions')+' · '+p.name} aria-expanded={menuPerson===p.id} onClick={()=>setMenuPerson(old=>old===p.id?null:p.id)} style={{fontSize:24,lineHeight:1,padding:'6px 10px'}}>⋮</button>{menuPerson===p.id&&<div className="sw-card" style={{position:'absolute',right:0,top:'100%',zIndex:5,minWidth:'max-content',padding:4}}><button type="button" disabled={busy} onClick={()=>void toggle(p)} style={{whiteSpace:'nowrap'}}>{t(p.isFollowing?'Unfollow':'Follow')}</button></div>}</div>
+    <div style={{position:'relative',flexShrink:0}}><button type="button" aria-label={t('Actions')+' · '+p.name} aria-expanded={menuPerson===p.id} onClick={e=>{const rect=e.currentTarget.getBoundingClientRect();setMenuAnchor({right:Math.max(8,window.innerWidth-rect.right),top:rect.bottom+4,bottom:window.innerHeight-rect.top+4});setMenuPerson(old=>old===p.id?null:p.id)}} style={{fontSize:24,lineHeight:1,padding:'6px 10px'}}>⋮</button>{menuPerson===p.id&&menuAnchor&&createPortal(<><div aria-hidden="true" onClick={()=>setMenuPerson(null)} style={{position:'fixed',inset:0,zIndex:11000,background:'transparent'}}/><div className="sw-card" style={{position:'fixed',right:menuAnchor.right,...(menuAnchor.top+64<=window.innerHeight?{top:menuAnchor.top}:{bottom:menuAnchor.bottom}),zIndex:11001,minWidth:'max-content',maxWidth:'calc(100vw - 16px)',padding:4,margin:0,overflow:'visible',background:'var(--paper)',boxShadow:'0 6px 24px #0003'}}><button type="button" disabled={busy} onClick={()=>void toggle(p)} style={{whiteSpace:'nowrap'}}>{t(p.isFollowing?'Unfollow':'Follow')}</button></div></>,document.body)}</div>
    </div>)}
    {people.length<total&&<button type="button" disabled={busy} onClick={()=>void list(kind,people.length)}>{t('Load more')}</button>}
   </section>}
