@@ -30,7 +30,7 @@ test('durable scan commands and fenced commits',async()=>{
 test('scraper SIGKILL does not interrupt HTTP and supervisor restarts worker',{timeout:90000,skip:process.platform==='win32'},async()=>{
  const root=await mkdtemp(join(tmpdir(),'sw-process-'));
  const listener=createServer();await new Promise<void>(r=>listener.listen(0,'127.0.0.1',r));const port=(listener.address() as {port:number}).port;await new Promise<void>(r=>listener.close(()=>r()));
- const child=spawn(process.execPath,['--import','tsx','src/supervisor.ts'],{env:{...process.env,SERVICE_ROLE:'all',SCAN_PAUSED:'false',WATCH_DATA_DIR:root,PORT:String(port),HOST:'127.0.0.1',PUBLIC_URL:'http://127.0.0.1:'+port,OPEN_BROWSER:'0'},stdio:['ignore','pipe','pipe']});
+ const child=spawn(process.execPath,['--import','tsx','src/supervisor.ts'],{env:{...process.env,SERVICE_ROLE:'all',SCAN_PAUSED:'false',WATCH_DATA_DIR:root,PORT:String(port),HOST:'127.0.0.1',PUBLIC_URL:'http://127.0.0.1:'+port,SESSION_SECRET:'test-only-'+ 'a'.repeat(40),OPEN_BROWSER:'0'},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',x=>output+=x);child.stderr.on('data',x=>output+=x);
  const workerPids=()=>[...output.matchAll(/Supervisor started scraper pid=(\d+)/g)].map(m=>Number(m[1]));
  const webPids=()=>[...output.matchAll(/Supervisor started web pid=(\d+)/g)].map(m=>Number(m[1]));
