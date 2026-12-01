@@ -11,7 +11,7 @@ import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {listSessions,renameSession,revokeSession,revokeOtherSessions} from './device-sessions.js';
+import {listSessions,renameSession,revokeSession,revokeOtherSessions,confirmSensitiveAction,consumeSensitiveAction} from './device-sessions.js';
 import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
@@ -302,6 +302,14 @@ async function main(){ensureAuthConfig();
    res.end(asset.content);return;
   }
   const principal=GUEST?localIdentity():session(req,res);
+  if(!GUEST&&req.method==='POST'&&['/api/passkeys/confirm/options','/api/passkeys/confirm/verify'].includes(url.pathname)){
+   if(!principal||principal.profileScope||!principal.sessionId||!correctOrigin(req)){json(res,403,{error:'Unrestricted authenticated session required'});return}
+   if(url.pathname.endsWith('/options')){json(res,200,await authenticationOptions(res,principal.id,principal.sessionId));return}
+   await verifyAuthentication(req,res,await body(req,256*1024) as AuthenticationResponseJSON,principal.id,principal.sessionId);
+   confirmSensitiveAction(principal.id,principal.sessionId);json(res,200,{ok:true});return;
+  }
+  const sensitive=(req.method==='POST'&&(url.pathname.startsWith('/api/family/')||url.pathname==='/api/devices/approve'||url.pathname==='/api/passkeys/register/options'))||(req.method==='DELETE'&&(url.pathname.startsWith('/api/passkeys/')||url.pathname.startsWith('/api/devices/sessions')))||(req.method==='PUT'&&url.pathname==='/api/social/adsense-settings');
+  if(!GUEST&&sensitive&&(!principal||principal.profileScope||!correctOrigin(req)||!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
   const instanceAdmin=!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
   if(url.pathname==='/api/admin/health'||url.pathname==='/admin/health'){
    if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
