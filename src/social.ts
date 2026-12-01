@@ -33,7 +33,7 @@ const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',
 const queues=new Map<string,Promise<void>>();
 type SocialStats={followers:number;following:number;reads24h:number};
 const adProfiles=new Map<string,{profile?:AdProvider;posts:Map<string,AdProvider>}>();
-function indexAds(id:string,user:SocialUser){const providers=new Map((user.adProviders||[]).map(p=>[p.id,p]));const posts=new Map<string,AdProvider>();for(const p of user.posts){const provider=p.adProviderId&&providers.get(p.adProviderId);if(provider&&!p.ageRating)posts.set(p.id,provider)}const profile=user.profileAdProviderId?providers.get(user.profileAdProviderId):undefined;if(profile||posts.size)adProfiles.set(id,{profile,posts});else adProfiles.delete(id)}
+function indexAds(id:string,user:SocialUser){const providers=new Map((user.adProviders||[]).map(p=>[p.id,p]));const posts=new Map<string,AdProvider>();for(const p of user.posts){const provider=p.adProviderId&&providers.get(p.adProviderId);if(provider&&!p.ageRating)posts.set(p.id,provider)}const profile=user.profileAdProviderId&&!user.posts.some(p=>p.ageRating)?providers.get(user.profileAdProviderId):undefined;if(profile||posts.size)adProfiles.set(id,{profile,posts});else adProfiles.delete(id)}
 const followers=new Map<string,Set<string>>();
 const following=new Map<string,Set<string>>();
 const reads=new Map<string,{total:number;buckets:Map<number,number>}>();
