@@ -5,7 +5,7 @@ import {newSession,activeSession,legacySession,revokeCurrentSession} from './dev
 
 export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string;sessionId?:string;profileScope?:string[]};
 export const LOCAL_USER_ID='u_'+createHash('sha256').update('vinted-watch:single-user-local').digest('hex').slice(0,40);
-export function guestMode(){return !Object.values(providers).some(x=>x.clientId&&x.secret)&&!(publicUrl&&secret)}
+export function guestMode(){return !publicUrl&&!secret&&!Object.values(providers).some(x=>x.clientId&&x.secret)}
 export function localIdentity():Identity{return {id:LOCAL_USER_ID,name:'Local user',provider:'local'}}
 const publicUrl=(process.env.PUBLIC_URL||'').replace(/\/$/,'');
 const secret=process.env.SESSION_SECRET||'';

@@ -15,6 +15,8 @@ export type SessionRecord={
 };
 const path=join(ROOT,'shared','device-sessions.json');
 const LIMIT=1500;
+const IDLE_MS=7*86400_000;
+function usable(x:SessionRecord,now=Date.now()){return !x.revokedAt&&x.expiresAt>now&&now-Date.parse(x.lastSeenAt)<IDLE_MS}
 let saved:SessionRecord[]|null=null;
 function store():SessionRecord[]{
  if(saved)return saved;
@@ -64,13 +66,13 @@ export function newSession(userId:string,provider:string,req:IncomingMessage,exp
 export function legacySession(userId:string,token:string,provider:string,req:IncomingMessage,expiresAt:number,credentialId?:string):SessionRecord|null{
  const hash=createHash('sha256').update(token).digest('hex');
  const old=store().find(x=>x.legacyHash===hash);
- if(old)return old.revokedAt||old.userId!==userId||old.expiresAt<=Date.now()?null:old;
+ if(old)return old.userId!==userId?null:activeSession(userId,old.id);
  return newSession(userId,provider,req,expiresAt,credentialId,hash);
 }
 export function activeSession(userId:string,id:string):SessionRecord|null{
  if(!/^[a-zA-Z0-9_-]{32}$/.test(id))return null;
  const record=store().find(x=>x.id===id&&x.userId===userId);
- if(!record||record.revokedAt||record.expiresAt<=Date.now())return null;
+ if(!record||!usable(record))return null;
  const now=Date.now();
  if(now-Date.parse(record.lastSeenAt)>30*60_000){
   record.lastSeenAt=new Date(now).toISOString();
@@ -79,7 +81,7 @@ export function activeSession(userId:string,id:string):SessionRecord|null{
  return record;
 }
 export function listSessions(userId:string,currentId?:string){
- return store().filter(x=>x.userId===userId&&!x.revokedAt&&x.expiresAt>Date.now())
+ return store().filter(x=>x.userId===userId&&usable(x))
   .sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))
   .map(x=>({id:x.id,name:x.name,client:x.client,provider:x.provider,
     createdAt:x.createdAt,lastSeenAt:x.lastSeenAt,current:x.id===currentId,
@@ -107,3 +109,11 @@ export function revokeCurrentSession(userId:string,id?:string){
  const record=activeSession(userId,id);
  if(record){record.revokedAt=new Date().toISOString();persist()}
 }
+
+export function revokeCredentialSessions(userId:string,credentialId:string){const records=store().filter(x=>x.userId===userId&&x.credentialId===credentialId&&!x.revokedAt);for(const r of records)r.revokedAt=new Date().toISOString();if(records.length)persist()}
+export function revokeOtherSessions(userId:string,currentId:string){const records=store().filter(x=>x.userId===userId&&x.id!==currentId&&!x.revokedAt);for(const r of records)r.revokedAt=new Date().toISOString();if(records.length)persist();return records.length}
+
+// Short-lived, one-use authorization; never persisted or inherited by another browser.
+const confirmations=new Map<string,number>();
+export function confirmSensitiveAction(userId:string,id:string){if(!activeSession(userId,id))throw Error('Session expired');const now=Date.now();for(const [key,until] of confirmations)if(until<=now)confirmations.delete(key);if(confirmations.size>=1500)throw Error('Too many confirmations');confirmations.set(id,now+120000)}
+export function consumeSensitiveAction(userId:string,id?:string){if(!id||!activeSession(userId,id))return false;const until=confirmations.get(id)||0;confirmations.delete(id);return until>Date.now()}

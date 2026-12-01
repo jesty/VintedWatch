@@ -1,3 +1,4 @@
+import {revokeCredentialSessions} from './device-sessions.js';
 import {randomBytes} from 'node:crypto';
 import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -11,7 +12,7 @@ import type {Identity} from './auth.js';
 import {ROOT} from './multi-store.js';
 
 type Passkey={id:string;userId:string;userName:string;publicKey:string;counter:number;transports?:string[];createdAt:string;standalone?:boolean;name?:string;profileScope?:string[]};
-type Challenge={kind:'register'|'signup'|'login';challenge:string;userId?:string;profileScope?:string[];expires:number};
+type Challenge={kind:'register'|'signup'|'login'|'stepup';sessionId?:string;challenge:string;userId?:string;profileScope?:string[];expires:number};
 const storagePath=join(ROOT,'shared','passkeys.json');
 const tokenName=(process.env.PUBLIC_URL||'').startsWith('https://')?'__Host-sw_passkey':'sw_passkey';
 const isSecure=(process.env.PUBLIC_URL||'').startsWith('https://');
@@ -94,6 +95,7 @@ export async function deletePasskey(userId:string,keyId:string,currentCredential
  const index=keys.findIndex(k=>k.id===keyId&&k.userId===userId);
  if(index<0)return false;
  if(keys.filter(k=>k.userId===userId&&!k.profileScope).length<=1&&!keys[index].profileScope)throw Error('Keep at least one passkey for this account');
+ revokeCredentialSessions(userId,keyId);
  const [removed]=keys.splice(index,1);
  try{await persist()}catch(error){keys.splice(index,0,removed);throw error}
  return true;
@@ -172,20 +174,22 @@ export async function finishStandaloneRegistration(req:IncomingMessage,res:Serve
  try{await persist()}catch(error){const index=keys.indexOf(record);if(index>=0)keys.splice(index,1);throw error}
  return {id:pending.userId,name:userName,provider:'passkey',credentialId:credential.id};
 }
-export async function authenticationOptions(res:ServerResponse,approvedAccountId?:string){
- const keys=approvedAccountId?(await load()).filter(k=>k.userId===approvedAccountId):[];
+export async function authenticationOptions(res:ServerResponse,approvedAccountId?:string,stepupSession?:string){
+ const keys=approvedAccountId?(await load()).filter(k=>k.userId===approvedAccountId&&(!stepupSession||!k.profileScope)):[];
  if(approvedAccountId&&!keys.length)throw Error('The approved account has no existing passkey');
  const options=await generateAuthenticationOptions({
   rpID:rpID(),userVerification:'required',
   allowCredentials:approvedAccountId?keys.map(k=>({id:k.id,transports:k.transports})):[]
  });
- issueChallenge(res,{kind:'login',challenge:options.challenge});
+ issueChallenge(res,{kind:stepupSession?'stepup':'login',challenge:options.challenge,userId:approvedAccountId,sessionId:stepupSession});
  return options;
 }
-export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON,approvedAccountId?:string):Promise<Identity>{
- const pending=takeChallenge(req,res,'login');
+export async function verifyAuthentication(req:IncomingMessage,res:ServerResponse,data:AuthenticationResponseJSON,approvedAccountId?:string,stepupSession?:string):Promise<Identity>{
+ const pending=takeChallenge(req,res,stepupSession?'stepup':'login');
+ if(stepupSession&&(pending.sessionId!==stepupSession||pending.userId!==approvedAccountId))throw Error('Verification belongs to another session');
  const keys=await load();
  const key=keys.find(k=>k.id===data.id);
+ if(stepupSession&&key?.profileScope)throw Error('Unrestricted passkey required');
  if(!key)throw Error('Passkey not registered. Create an account with passkey or use a linked account.');
  if(approvedAccountId&&key.userId!==approvedAccountId)throw Error('This passkey belongs to a different account. No accounts or data were changed.');
  const verified=await verifyAuthenticationResponse({

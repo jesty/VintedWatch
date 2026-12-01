@@ -10,7 +10,9 @@ services:
       PORT: "8080"
       PUBLIC_URL: ${PUBLIC_URL:?Set your HTTPS domain}
       SESSION_SECRET: ${SESSION_SECRET:?Set a stable private secret}
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
       WATCH_DATA_DIR: /data
+      CHROMIUM_SANDBOX: ${CHROMIUM_SANDBOX:-true}
       SERVICE_ROLE: all
       OPEN_BROWSER: "0"
     volumes:

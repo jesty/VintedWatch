@@ -15,5 +15,10 @@ COPY social ./social
 COPY web ./web
 COPY tsconfig.json ./
 RUN npm run build:social
+COPY deploy/container-entrypoint.sh /usr/local/bin/secondwatch-entrypoint
+RUN chmod 755 /usr/local/bin/secondwatch-entrypoint && mkdir -p /data && chown pwuser:pwuser /data
+ENV HOME=/home/pwuser
+ENV WATCH_DATA_DIR=/data
 EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/secondwatch-entrypoint"]
 CMD ["node", "--import", "tsx", "src/supervisor.ts"]

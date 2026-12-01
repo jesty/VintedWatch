@@ -1,3 +1,4 @@
+import {assertPublicUrl} from './safe-http.js';
 import {chromium, type Browser, type APIRequestContext} from 'playwright';
 import type {Item} from './model.js';
 import {itemIdFromUrl, catalogUrlForScan} from './urls.js';
@@ -57,11 +58,38 @@ const EXTRACT_CARDS_SCRIPT = String.raw`(() => {
   return rows;
 })()`;
 
+// Restrict browser requests to marketplace and CDN hosts. This is defense in
+// depth, not a network namespace: an OS egress policy is still recommended.
+export function allowedBrowserURL(value:string):boolean{
+ try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&/(^|\.)vinted\.(net|com|it|fr|co\.uk|de|es|nl|be|pt|pl|at|cz|lt|se|dk|fi|ro|hu|sk)$/.test(u.hostname)}catch{return false}
+}
+async function restrictContext(context:BrowserContext){
+ const checked=new Map<string,Promise<void>>();
+ await context.route('**/*',async route=>{
+  const value=route.request().url();
+  if(!allowedBrowserURL(value)){await route.abort('blockedbyclient');return}
+  try{
+   const origin=new URL(value).origin;
+   if(!checked.has(origin))checked.set(origin,assertPublicUrl(origin));
+   await checked.get(origin);
+   await route.continue();
+  }catch{await route.abort('blockedbyclient').catch(()=>{})}
+ });
+ await context.routeWebSocket('**/*',ws=>ws.close());
+}
 export class VintedBrowser {
  private browser?: Browser;
  async fetch(url: string, _seenIds: string[] = []): Promise<{items: Item[]; request: APIRequestContext}> {
-  this.browser ??= await chromium.launch({headless:true});
-  const context = await this.browser.newContext({locale:'it-IT', viewport:{width:1365,height:900}});
+  if(!this.browser?.isConnected()){
+   const setting=process.env.CHROMIUM_SANDBOX??'true';
+   if(setting!=='true'&&setting!=='false')throw Error('CHROMIUM_SANDBOX must be true or false');
+   const sandbox=setting==='true';
+   if(!sandbox)console.warn('SECURITY: Chromium sandbox explicitly disabled by CHROMIUM_SANDBOX=false; browser isolation is reduced');
+   this.browser=await chromium.launch({headless:true,chromiumSandbox:sandbox,args:['--disable-quic','--disable-background-networking']});
+   console.info('Chromium started with sandbox '+(sandbox?'enabled':'disabled (explicit compatibility mode)'));
+  }
+  const context = await this.browser.newContext({locale:'it-IT', viewport:{width:1365,height:900},serviceWorkers:'block',acceptDownloads:false});
+  await restrictContext(context);
   const page = await context.newPage();
   try {
    const response = await page.goto(catalogUrlForScan(url),{waitUntil:'domcontentloaded',timeout:45_000});
@@ -89,7 +117,7 @@ export class VintedBrowser {
    if (anchors.length === 0) throw new Error(`No readable listings (${title}). Vinted may be blocking access or may have changed its layout.`);
    // Il download deve usare la sessione del browser, per mantenere cookie e user agent.
    // Creiamo una request separata: il context della pagina verra' chiuso in finally.
-   const request = await this.browser.newContext({locale:'it-IT', storageState:await context.storageState(), userAgent:await page.evaluate('navigator.userAgent')});
+   const request = await this.browser.newContext({locale:'it-IT', serviceWorkers:'block',acceptDownloads:false, userAgent:await page.evaluate('navigator.userAgent')});
    const requestContext = request.request;
    // Il chiamante deve chiudere il contesto dopo il download.
    this.pendingContexts.set(requestContext, {requestContext: request, pageContext: context, page});

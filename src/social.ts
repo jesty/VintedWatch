@@ -11,8 +11,7 @@ import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
 import {mkdir,readFile,rename,writeFile,readdir,unlink} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
-import {lookup} from 'node:dns/promises';
-import {isIP} from 'node:net';
+import {safeHttp,assertPublicUrl} from './safe-http.js';
 import {XMLParser} from 'fast-xml-parser';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
@@ -37,7 +36,7 @@ const AD_SETTINGS=join(DIR,'adsense-settings.json');
 type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
 let adSettings:AdSenseSettings={enabled:false,hostPublisherId:'',privacyUrl:'',googleCmpPublished:false,platformApproved:false};
 let adSettingsQueue=Promise.resolve();
-const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
+const feedParser=new XMLParser({processEntities:false,ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
 const queues=new Map<string,Promise<void>>();
 type SocialStats={followers:number;following:number;reads24h:number};
 const adProfiles=new Map<string,{profile?:AdProvider;posts:Map<string,AdProvider>}>();
@@ -95,50 +94,7 @@ const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 const escapeXml=escapeHtml;
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
 const validMedia=(v:unknown)=>{const s=clean(v,2048);if(!s)return null;try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
-const isPrivateIp=(ip:string)=>{
- if(!isIP(ip))return true;
- if(ip.includes(':')){
-  const low=ip.toLowerCase();
-  if(low==='::1'||low==='::'||low.startsWith('fc')||low.startsWith('fd')||low.startsWith('fe8')||low.startsWith('fe9')||low.startsWith('fea')||low.startsWith('feb'))return true;
-  if(low.startsWith('::ffff:'))return isPrivateIp(low.slice(7));
-  return false;
- }
- const [a,b]=ip.split('.').map(Number);
- return a===0||a===10||a===127||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&b===168||a===100&&b>=64&&b<=127||a>=224||a===192&&b===0;
-};
-async function assertPublicUrl(s:string){
- const u=new URL(s);
- if(!['https:','http:'].includes(u.protocol)||u.username||u.password||!['','443','80'].includes(u.port))throw Error('Use a public HTTP(S) feed URL');
- if(u.hostname==='localhost'||u.hostname.endsWith('.localhost')||u.hostname.endsWith('.local'))throw Error('Local feed URLs are not permitted');
- const addresses=await lookup(u.hostname,{all:true,verbatim:true});
- if(!addresses.length||addresses.some(a=>isPrivateIp(a.address)))throw Error('Private network feed addresses are not permitted');
-}
-async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(()=>readHttpInternal(url,maxBytes))}
-async function readHttpInternal(url:string,maxBytes:number):Promise<string>{
- let current=url;
- for(let redirects=0;redirects<4;redirects++){
-  await assertPublicUrl(current);
-  const r=await fetch(current,{redirect:'manual',signal:AbortSignal.timeout(12_000),headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'SecondWatch/1.0 RSS reader'}});
-  if([301,302,303,307,308].includes(r.status)){
-   const location=r.headers.get('location');if(!location)throw Error('Invalid feed redirect');
-   await r.body?.cancel().catch(()=>{});current=new URL(location,current).href;continue;
-  }
-  if(!r.ok){await r.body?.cancel().catch(()=>{});throw Error('RSS unavailable ('+r.status+')')}
-  const contentLength=Number(r.headers.get('content-length')||0);
-  if(contentLength>maxBytes){await r.body?.cancel().catch(()=>{});throw Error('Feed exceeds size limit')}
-  if(!r.body)throw Error('Empty feed');
-  const chunks:Uint8Array[]=[];let size=0;const reader=r.body.getReader();
-  try{
-   while(true){const {done,value}=await reader.read();if(done)break;
-    size+=value.byteLength;
-    if(size>maxBytes)throw Error('Feed exceeds size limit');
-    chunks.push(value);
-   }
-  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
-  return Buffer.concat(chunks).toString('utf8');
- }
- throw Error('Too many RSS redirects');
-}
+async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(async()=> (await safeHttp(url,{maxBytes,headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'SecondWatch/1.0 RSS reader'}})).body.toString('utf8'))}
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>v==null?'':typeof v==='object'?(typeof v['#text']==='string'?v['#text']:typeof v['@_href']==='string'?v['@_href']:''):String(v);
 const htmlEntities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',euro:'€',laquo:'«',raquo:'»'};
@@ -611,7 +567,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
+   return {...source,name:source.customName&&source.name!=='SecondWatch author'?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
   const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
@@ -687,6 +643,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     else throw error;
    }
    const user=await load(id,identity);const feeds=await feedsFor(user);
+   const resolvedSources=user.sources.map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
    if(storageReady()&&url.searchParams.get('paged')==='1'){
@@ -697,9 +654,9 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const token=createTimeline(id,scope,entries,user.algorithm,user.read);
     const page=timelinePage<Item>(id,scope,token,0)!;
     const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
    }
-   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
@@ -737,6 +694,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(type==='story'&&input.mediaKind==='file')throw Error('Invalid story attachment');
    if(images&&input.mediaKind&&input.mediaKind!=='image')throw Error('Invalid gallery media type');
    const image=images?.[0]||validMedia(input.image);
+   for(const value of [image,...(images||[])])if(value){const u=new URL(value);if(u.origin===publicBase().origin&&u.pathname.startsWith('/social/media/')&&!u.pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid media owner')}
    if(!text&&!title&&!image&&!validMedia(input.link)&&!storyDesign?.layers.length)throw Error('Post cannot be empty');
    if(input.adv!==undefined&&typeof input.adv!=='boolean')throw Error('Invalid ADV flag');
    if(input.aiGenerated!==undefined&&typeof input.aiGenerated!=='boolean')throw Error('Invalid AI Generated flag');
@@ -830,7 +788,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const input=await body(req);
    const keys=(Array.isArray(input.ids)?input.ids:[input.id]).map((v:unknown)=>clean(v,500));
    if(!keys.length||keys.length>1000||keys.some((key:string)=>!key||!key.includes(':')))throw Error('Invalid story seen state');
-   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])]},false);
+   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])].slice(-20000)},false);
    send(res,200,{ok:true});return true;
   }
   send(res,404,{error:'Social endpoint not found'});return true;

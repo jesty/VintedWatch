@@ -4,6 +4,7 @@ import {QrScanner} from './qr-tools';
 type LoginSession={id:string;name:string;client:string;provider:string;createdAt:string;lastSeenAt:string;current:boolean;usesPasskey:boolean};
 type T=(value:string)=>string;
 export default function Devices({t}:{t:T}){
+ const confirmSensitive=()=>{const fn=(window as Window & {SW_confirmSensitive?:()=>Promise<void>}).SW_confirmSensitive;if(!fn)throw Error('Passkey confirmation unavailable');return fn()};
  const [scanner,setScanner]=useState(false);
  const [pendingId,setPendingId]=useState<string|null>(null);
  const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]),[limited,setLimited]=useState(false),[selectedProfiles,setSelectedProfiles]=useState<string[]>([]);
@@ -41,6 +42,7 @@ export default function Devices({t}:{t:T}){
   if(!window.confirm(t('Revoke access for this browser session? The device will need to sign in again. Its passkey will not be deleted.')))return;
   setSessionBusy(true);setSessionError('');
   try{
+   await confirmSensitive();
    const response=await fetch('/api/devices/sessions/'+encodeURIComponent(session.id),{method:'DELETE'});
    const data=await response.json();
    if(!response.ok)throw Error(data.error||'Unable to revoke session');
@@ -67,6 +69,7 @@ export default function Devices({t}:{t:T}){
   if(!window.confirm(t(pairTarget?'Authorize this device for the selected new family member?':'Allow this new device to access your existing SecondWatch account and all its Auction and Feed data? Only approve a QR shown on a device you control.')))return;
   setBusy(true);setError('');
   try{
+   await confirmSensitive();
    const response=await fetch('/api/devices/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pendingId,...(pairTarget?{target:pairTarget}:limited?{profiles:selectedProfiles}:{})})});
    const result=await response.json();
    if(!response.ok)throw Error(result.error||'Unable to approve device');
@@ -75,6 +78,7 @@ export default function Devices({t}:{t:T}){
   }catch(e){setError((e as Error).message)}
   finally{setBusy(false)}
  };
+ const endOthers=async()=>{if(!window.confirm(t('Sign out all other devices?')))return;setSessionBusy(true);setSessionError('');try{await confirmSensitive();const r=await fetch('/api/devices/sessions',{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Unable to revoke sessions');await refreshSessions()}catch(e){setSessionError((e as Error).message)}finally{setSessionBusy(false)}};
  const reject=()=>{
   setPendingId(null);setError('');window.history.replaceState(null,'','/social/devices');
  };
@@ -102,6 +106,7 @@ export default function Devices({t}:{t:T}){
    <div className="sw-row-between"><h2>{t('Active sessions')}</h2><button className="sw-secondary" type="button" disabled={sessionBusy} onClick={()=>void refreshSessions().catch(e=>setSessionError((e as Error).message))}>{t('Refresh')}</button></div>
    <p>{t('These are browser sessions signed in to your account, even if they use the same synced passkey. You can rename sessions and revoke access from other browsers.')}</p>
    {sessionError&&<p className="sw-error" role="alert">{sessionError}</p>}
+   {sessions.some(s=>!s.current)&&<button className="sw-secondary" disabled={sessionBusy} onClick={()=>void endOthers()}>{t('Sign out all other devices')}</button>}
    <div className="sw-devices-list">
     {sessions.length===0&&<p className="sw-hint">{t('No active sessions found yet. Older devices appear after they next open SecondWatch.')}</p>}
     {sessions.map(item=><div className="sw-passkey-row" key={item.id}>

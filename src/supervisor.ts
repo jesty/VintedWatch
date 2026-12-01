@@ -21,7 +21,9 @@ function start(kind:Role,delay=1000){
  if(stopping)return;
  const entry=fileURLToPath(new URL(kind==='web'?'./server.ts':'./scraper-worker.ts',import.meta.url));
  const started=Date.now();
- const child=spawn(process.execPath,['--import','tsx',entry],{stdio:['ignore','inherit','inherit'],detached:group,env:{...process.env,SERVICE_ROLE:kind}});
+ const env={...process.env,SERVICE_ROLE:kind};
+ if(kind==='scraper')for(const key of ['SESSION_SECRET','SETUP_TOKEN','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','FACEBOOK_APP_ID','FACEBOOK_APP_SECRET','RAILWAY_TOKEN','GITHUB_TOKEN'])delete env[key];
+ const child=spawn(process.execPath,['--import','tsx',entry],{stdio:['ignore','inherit','inherit'],detached:group,env});
  children.set(kind,child);
  console.info('Supervisor started '+kind+' pid='+child.pid);
  child.once('error',e=>console.error('Supervisor '+kind+' spawn error',e));

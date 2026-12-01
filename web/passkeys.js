@@ -46,6 +46,13 @@
    userHandle:response.userHandle?encode(response.userHandle):undefined
   }};
  }
+ window.SW_confirmSensitive=async()=>{
+  if(!supported())throw Error(t('Passkeys require a compatible browser and HTTPS'));
+  const options=await api('/api/passkeys/confirm/options');
+  const cred=await navigator.credentials.get({publicKey:withBuffers(options)});
+  if(!cred)throw Error('Passkey operation cancelled or not allowed');
+  await api('/api/passkeys/confirm/verify',credentialJSON(cred));
+ };
  function message(error){
   if(error?.name==='NotAllowedError')return t('Passkey operation cancelled or not allowed');
   return t(error?.message||'Passkey request failed');
@@ -69,10 +76,11 @@
  async function signup(button){
   await busy(button,async()=>{
    if(!confirm(t('Create a passkey-only account? If you lose all passkeys, this account cannot be recovered.'))){return}
-   const options=await api('/api/passkeys/signup/options');
+   const setupToken=prompt(t('Enter the installation setup token'));if(!setupToken)return;
+   const options=await api('/api/passkeys/signup/options',{setupToken});
    const cred=await navigator.credentials.create({publicKey:withBuffers(options)});
    if(!cred)throw Error('Passkey operation cancelled or not allowed');
-   await api('/api/passkeys/signup/verify',credentialJSON(cred));
+   await api('/api/passkeys/signup/verify',{setupToken,credential:credentialJSON(cred)});
    location.href='/';
   });
  }
@@ -116,7 +124,7 @@
     del.onclick=async()=>{
      if(del.disabled)return;
      if(!confirm(t('Remove this passkey? You will no longer be able to sign in using this credential.')))return;
-     try{await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
+     try{await window.SW_confirmSensitive();await api('/api/passkeys/'+encodeURIComponent(key.id),undefined,'DELETE');await refresh()}
      catch(error){alert(message(error))}
     };
     actions.append(del);
@@ -124,6 +132,7 @@
    }
   }
   button.addEventListener('click',()=>busy(button,async()=>{
+   await window.SW_confirmSensitive();
    const options=await api('/api/passkeys/register/options');
    const credential=await navigator.credentials.create({publicKey:withBuffers(options)});
    if(!credential)throw Error('Passkey operation cancelled or not allowed');

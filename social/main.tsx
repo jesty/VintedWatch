@@ -11,6 +11,7 @@ import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} 
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
+import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
@@ -236,7 +237,7 @@ function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<un
 function AdSensePlatformSettings({refresh}:{refresh:()=>Promise<unknown>}){
  const [settings,setSettings]=useState<AdSenseSettings|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState(false);
  useEffect(()=>{let active=true;api('adsense-settings').then(r=>{if(active)setSettings(r.settings)}).catch(e=>{if(active)setError(String(e.message||e))});return()=>{active=false}},[]);
- async function save(e:React.FormEvent){e.preventDefault();if(!settings)return;setBusy(true);setError('');setSaved(false);try{const result=await api('adsense-settings','PUT',settings);setSettings(result.settings);setSaved(true);await refresh()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ async function save(e:React.FormEvent){e.preventDefault();if(!settings)return;setBusy(true);setError('');setSaved(false);try{const fn=(window as Window & {SW_confirmSensitive?:()=>Promise<void>}).SW_confirmSensitive;if(!fn)throw Error('Passkey confirmation unavailable');await fn();const result=await api('adsense-settings','PUT',settings);setSettings(result.settings);setSaved(true);await refresh()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  function change(p:Partial<AdSenseSettings>){setSettings(old=>old?{...old,...p}:old);setSaved(false)}
  return <section className="sw-card"><h2>AdSense platform settings</h2><p>{t('Instance administrator only')}</p>{error&&<p role="alert" className="sw-warning">{error}</p>}{settings&&<form className="sw-form" onSubmit={save}><label>Platform Publisher ID<input pattern="ca-pub-[0-9]{16}" placeholder="ca-pub-…" value={settings.hostPublisherId} onChange={e=>change({hostPublisherId:e.target.value,enabled:false,platformApproved:false,googleCmpPublished:false})}/></label><label>Privacy policy URL<input type="url" placeholder="https://…" value={settings.privacyUrl} onChange={e=>change({privacyUrl:e.target.value,enabled:false,googleCmpPublished:false})}/></label><p className="sw-hint"><a href="https://developers.google.com/adsense/platforms" target="_blank" rel="noopener noreferrer">AdSense for Platforms</a> · <a href="https://adsense.google.com/" target="_blank" rel="noopener noreferrer">Google Privacy &amp; messaging</a> · <a href="/ads.txt" target="_blank" rel="noopener noreferrer">ads.txt</a></p><label className="sw-adv-option"><input type="checkbox" checked={settings.platformApproved} onChange={e=>change({platformApproved:e.target.checked,...(!e.target.checked?{enabled:false}:{})})}/><span>Google has approved the platform and domain</span></label><label className="sw-adv-option"><input type="checkbox" checked={settings.googleCmpPublished} onChange={e=>change({googleCmpPublished:e.target.checked,...(!e.target.checked?{enabled:false}:{})})}/><span>Google certified consent messages published and tested</span></label><label className="sw-adv-option"><input type="checkbox" checked={settings.enabled} disabled={!settings.platformApproved||!settings.googleCmpPublished||!/^ca-pub-\d{16}$/.test(settings.hostPublisherId)||!settings.privacyUrl} onChange={e=>change({enabled:e.target.checked})}/><span>Enable Google AdSense</span></label><p className="sw-hint">Only enable after approval, publisher onboarding and verification of Google consent messages on this domain. Disable Auto ads to keep placements limited to selected publications.</p><button className="sw-primary" disabled={busy}>{t('Save')}</button>{saved&&<p role="status">{t('Saved')}</p>}</form>}</section>
 }
@@ -401,7 +402,9 @@ function App(){
  const shareOnSecondWatch=(post:SharePost)=>{setSharePost(null);setKind('post');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);nav('/social/create')};
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
+ const clearPrivateCache=()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('secondwatch-social-preview-'))localStorage.removeItem(key)}catch{}};
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
+ useEffect(()=>{clearPrivateCache()},[]);
  const refreshVersion=useRef(0);const sessionSeen=useRef(new Set<string>());
  const reload=useCallback(async(background=false)=>{
   if(background&&(scrollingPages.current||pageRequest.current))return;
@@ -412,13 +415,13 @@ function App(){
    const next=await api<SocialState>('state?'+params);next.seen=[...new Set([...next.seen,...sessionSeen.current])];
    if(version!==refreshVersion.current)return;
    setState(old=>background&&old?.timelinePage&&(old.timeline.length>40||pageRequest.current)?{...next,timeline:old.timeline,timelinePage:old.timelinePage}:next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
-   try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
+   // Authenticated feed data is retained in React memory only.
    setOffline(false);if(!background)setError('');
   }catch(e){
    if(version!==refreshVersion.current)return;
    setOffline(true);if(background)return;
    try{
-    const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    const cached=null as SocialState|null;
     if(cached?.feeds&&cached?.profile){setState({...cached,seen:[...new Set([...(cached.seen||[]),...sessionSeen.current])]});setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
     else setError((e as Error).message);
    }catch{setError((e as Error).message)}
@@ -571,7 +574,7 @@ function App(){
   await api('posts','POST',{adv:adv||!!adProviderId,aiGenerated,ageRating:ageRating??null,adProviderId:adProviderId||null,type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
   setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
  })};
- const section=page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=['/social/settings/health','/social/settings/system'].includes(page)?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
   <header className="sw-globalbar">
    {section==='timeline'&&!activeFeed?<div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
@@ -595,6 +598,7 @@ function App(){
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <button onClick={()=>nav('/social/settings/advertising')}>{t('Advertising')}</button>
+     {(window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__&&<button onClick={()=>nav('/social/settings/system')}>{t('System')}</button>}
      <label className="sw-theme-toggle">
       <span>{t('Dark mode')}</span>
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
@@ -607,12 +611,12 @@ function App(){
       </select>
      </label>
      <a href="/help">{t('Help & how it works')}</a>
-     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){await fetch('/api/logout',{method:'POST'});window.location.href='/'}}}>{t('Sign out')}</button>
+     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){const response=await fetch('/api/logout',{method:'POST'});if(!response.ok){setError(t('Sign out failed'));return}clearPrivateCache();window.location.href='/'}}}>{t('Sign out')}</button>
     </nav>}</div>
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -686,6 +690,7 @@ function App(){
     {!myPublications.length&&<p className="sw-empty">{t(publicationTab==='story'?'No stories yet':'No posts yet')}</p>}
     {myPublications.map(p=><article className="sw-my-post sw-card sw-click-post" key={p.id} onClick={e=>{if((e.target as HTMLElement).closest("button,a,video,input,textarea"))return;const path=publicationDetailPath(new URL("post/"+p.id,state.publicUrl).href);if(path)nav(path)}}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button type="button" className="sw-post-delete-x" aria-label={t('Delete')} title={t('Delete')} onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>×</button></div><h3><a className="sw-post-detail-link" href={publicationDetailPath(new URL('post/'+p.id,state.publicUrl).href)||new URL('post/'+p.id,state.publicUrl).href} onClick={e=>{const path=publicationDetailPath(new URL('post/'+p.id,state.publicUrl).href);if(path&&!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(path)}}}>{p.title||t('Post')}</a></h3><AdvMedia age={p.ageRating} ai={p.aiGenerated} adv={p.adv} visual={Boolean(p.storyDesign||p.images?.length||p.image&&p.mediaKind!=='file')}>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m21 11-9 9a6 6 0 0 1-8-8L14 2a4 4 0 0 1 6 6L10 18a2 2 0 0 1-3-3l9-9"/></svg> {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}</AdvMedia><p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><CommentButton t={t} count={commentCounts[new URL('post/'+p.id,state.publicUrl).href]} onClick={()=>setCommentTarget({post:new URL('post/'+p.id,state.publicUrl).href,readOnly:false,title:p.title})}/><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
+   {section==='health'&&((window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__?<SystemHealth t={t}/>:<p role="alert">{t('Instance administrator required')}</p>)}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
    {state&&section==='advertising'&&<>{state.canManageAds&&<AdSensePlatformSettings refresh={reload}/>}<AdvertisingSettings providers={state.adProviders||[]} profileProvider={state.profileAdProviderId} enabled={!!state.adsEnabled} refresh={reload}/></>}

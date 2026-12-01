@@ -4,13 +4,21 @@ import {imageGate,uploadGate} from './performance.js';
 /** Public, immutable user-owned Social media, separate from evictable Actions image cache. */
 import {createHash,randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
-import {mkdir,readFile,readdir,stat,rename,writeFile} from 'node:fs/promises';
+import {mkdir,readFile,readdir,stat,rename,writeFile,statfs,unlink} from 'node:fs/promises';
 import {join,dirname} from 'node:path';
 import sharp from 'sharp';
+import {database} from './sqlite-store.js';
 import {ROOT} from './multi-store.js';
 const DIR=join(ROOT,'social','media');
 const MAX_UPLOAD=15_000_000;
 const MAX_ACCOUNT=200_000_000;
+const RESERVE=64_000_000;
+const GLOBAL_LIMIT=Number(process.env.MEDIA_GLOBAL_LIMIT_BYTES)||250_000_000;
+let writeQueue=Promise.resolve();
+function serialized<T>(fn:()=>Promise<T>):Promise<T>{const work=writeQueue.then(fn);writeQueue=work.then(()=>{},()=>{});return work}
+export function mediaPublished(path:string){const m=fileFromUrl(path);if(!m)return false;const owner='u_'+m[1];const d=database();const suffix=path;const matches=(v:unknown)=>{if(typeof v!=='string')return false;try{return new URL(v).origin===new URL(process.env.PUBLIC_URL||'http://localhost:3000').origin&&new URL(v).pathname===suffix}catch{return false}};const profile=d.prepare('SELECT data FROM profiles WHERE id=?').get(owner);if(profile&&matches(JSON.parse(String(profile.data)).profile?.avatar))return true;for(const r of d.prepare('SELECT data FROM publications WHERE owner=?').iterate(owner)){const p=JSON.parse(String(r.data));if(matches(p.image)||Array.isArray(p.images)&&p.images.some(matches))return true}return false}
+async function globalOccupied(){let total=0;for(const folder of await readdir(DIR,{withFileTypes:true}).catch(()=>[])){if(!folder.isDirectory()||!/^[a-f0-9]{40}$/.test(folder.name))continue;for(const entry of await readdir(join(DIR,folder.name),{withFileTypes:true})){if(entry.isFile())total+=(await stat(join(DIR,folder.name,entry.name))).size}}return total}
+export async function pruneOrphanMedia(){await serialized(async()=>{for(const folder of await readdir(DIR,{withFileTypes:true}).catch(()=>[])){if(!folder.isDirectory()||!/^[a-f0-9]{40}$/.test(folder.name))continue;for(const entry of await readdir(join(DIR,folder.name),{withFileTypes:true})){const path='/social/media/'+folder.name+'/'+entry.name;if(!entry.isFile()||!fileFromUrl(path))continue;const file=join(DIR,folder.name,entry.name);const info=await stat(file).catch(()=>null);if(info&&Date.now()-info.mtimeMs>7*86400_000&&!mediaPublished(path))await unlink(file).catch(()=>{})}}})}
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
 const directory=(id:string)=>{if(!validId(id))throw Error('Invalid account');return join(DIR,id.slice(2))};
 const types:Record<string,string>={webp:'image/webp',mp4:'video/mp4',webm:'video/webm',pdf:'application/pdf',txt:'text/plain',zip:'application/zip',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};
@@ -64,6 +72,7 @@ async function uploadMediaInternal(req:IncomingMessage,res:ServerResponse,id:str
    }
    extension=kind;bytes=raw;
   }
+  await serialized(async()=>{
   const folder=directory(id);
   await mkdir(folder,{recursive:true,mode:0o700});
   const entries=await readdir(folder,{withFileTypes:true});
@@ -73,21 +82,24 @@ async function uploadMediaInternal(req:IncomingMessage,res:ServerResponse,id:str
   const key=createHash('sha256').update(bytes).digest('hex');
   const target=join(folder,key+'.'+extension);
   try{await stat(target)}catch{
+   const disk=await statfs(ROOT);if(disk.bavail*disk.bsize<RESERVE+bytes.length||await globalOccupied()+bytes.length>GLOBAL_LIMIT)throw Error('Global media storage limit reached');
    const tmp=target+'.'+randomUUID()+'.tmp';
    await writeFile(tmp,bytes,{mode:0o600,flag:'wx'});
    await rename(tmp,target);
   }
   const origin=(process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,'');
   result(res,201,{url:origin+'/social/media/'+id.slice(2)+'/'+key+'.'+extension,kind:extension==='webp'?'image':['mp4','webm'].includes(extension)?'video':'file',size:bytes.length});
+  });
  }catch(error){const message=error instanceof Error?error.message:'Media upload failed';result(res,/unsupported|invalid|limit|empty|exceeds|could not be processed/i.test(message)?400:500,{error:message})}
 }
-export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:string):Promise<boolean>{
+export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:string,ownerAllowed=false):Promise<boolean>{
  const match=fileFromUrl(path);if(!match)return false;
+ const published=mediaPublished(path);if(!published&&!ownerAllowed){res.writeHead(404,{'Cache-Control':'no-store'});res.end();return true}
  const file=join(DIR,match[1],match[2]+'.'+match[3]);
  let size:number;
  try{const info=await stat(file);if(!info.isFile())throw Error('Not a file');size=info.size}catch{res.writeHead(404,{'Cache-Control':'no-store'});res.end();return true}
  const mime=types[match[3]];const etag='"'+match[2]+'"';
- const common={'Content-Type':mime,...(!['webp','mp4','webm'].includes(match[3])?{'Content-Disposition':'attachment; filename="secondwatch-attachment.'+match[3]+'"'}:{}),'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff','ETag':etag,'Accept-Ranges':'bytes'};
+ const common={'Content-Type':mime,...(!['webp','mp4','webm'].includes(match[3])?{'Content-Disposition':'attachment; filename="secondwatch-attachment.'+match[3]+'"'}:{}),'Cache-Control':published?'public, max-age=60, must-revalidate':'private, no-store','X-Content-Type-Options':'nosniff','ETag':etag,'Accept-Ranges':'bytes'};
  if(req.headers['if-none-match']===etag){res.writeHead(304,common);res.end();return true}
  const range=req.headers.range;
  if(range){

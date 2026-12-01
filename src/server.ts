@@ -1,16 +1,18 @@
-import {openStorage,hasSocial,socialIds} from './sqlite-store.js';
+import {scanTiming,saveScanTiming} from './scan-settings.js';
+import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
+import {database,openStorage,hasSocial,socialIds} from './sqlite-store.js';
 import {migrateJson} from './migrate-json.js';
-import {startPerformanceMonitor} from './performance.js';
+import {startPerformanceMonitor,rssGate,imageGate,uploadGate} from './performance.js';
 import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm,stat,readdir} from 'node:fs/promises';
+import {readFile,mkdir,rm,stat,readdir,statfs} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID,createHash,randomBytes} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {listSessions,renameSession,revokeSession} from './device-sessions.js';
+import {listSessions,renameSession,revokeSession,revokeOtherSessions,confirmSensitiveAction,consumeSensitiveAction} from './device-sessions.js';
 import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
@@ -24,8 +26,9 @@ import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type D
 import {IMAGE_DIR,imageCacheStats,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt} from './social.js';
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
-import {uploadMedia,serveMedia} from './social-media.js';
+import {uploadMedia,serveMedia,pruneOrphanMedia} from './social-media.js';
 
+const actionLimits=new RateLimiter();
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
 const PORT=Number(process.env.PORT||3000);
@@ -57,7 +60,7 @@ function estimatedFetchMinutes(url:string):number|null{
  if(scanCurrentUrl===canonicalSearchUrl(url))return 0;
  return nextCheck?Math.max(0,Math.ceil((Date.parse(nextCheck)-Date.now())/60000)):null;
 }
-function scan(trigger:'regular'|'priority'='regular'){if(SCAN_PAUSED||stopped)return;if(trigger==='regular')enqueueScan();else{for(const url of priorityScans)enqueueScan(url);priorityScans.clear()}}
+function queueNewSearch(){if(SCAN_PAUSED||stopped)return;for(const url of priorityScans)enqueueScan(url);priorityScans.clear()}
 let eventCursor=0;
 async function refreshWorker(){
  shared=await loadShared();const state=scannerStatus();const alive=!!state&&Date.now()-state.heartbeat<30000;
@@ -69,14 +72,15 @@ async function refreshWorker(){
 }
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
-function html(res:ServerResponse,content:string){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
-function socialHtml(res:ServerResponse,content:string){
+function nonceHtml(content:string,nonce:string){return content.replace(/<script(?=[\\s>])/gi,'<script nonce="'+nonce+'"')}
+function html(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
+function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);
  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; form-action 'self'"});
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"});
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
-function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
+function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:scanTiming().sameDomainSeconds*1000,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const signin=[
@@ -90,6 +94,14 @@ function helpPage(template:string,identity:Identity|null):string{
  return template.replace('<!--NAV_ACTION-->',nav)
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
+}
+async function healthReport(){
+ const readMetric=async(name:string)=>{try{const v=(await readFile('/sys/fs/cgroup/'+name,'utf8')).trim();return /^\d+$/.test(v)?Number(v):null}catch{return null}};
+ const disk=await statfs(ROOT);const fileSize=async(name:string)=>(await stat(join(ROOT,name)).catch(()=>null))?.size||0;
+ const scan=scannerStatus();const cpu=await readFile('/sys/fs/cgroup/cpu.stat','utf8').catch(()=> '');
+ const quota=await readFile('/sys/fs/cgroup/cpu.max','utf8').catch(()=> '');
+ const count=(table:'profiles'|'sources'|'publications')=>Number(database().prepare('SELECT count(*) AS n FROM '+table).get()?.n||0);
+ return {sampledAt:new Date().toISOString(),uptimeSeconds:Math.floor(process.uptime()),cpuUsageMicroseconds:Number(/usage_usec (\d+)/.exec(cpu)?.[1])||null,cpuQuota:quota.trim()||null,containerMemoryBytes:await readMetric('memory.current'),containerMemoryLimitBytes:await readMetric('memory.max'),webRssBytes:process.memoryUsage().rss,diskTotalBytes:disk.blocks*disk.bsize,diskAvailableBytes:disk.bavail*disk.bsize,databaseBytes:await fileSize('secondwatch.db')+await fileSize('secondwatch.db-wal'),profiles:count('profiles'),sources:count('sources'),publications:count('publications'),searches:watchedUrls().size,rssCache:rssCacheStats(),imageCache:imageCacheStats(),queues:{rss:rssGate.stats(),image:imageGate.stats(),upload:uploadGate.stats()},scraper:{alive:!!scan&&Date.now()-scan.heartbeat<30000,scanning:!!scan?.scanning,nextCheck:scan?.nextCheck||null,paused:SCAN_PAUSED,sandbox:process.env.CHROMIUM_SANDBOX!=='false'},security:{nonRoot:typeof process.getuid==='function'?process.getuid()!==0:null,manualScraping:false}};
 }
 async function importLegacyGuest(){
  if(!GUEST)return;
@@ -113,14 +125,17 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(!GUEST&&signupAllowed()&&!setupTokenValid(process.env.SETUP_TOKEN))console.warn('First registration disabled: configure a random SETUP_TOKEN of at least 32 characters');if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
  await initializeSocialStats();
  const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
+ res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('Permissions-Policy','geolocation=(), microphone=()');
+ if(process.env.PUBLIC_URL?.startsWith('https:'))res.setHeader('Strict-Transport-Security','max-age=31536000');
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
+  if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
   // Android PWA sharing routes searches and public links to the unified Feed.
   // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
@@ -154,7 +169,7 @@ async function main(){ensureAuthConfig();
    const identity=GUEST?localIdentity():session(req,res);
    if(!identity){redirect(res,'/');return}
    let shared:{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}};
-   try{shared=await parseAndroidShare(req)}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
+   try{shared=await uploadGate.run(()=>parseAndroidShare(req))}catch(e){redirect(res,'/?shareError='+encodeURIComponent((e as Error).message));return}
    const target=classifyFollowLink(shared.params);
    const link=target?.url;
    const note=sharedPostText(shared.params);
@@ -237,11 +252,15 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!signupAllowed()){json(res,403,{error:'Registration requires administrator approval'});return}
+   const input=await body(req);
+   if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    json(res,200,await standaloneRegistrationOptions(res));return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/verify'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   const credential=await body(req,256*1024) as RegistrationResponseJSON;
+   const input=await body(req,256*1024);
+   if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
+   const credential=input.credential as RegistrationResponseJSON;
    if(!signupAllowed()||signupInProgress){json(res,403,{error:'Registration requires administrator approval'});return}
    signupInProgress=true;
    let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);claimFirstAccount(verified.id)}finally{signupInProgress=false}
@@ -262,7 +281,8 @@ async function main(){ensureAuthConfig();
   }
   // Static user media is public, bounded and cached independently of the Actions image cache.
   if(req.method==='GET'&&url.pathname.startsWith('/social/media/')){
-   if(await serveMedia(req,res,url.pathname))return;
+   const owner='u_'+url.pathname.split('/')[3];const viewer=GUEST?localIdentity():session(req,res);const own=!!viewer&&(GUEST?viewer.id===owner:profileAllowed(viewer.id,owner,viewer.profileScope));
+   if(await serveMedia(req,res,url.pathname,own))return;
    json(res,404,{error:'Media not found'});return;
   }
   if(req.method==='GET'&&url.pathname==='/ads.txt'){const content=adSenseAdsTxt();res.writeHead(content?200:404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(content);return}
@@ -278,6 +298,30 @@ async function main(){ensureAuthConfig();
    res.end(asset.content);return;
   }
   const principal=GUEST?localIdentity():session(req,res);
+  if(!GUEST&&req.method==='POST'&&['/api/passkeys/confirm/options','/api/passkeys/confirm/verify'].includes(url.pathname)){
+   if(!principal||principal.profileScope||!principal.sessionId||!correctOrigin(req)){json(res,403,{error:'Unrestricted authenticated session required'});return}
+   if(url.pathname.endsWith('/options')){json(res,200,await authenticationOptions(res,principal.id,principal.sessionId));return}
+   await verifyAuthentication(req,res,await body(req,256*1024) as AuthenticationResponseJSON,principal.id,principal.sessionId);
+   confirmSensitiveAction(principal.id,principal.sessionId);json(res,200,{ok:true});return;
+  }
+  const sensitive=(req.method==='POST'&&(url.pathname.startsWith('/api/family/')||url.pathname==='/api/devices/approve'||url.pathname==='/api/passkeys/register/options'))||(req.method==='DELETE'&&(url.pathname.startsWith('/api/passkeys/')||url.pathname.startsWith('/api/devices/sessions')))||(req.method==='PUT'&&url.pathname==='/api/social/adsense-settings');
+  if(!GUEST&&sensitive&&(!principal||principal.profileScope||!correctOrigin(req)||!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
+  const instanceAdmin=!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
+  if(url.pathname==='/api/admin/scraping'){
+   if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+   if(req.method==='GET'){json(res,200,scanTiming());return}
+   if(req.method==='PUT'){if(!correctOrigin(req)||!consumeSensitiveAction(principal!.id,principal!.sessionId)){json(res,403,{error:'Confirm this operation with your passkey first'});return}try{json(res,200,saveScanTiming(await body(req)))}catch(e){json(res,400,{error:(e as Error).message})}return}
+   json(res,405,{error:'Method not allowed'});return;
+  }
+  if(url.pathname==='/api/admin/health'||url.pathname==='/admin/health'){
+   if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+   if(req.method!=='GET'){json(res,405,{error:'Read only'});return}
+   if(url.pathname==='/admin/health'){redirect(res,'/social/settings/system');return}
+   if(!actionLimits.allow('health:'+principal!.id,12,60000)){json(res,429,{error:'Too many requests'});return}
+   json(res,200,await healthReport());return;
+  }
+  if(principal&&req.method!=='GET'&&url.pathname.startsWith('/api/')&&!actionLimits.allow('write:'+principal.id,120,60000)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many requests'});return}
+
   // A profile is a request-scoped data identity, never an authentication identity.
   const selected=req.headers['x-secondwatch-profile']||(url.pathname.startsWith('/api/images/')?url.searchParams.get('profile'):null);
   let identity=principal;
@@ -312,7 +356,8 @@ async function main(){ensureAuthConfig();
    if(target.id!==identity.id&&scope)throw Error('New family members require an unrestricted personal credential');
    json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target,profileScope:scope})});return;
   }
-  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising))?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
+  if(['/social/settings/health','/social/settings/system'].includes(url.pathname)&&!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising|health|system))?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
    if(!identity){
     const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
@@ -320,7 +365,7 @@ async function main(){ensureAuthConfig();
    const requested=url.searchParams.get('profile');
    const active=!GUEST&&requested&&profileAllowed(identity.id,requested,identity.profileScope)?requested:defaultProfile(identity.id,identity.profileScope);
    const boot=JSON.stringify(active).replaceAll('<','\\u003c');
-   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};</script></head>`));
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};window.__VW_INSTANCE_ADMIN__=${Boolean(instanceAdmin)};</script></head>`));
    return;
   }
   if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
@@ -369,6 +414,7 @@ async function main(){ensureAuthConfig();
   // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
   // authorize several laptops/phones while remaining a single credential.
   if(!GUEST&&identity.profileScope&&(url.pathname.startsWith('/api/passkeys')||url.pathname.startsWith('/api/devices'))){json(res,403,{error:'Restricted passkey cannot manage devices'});return}
+  if(!GUEST&&req.method==='DELETE'&&url.pathname==='/api/devices/sessions'){if(!correctOrigin(req)||!identity.sessionId){json(res,403,{error:'Current session required'});return}json(res,200,{revoked:revokeOtherSessions(identity.id,identity.sessionId)});return}
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
    json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
   }
@@ -414,26 +460,27 @@ async function main(){ensureAuthConfig();
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res,req);json(res,200,{ok:true});return}
   if(req.method==='POST'&&url.pathname==='/api/watches'){
+   if(user.subscriptions.length>=100||!actionLimits.allow('new-search:'+id,10,3600000)){json(res,429,{error:'Search limit reached'});return}
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
+   const alreadyKnown=shared.watches.some(w=>w.url===key);
    ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});shared=await loadShared();
-   json(res,201,{watch:subscription});priorityScans.add(key);void scan('priority');return;
+   json(res,201,{watch:subscription});if(!alreadyKnown){priorityScans.add(key);queueNewSearch()}return;
   }
   if(req.method==='PATCH'&&/^\/api\/watches\/[^/]+$/.test(url.pathname)){
    const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>80){json(res,400,{error:'Name must be 1–80 characters'});return}
    const sub=user.subscriptions.find(s=>s.id===url.pathname.slice('/api/watches/'.length));if(!sub){json(res,404,{error:'Search not found'});return}sub.name=input.name.trim();await saveUserOrdered(id);json(res,200,{watch:sub});return
   }
   if(req.method==='DELETE'&&url.pathname.startsWith('/api/watches/')){const before=user.subscriptions.length;user.subscriptions=user.subscriptions.filter(s=>s.id!==url.pathname.slice('/api/watches/'.length));if(before===user.subscriptions.length){json(res,404,{error:'Search not found'});return}await saveUserOrdered(id);json(res,200,{ok:true});schedule();return}
-  if(req.method==='POST'&&url.pathname==='/api/scan'){if(SCAN_PAUSED){json(res,409,{error:'Scanning is disabled in server configuration'});return}json(res,202,{ok:true});void scan();return}
-  if(req.method==='POST'&&url.pathname==='/api/cache/clear'){
-   // Shared cache belongs to all subscribers; clearing must never remove other users' data.
-   notices.set(id,[]);json(res,200,{ok:true,message:'A new shared scan has been scheduled; other users\' cache was preserved'});void scan();return
-  }
+  // Scraping is scheduled exclusively by the worker. Legacy manual triggers
+  // are intentionally unavailable, including cache clearing as a scan trigger.
+  if(req.method==='POST'&&['/api/scan','/api/cache/clear'].includes(url.pathname)){json(res,410,{error:'Manual scraping refresh is no longer available'});return}
   json(res,404,{error:'Not found'});
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref()});
+ server.requestTimeout=30000;server.headersTimeout=10000;
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});

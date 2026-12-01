@@ -5,7 +5,7 @@ export default function FamilySettings({t}:{t:(s:string)=>string}){
  const [state,setState]=useState<State|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[name,setName]=useState(''),[profile,setProfile]=useState(''),[member,setMember]=useState(''),[role,setRole]=useState('adult');
  const call=async(path='',input?:object)=>{const response=await fetch('/api/family'+path,{method:input?'POST':'GET',headers:{'Content-Type':'application/json'},body:input?JSON.stringify(input):undefined,cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(value.error||'Request failed');setState(value)};
  useEffect(()=>{void call().catch(e=>setError(e.message))},[]);
- const action=async(path:string,input:object,clear:()=>void=()=>{})=>{if(busy)return;setBusy(true);setError('');try{await call(path,input);clear()}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
+ const action=async(path:string,input:object,clear:()=>void=()=>{})=>{if(busy)return;setBusy(true);setError('');try{const fn=(window as Window & {SW_confirmSensitive?:()=>Promise<void>}).SW_confirmSensitive;if(!fn)throw Error('Passkey confirmation unavailable');await fn();await call(path,input);clear()}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
  return <div className="sw-family"><div className="sw-card">
  <h2>{t('Your profiles')}</h2>{error&&<p className="sw-error" role="alert">{t(error)}</p>}
  {!state?<p>{t('Loading timeline…')}</p>:<>{state.profiles.map(p=><div className="sw-family-row" key={p.id}><strong>{p.name}</strong>{p.id===window.__VW_ACCOUNT_ID__?<small>{t('Current profile')}</small>:<a className="sw-secondary" href={'/social?profile='+encodeURIComponent(p.id)}>{t('Switch profile')}</a>}</div>)}
