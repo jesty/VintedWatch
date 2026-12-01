@@ -1,3 +1,8 @@
+import {WorkGate,ByteLru} from './performance.js';
+import {RateLimiter} from './security.js';
+const federationGate=new WorkGate(4,24);
+const issuerLimits=new RateLimiter(2000);
+const remoteKeys=new ByteLru<string>(256000,256,300000);
 import {safeHttp} from './safe-http.js';
 import {storageReady,readLedger,writeLedger,transaction,commentPage} from './sqlite-store.js';
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
@@ -31,10 +36,10 @@ export function signedIntent(intent:Intent,key=instanceKeys().privateKey):Envelo
 export function checkSignature(env:Envelope,key:string){try{return typeof env.signature==='string'&&env.signature.length<=128&&createPublicKey(key).asymmetricKeyType==='ed25519'&&verify(null,Buffer.from(JSON.stringify(env.intent)),key,Buffer.from(env.signature,'base64url'))}catch{return false}}
 export async function remoteJson(url:string,body?:unknown):Promise<any>{
  const u=new URL(url);if(u.protocol!=='https:'||u.port&&u.port!=='443'||u.username||u.password||u.hash||blocked(u.origin))throw Error('Federation requires public HTTPS');
- const result=await safeHttp(url,{maxBytes:512000,timeoutMs:10000,redirects:0,body:body===undefined?undefined:JSON.stringify(body),headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})}});
+ const result=await federationGate.run(()=>safeHttp(url,{maxBytes:512000,timeoutMs:10000,redirects:0,body:body===undefined?undefined:JSON.stringify(body),headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})}}));
  return JSON.parse(result.body.toString('utf8'));
 }
-export async function authenticateEnvelope(env:Envelope,post:string){if(!env||!intentValid(env.intent,post)||blocked(env.intent.issuer))throw Error('Invalid signed comment');const issuer=env.intent.issuer;const key=issuer===origin()?instanceKeys().publicKey:await remoteJson(issuer+'/.well-known/secondwatch.json').then(d=>{if(d?.origin!==issuer||d?.version!==1||typeof d.publicKey!=='string'||d.publicKey.length>512)throw Error('Invalid instance identity');return d.publicKey});if(!checkSignature(env,key))throw Error('Invalid comment signature');return env.intent}
+export async function authenticateEnvelope(env:Envelope,post:string){if(!env||!intentValid(env.intent,post)||blocked(env.intent.issuer))throw Error('Invalid signed comment');const issuer=env.intent.issuer;if(!issuerLimits.allow(issuer,60,60000))throw Error('Federation rate limit exceeded');const key=issuer===origin()?instanceKeys().publicKey:remoteKeys.get(issuer)||await remoteJson(issuer+'/.well-known/secondwatch.json').then(d=>{if(d?.origin!==issuer||d?.version!==1||typeof d.publicKey!=='string'||d.publicKey.length>512)throw Error('Invalid instance identity');remoteKeys.set(issuer,d.publicKey);return d.publicKey});if(!checkSignature(env,key))throw Error('Invalid comment signature');return env.intent}
 export function makeIntent(post:string,author:Author,operation:'add'|'delete',text='',comment=''):Intent{return {issuer:origin(),audience:new URL(post).origin,post,author,operation,text,comment,issued:Date.now(),nonce:randomUUID()}}
 export type StoredComment={id:string;text:string;createdAt:string;author:Author|null;tokenHash?:string};
 type Ledger={comments:StoredComment[];nonces:Record<string,number>};
