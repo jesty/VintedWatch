@@ -335,3 +335,5 @@
 .sw-camera-picker button{display:flex;align-items:center;gap:12px;white-space:nowrap;border-radius:10px;padding:8px}.sw-camera-picker button:hover,.sw-camera-picker button:focus-visible{background:var(--bg)}.sw-camera-picker strong{font-size:14px;font-weight:650}
 
 .sw-ui-icon{display:inline-block;vertical-align:middle;flex-shrink:0}.sw-camera-controls button,.sw-attachment-link{display:inline-flex;align-items:center;justify-content:center;gap:6px}.sw-globalmenu button .sw-ui-icon{margin-right:5px}.sw-create-option-icon .sw-ui-icon{display:block}
+
+.sw-affiliate-ad{margin:12px 0;padding:14px 16px;background:var(--paper);color:var(--ink);border:1px solid var(--stroke);border-radius:12px}.sw-affiliate-ad small{color:var(--sub);font-weight:650}.sw-affiliate-ad p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}.sw-affiliate-ad a{color:var(--purple-deep);font-weight:650;overflow-wrap:anywhere}:root[data-secondwatch-theme="dark"] .sw-affiliate-ad a{color:#d4beff}
