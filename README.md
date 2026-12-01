@@ -172,3 +172,18 @@ Story photos can be moved with one finger and resized/rotated with two fingers; 
 Video stories advance when playback ends; their progress bar follows actual media playback rather than wall-clock time.
 
 Personal stories appear in the story strip and personal posts in the timeline. My profile has separate Post and Story tabs with deletion. RSS and search previews retain existing behavior.
+
+## Advertising (AdSense for Platforms)
+
+Profile owners can create named Google AdSense configurations with their publisher ID and ad slot in Settings → Advertising. Select one separately for a public profile or each new publication. Selecting a publication provider forces the ADV disclosure even if the configuration is later removed. AI Generated and age labels are independent.
+
+Actual ad requests are disabled by default. An operator must enroll and obtain approval for AdSense for Platforms (transparent model), onboard participating publishers and the domain, configure any required ads.txt entries, content moderation and a Google-certified consent management platform (CMP), and verify consent integration before setting these server variables:
+
+```dotenv
+ADSENSE_ENABLED=true
+ADSENSE_HOST_PUBLISHER_ID=ca-pub-0000000000000000
+ADSENSE_CMP_READY=true
+````
+Replace the sample host ID. The CMP-ready flag is an operator assertion, not a CMP implementation or a consent signal. Do not enable until the CMP is actually installed and tested. See https://developers.google.com/adsense/platforms/transparent/ad-tags and https://support.google.com/adsense/answer/13554116 . No user-supplied scripts are accepted.
+
+One responsive ad placement is appended to the standalone public post/story page or the public profile page, not the scrolling timeline. Sponsored stories can be opened as standalone pages; the timed story overlay does not automatically request or refresh Google ads. Age-labelled publications, and profiles containing them, do not request ads as a conservative eligibility rule. Ads are never embedded in RSS/Atom/JSON feeds. Ad delivery is subject to Google approval, consent, available inventory and browser blocking. Removing a provider stops delivery for its publications without removing ADV labels.
