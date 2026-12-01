@@ -198,3 +198,6 @@ After any meaningful change, update this handoff with **what changed, what's nex
 - Single-account migration: startup assigns the sole existing principal as instance administrator without manual setup, deduplicating account IDs across credential and data inventories and excluding secondary profiles. Multiple existing principals without an administrator retain access but cannot authorize new accounts. Existing administrator is never replaced. Family creation remains explicit. Added isolated regression test.
 
 - Removed administrator setup token, claim API, setup form and translations. Sole existing principal becomes administrator on startup; fresh installation uses the first verified account. Ambiguous multi-account legacy installs fail closed for new invitations, preserving existing logins. Added regression test.
+
+## Post and story editors
+Family PR #6 merged. Active branch and Railway source: feature/post-story-editor. Backend supports ordered owned image galleries (10 max), validated story overlay metadata and public profile/feed rendering. Existing publications remain compatible. UI integration and real-device validation pending.
