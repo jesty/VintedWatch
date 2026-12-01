@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const help=()=>readFile(new URL('../web/help.html',import.meta.url),'utf8');
 
-test('Help is task-oriented and preserves both animations',async()=>{const html=await help();for(const id of ['how','social','searches','timeline','manage-followed','publish','shortcuts','account','troubleshooting','self-host']){assert.ok(html.includes('id="'+id+'"'));assert.ok(html.includes('href="#'+id+'"'));}assert.match(html,/class="help-index"/);assert.match(html,/id="feedDemoReplay"/);assert.match(html,/id="storyReplay"/);assert.match(html,/id="bookmarklet"/);assert.match(html,/individual update errors/);assert.match(html,/RSS, Atom and JSON Feed/);assert.match(html,/<details><summary>/);assert.doesNotMatch(html,/Everything in a good place|The idea behind SecondWatch|>Auction</);});
+test('Help is task-oriented and preserves both animations',async()=>{const html=await help();for(const id of ['how','social','searches','timeline','manage-followed','publish','shortcuts','account','troubleshooting','self-host']){assert.ok(html.includes('id="'+id+'"'));assert.ok(html.includes('href="#'+id+'"'));}assert.match(html,/class="help-index"/);assert.match(html,/id="feedDemoReplay"/);assert.match(html,/id="storyReplay"/);assert.match(html,/id="bookmarklet"/);assert.match(html,/individual update errors/);assert.match(html,/RSS, Atom and JSON Feed/);assert.match(html,/<details><summary>/);assert.doesNotMatch(html,/Everything in a good place|The idea behind ownsfera|>Auction</);});
 test('public login uses passkeys while legacy provider sign-in is recovery-only',async()=>{
  const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
  const auth=await readFile(new URL('./auth.ts',import.meta.url),'utf8');
@@ -48,11 +48,11 @@ test('homepage quick start presents real self-hosting guides without fake live d
  assert.match(section,/PUBLIC_URL=https:\/\/your-domain/);
  assert.match(section,/WATCH_DATA_DIR=\/data/);
  assert.match(section,/SESSION_SECRET=your-private-secret/);
- assert.match(section,/ghcr\.io\/jesty\/secondwatch:main/);
- assert.match(section,/github\.com\/jesty\/VintedWatch\/blob\/main\/docs\/DEPLOY_RAILWAY\.md/);
+ assert.match(section,/ghcr\.io\/jesty\/ownsfera:main/);
+ assert.match(section,/github\.com\/jesty\/ownsfera\/blob\/main\/docs\/DEPLOY_RAILWAY\.md/);
  assert.doesNotMatch(section,/feature\/social-react-integration/);
  assert.match(section,/Each instance has its own data/);
- assert.match(lang,/SecondWatch sul tuo server · Avvio rapido/);
+ assert.match(lang,/ownsfera sul tuo server · Avvio rapido/);
  assert.match(lang,/Ogni installazione richiede tre cose/);
  assert.match(html,/href="#self-host"/);
  assert.doesNotMatch(section,/href="https:\/\/railway\.com\/deploy\//);
@@ -73,7 +73,7 @@ test('homepage and Help use independent templates',async()=>{
  const html=await help(),landing=await home();
  for(const id of ['manage-followed','shortcuts']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!landing.includes('id="'+id+'"'));}
  assert.match(html,/class="help-index"/);
- assert.doesNotMatch(landing,/The idea behind SecondWatch|SECONDWATCH · FOLLOW WHAT MATTERS/);
+ assert.doesNotMatch(landing,/The idea behind ownsfera|ownsfera · FOLLOW WHAT MATTERS/);
  assert.doesNotMatch(html,/id="tutorials"/);
  assert.match(landing,/id="tutorials"/);
  assert.match(landing,/Your interest,<br>Your algorithm,<br>Your data\./);

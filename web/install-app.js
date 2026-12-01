@@ -19,11 +19,11 @@
   if(installed()){if(display.matches||navigator.standalone===true)markInstalled();return}
   if(dismissed()||card||!document.body)return;
   card=document.createElement('aside');
-  card.className='sw-install-invite';card.setAttribute('aria-label',t('Install SecondWatch'));
+  card.className='sw-install-invite';card.setAttribute('aria-label',t('Install ownsfera'));
   const icon=document.createElement('img');icon.src='/icon.svg';icon.alt='';
   const body=document.createElement('div');body.className='sw-install-copy';
-  const title=document.createElement('strong');title.textContent=t('Install SecondWatch');
-  const message=document.createElement('p');message.textContent=t('Add SecondWatch to your home screen for quicker access.');
+  const title=document.createElement('strong');title.textContent=t('Install ownsfera');
+  const message=document.createElement('p');message.textContent=t('Add ownsfera to your home screen for quicker access.');
   const instructions=document.createElement('p');instructions.hidden=true;
   const actions=document.createElement('div');actions.className='sw-install-actions';
   const install=document.createElement('button');install.type='button';install.className='sw-install-primary';install.textContent=t('Install app');
