@@ -1,3 +1,4 @@
+import {imageGate,uploadGate} from './performance.js';
 /** Public, immutable user-owned Social media, separate from evictable Actions image cache. */
 import {createHash,randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
@@ -23,6 +24,9 @@ function result(res:ServerResponse,status:number,object:unknown){
  res.end(JSON.stringify(object));
 }
 export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:string){
+ try{await uploadGate.run(()=>uploadMediaInternal(req,res,id))}catch{req.resume();result(res,503,{error:'Server busy; please retry'})}
+}
+async function uploadMediaInternal(req:IncomingMessage,res:ServerResponse,id:string){
  try{
   const header=req.headers['content-type']||'';
   if(!['image/jpeg','image/png','image/webp','image/gif',...Object.values(types)].includes(header))throw Error('Unsupported media type');
@@ -36,9 +40,9 @@ export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:stri
    // Full-resolution camera images commonly exceed 30 MP. libvips can shrink JPEGs
    // while decoding; keep a bounded 150 MP safety limit for direct API uploads.
    try{
-    bytes=await sharp(raw,{limitInputPixels:150_000_000,animated:false,sequentialRead:true})
+    bytes=await imageGate.run(()=>sharp(raw,{limitInputPixels:40_000_000,animated:false,sequentialRead:true})
      .rotate().resize(1280,1280,{fit:'inside',withoutEnlargement:true})
-     .webp({quality:76,effort:4}).toBuffer();
+     .webp({quality:76,effort:4}).toBuffer());
    }catch(error){
     const detail=error instanceof Error?error.message:'';
     if(/pixel limit|image too large/i.test(detail))throw Error('Photo resolution exceeds the supported limit. Try a smaller image.');
