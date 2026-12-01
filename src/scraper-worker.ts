@@ -1,3 +1,4 @@
+import {scanTiming,delayBetween} from './scan-settings.js';
 import {randomUUID} from 'node:crypto';
 import {VintedBrowser} from './scraper.js';
 import {integrate} from './merge.js';
@@ -19,26 +20,30 @@ async function main(){
  if(metadata('json_import_v1')!=='complete')throw Error('Web storage migration must finish before scraper starts');
  await enforceImageCacheLimit();
  startPerformanceMonitor(()=>({role:'scraper',scanning,currentUrl}));
- const heartbeat=setInterval(()=>{try{if(held&&!acquireLease(owner)){console.error('Scanner lease lost');process.exit(1)}if(held&&started&&Date.now()-started>10*60_000){console.error('Scanner watchdog timeout');process.exit(1)}publish()}catch(e){console.error('Scanner heartbeat failed',e);process.exit(1)}},5000);
+ const heartbeat=setInterval(()=>{try{if(held&&!acquireLease(owner)){console.error('Scanner lease lost');process.exit(1)}if(held&&started&&Date.now()-started>60*60_000){console.error('Scanner watchdog timeout');process.exit(1)}publish()}catch(e){console.error('Scanner heartbeat failed',e);process.exit(1)}},5000);
  const stop=()=>{stopped=true;void browser.close().catch(()=>{})};process.once('SIGINT',stop);process.once('SIGTERM',stop);
- let due=0;
+ let completed=0,lastUrl='',lastFinished=0;
+ const pace=async(url:string)=>{while(!stopped&&lastUrl){const remaining=lastFinished+delayBetween(lastUrl,url,scanTiming())-Date.now();if(remaining<=0)break;await sleep(Math.min(remaining,1000))}};
+ const finished=(url:string)=>{lastUrl=url;lastFinished=Date.now()};
  try{while(!stopped){
   if(process.env.SCAN_PAUSED==='true'){await sleep(2000);continue}
   if(!held){held=acquireLease(owner);if(!held){await sleep(2000);continue}}
   const shared=await loadShared(),active=await subscriptions(),requests=takeRequests();
+  const due=completed+scanTiming().intervalSeconds*1000;
   const regular=Date.now()>=due||requests.some(r=>!r.url);
   const pending=new Set([...requests.map(r=>r.url).filter(u=>u&&active.has(u)),...(regular?[...active]:[])]);
   for(const r of requests)if(r.url&&!active.has(r.url))acknowledgeRequest(r.url,r.requested);
-  if(!pending.size){for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);if(regular||!active.size)due=Date.now()+shared.settings.pollMs;nextCheck=active.size?new Date(Math.max(due,Date.now())).toISOString():null;publish();await sleep(1500);continue}
-  scanning=true;nextCheck=null;let count=0;const processed=new Set<string>();
+  if(!pending.size){for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);if(regular||!active.size)completed=Date.now();nextCheck=active.size?new Date(Math.max(completed+scanTiming().intervalSeconds*1000,Date.now())).toISOString():null;publish();await sleep(1500);continue}
+  scanning=true;nextCheck=null;const processed=new Set<string>();
   try{while(pending.size&&!stopped){
    const url=pending.values().next().value!;pending.delete(url);if(processed.has(url)||!(await subscriptions()).has(url))continue;processed.add(url);
-   if(count++>0)await sleep(shared.settings.betweenSearchMs);
+   await pace(url);
    if(stopped)break;
    const freshShared=await loadShared();let watch:Watch=freshShared.watches.find(w=>w.url===url)||{id:randomUUID(),url,name:queryLabel(url),latest:[],seenIds:[],initialized:false};
    currentUrl=url;started=Date.now();message='Checking: '+watch.name;publish();
    try{
     const {items,request}=await browser.fetch(url,watch.seenIds);
+    finished(url);
     try{
      const old=new Map(watch.latest.map(item=>[item.id,item]));const fresh=new Set(items.map(item=>item.id));const queue=[...items,...watch.latest.filter(item=>!fresh.has(item.id))];
      for(const item of queue){const prior=old.get(item.id);item.imageUrl ||=prior?.imageUrl;item.imagePath ||=prior?.imagePath;item.publishedAt ||=prior?.publishedAt;item.publicationPrecision ||=prior?.publicationPrecision;item.publicationCheckedAt ||=prior?.publicationCheckedAt;if(item.imagePath&&!await fileExists(item.imagePath))item.imagePath=undefined}
@@ -46,11 +51,12 @@ async function main(){
      // Existing saved entries are backfilled over successive cycles.
      for(const item of queue.filter(item=>!item.publishedAt).sort((a,b)=>(a.publicationCheckedAt||'').localeCompare(b.publicationCheckedAt||'')).slice(0,6)){
       item.publicationCheckedAt=new Date().toISOString();
-      const publication=await browser.publicationTime(request,item.url);
+      await pace(item.url);if(stopped)break;
+      const publication=await browser.publicationTime(request,item.url).finally(()=>finished(item.url));
       if(publication){item.publishedAt=publication.publishedAt;item.publicationPrecision=publication.publicationPrecision}
      }
      for(const item of queue.filter(item=>!item.imagePath).slice(0,12)){
-      if(item.imageUrl)item.imagePath=await cacheImage(item.imageUrl,request);
+      if(item.imageUrl){await pace(item.imageUrl);if(stopped)break;item.imagePath=await cacheImage(item.imageUrl,request).finally(()=>finished(item.imageUrl!))}
       if(!item.imagePath&&fresh.has(item.id)){const pic=await browser.screenshotImage(request,item.id);if(pic)item.imagePath=await cacheScreenshotImage(item.id,pic)}
      }
 
@@ -59,10 +65,10 @@ async function main(){
      message=watch.name+': '+items.length+' listings, '+result.newItems.length+' new';
     }finally{await browser.release(request)}
    }catch(e){if(stopped)break;const detail=e instanceof Error?e.message:String(e);watch.error=detail;commitScan(owner,watch,[]);message='Error: '+watch.name+' — '+detail;console.error(message)}
-   finally{currentUrl=null;started=0;publish()}
+   finally{if(!lastUrl||lastFinished<started)finished(url);currentUrl=null;started=0;publish()}
    if(!stopped)for(const r of requests)if(r.url===url)acknowledgeRequest(r.url,r.requested);
    for(const r of takeRequests()){const u=r.url;if(u&&!processed.has(u)){pending.delete(u);const rest=[...pending];pending.clear();pending.add(u);rest.forEach(x=>pending.add(x));if(!requests.some(x=>x.url===u&&x.requested===r.requested))requests.push(r)}}
-  }if(!stopped)for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);}finally{scanning=false;currentUrl=null;started=0;due=Date.now()+shared.settings.pollMs;nextCheck=new Date(due).toISOString();publish()}
+  }if(!stopped)for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);}finally{scanning=false;currentUrl=null;started=0;completed=Date.now();nextCheck=new Date(completed+scanTiming().intervalSeconds*1000).toISOString();publish()}
  }}finally{clearInterval(heartbeat);await browser.close().catch(()=>{});if(held){setStatus({scanning:false,message:'Worker stopped',nextCheck:null,currentUrl:null});releaseLease(owner)}}
 }
 main().catch(e=>{console.error('Scraper worker failed',e);process.exit(1)});
