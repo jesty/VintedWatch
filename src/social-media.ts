@@ -1,3 +1,6 @@
+import {createReadStream} from 'node:fs';
+import {pipeline} from 'node:stream/promises';
+import {imageGate,uploadGate} from './performance.js';
 /** Public, immutable user-owned Social media, separate from evictable Actions image cache. */
 import {createHash,randomUUID} from 'node:crypto';
 import type {IncomingMessage,ServerResponse} from 'node:http';
@@ -23,6 +26,9 @@ function result(res:ServerResponse,status:number,object:unknown){
  res.end(JSON.stringify(object));
 }
 export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:string){
+ try{await uploadGate.run(()=>uploadMediaInternal(req,res,id))}catch{req.resume();result(res,503,{error:'Server busy; please retry'})}
+}
+async function uploadMediaInternal(req:IncomingMessage,res:ServerResponse,id:string){
  try{
   const header=req.headers['content-type']||'';
   if(!['image/jpeg','image/png','image/webp','image/gif',...Object.values(types)].includes(header))throw Error('Unsupported media type');
@@ -36,9 +42,9 @@ export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:stri
    // Full-resolution camera images commonly exceed 30 MP. libvips can shrink JPEGs
    // while decoding; keep a bounded 150 MP safety limit for direct API uploads.
    try{
-    bytes=await sharp(raw,{limitInputPixels:150_000_000,animated:false,sequentialRead:true})
+    bytes=await imageGate.run(()=>sharp(raw,{limitInputPixels:40_000_000,animated:false,sequentialRead:true})
      .rotate().resize(1280,1280,{fit:'inside',withoutEnlargement:true})
-     .webp({quality:76,effort:4}).toBuffer();
+     .webp({quality:76,effort:4}).toBuffer());
    }catch(error){
     const detail=error instanceof Error?error.message:'';
     if(/pixel limit|image too large/i.test(detail))throw Error('Photo resolution exceeds the supported limit. Try a smaller image.');
@@ -78,8 +84,8 @@ export async function uploadMedia(req:IncomingMessage,res:ServerResponse,id:stri
 export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:string):Promise<boolean>{
  const match=fileFromUrl(path);if(!match)return false;
  const file=join(DIR,match[1],match[2]+'.'+match[3]);
- let bytes:Buffer;
- try{bytes=await readFile(file)}catch{res.writeHead(404,{'Cache-Control':'no-store'});res.end();return true}
+ let size:number;
+ try{const info=await stat(file);if(!info.isFile())throw Error('Not a file');size=info.size}catch{res.writeHead(404,{'Cache-Control':'no-store'});res.end();return true}
  const mime=types[match[3]];const etag='"'+match[2]+'"';
  const common={'Content-Type':mime,...(!['webp','mp4','webm'].includes(match[3])?{'Content-Disposition':'attachment; filename="secondwatch-attachment.'+match[3]+'"'}:{}),'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff','ETag':etag,'Accept-Ranges':'bytes'};
  if(req.headers['if-none-match']===etag){res.writeHead(304,common);res.end();return true}
@@ -88,13 +94,13 @@ export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:str
   const found=/^bytes=(\d*)-(\d*)$/.exec(range);
   if(found){
    let start=found[1]?Number(found[1]):0;
-   let end=found[2]?Number(found[2]):bytes.length-1;
-   if(!found[1]&&found[2]){start=Math.max(0,bytes.length-Number(found[2]));end=bytes.length-1}
-   if(start<=end&&start<bytes.length&&end<bytes.length){
-    res.writeHead(206,{...common,'Content-Range':`bytes ${start}-${end}/${bytes.length}`,'Content-Length':end-start+1});res.end(bytes.subarray(start,end+1));return true;
+   let end=found[2]?Number(found[2]):size-1;
+   if(!found[1]&&found[2]){start=Math.max(0,size-Number(found[2]));end=size-1}
+   if(start<=end&&start<size&&end<size){
+    res.writeHead(206,{...common,'Content-Range':`bytes ${start}-${end}/${size}`,'Content-Length':end-start+1});await pipeline(createReadStream(file,{start,end}),res).catch(()=>res.destroy());return true;
    }
   }
-  res.writeHead(416,{...common,'Content-Range':'bytes */'+bytes.length});res.end();return true;
+  res.writeHead(416,{...common,'Content-Range':'bytes */'+size});res.end();return true;
  }
- res.writeHead(200,{...common,'Content-Length':bytes.length});res.end(bytes);return true;
+ res.writeHead(200,{...common,'Content-Length':size});await pipeline(createReadStream(file),res).catch(()=>res.destroy());return true;
 }

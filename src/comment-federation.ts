@@ -1,3 +1,4 @@
+import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,verify,createPublicKey} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
@@ -43,15 +44,22 @@ export type StoredComment={id:string;text:string;createdAt:string;author:Author|
 type Ledger={comments:StoredComment[];nonces:Record<string,number>};
 export function canDelete(c:StoredComment,actor:string|undefined,owner:string,token?:string){return !!(actor&&(actor===owner||actor===c.author?.profile)||token&&c.tokenHash===digest(token))}
 const ledgerPath=(post:string)=>join(dir(),'comments',digest(post)+'.json');
-function load(post:string):Ledger{try{return JSON.parse(readFileSync(ledgerPath(post),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return {comments:[],nonces:{}};throw e}}
-function save(post:string,data:Ledger){mkdirSync(join(dir(),'comments'),{recursive:true,mode:0o700});const p=ledgerPath(post),tmp=p+'.'+randomUUID()+'.tmp';writeFileSync(tmp,JSON.stringify(data),{mode:0o600});renameSync(tmp,p)}
-export function listComments(post:string){return load(post).comments.map(({tokenHash,...c})=>c)}
+async function load(post:string):Promise<Ledger>{try{return JSON.parse(await readFile(ledgerPath(post),'utf8'))}catch(e){if((e as NodeJS.ErrnoException).code==='ENOENT')return {comments:[],nonces:{}};throw e}}
+async function save(post:string,data:Ledger){await mkdir(join(dir(),'comments'),{recursive:true,mode:0o700});const p=ledgerPath(post),tmp=p+'.'+randomUUID()+'.tmp';await writeFile(tmp,JSON.stringify(data),{mode:0o600});await rename(tmp,p)}
+export async function listComments(post:string){return (await load(post)).comments.map(({tokenHash,...c})=>c)}
 const limits=new Map<string,{count:number;until:number}>();
 export function rateLimit(key:string,max=12){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);const v=limits.get(key)||{count:0,until:now+60000};if(v.count>=max||limits.size>=10000&&!limits.has(key))throw Error('Too many comment requests');v.count++;limits.set(key,v)}
-export function changeComments(post:string,owner:string,operation:'add'|'delete',text:string,comment:string,author:Author|null,token?:string,intent?:Intent){
- const data=load(post);const now=Date.now();
+async function changeCommentsInternal(post:string,owner:string,operation:'add'|'delete',text:string,comment:string,author:Author|null,token?:string,intent?:Intent){
+ const data=await load(post);const now=Date.now();
  for(const [k,v] of Object.entries(data.nonces))if(v<now-240000)delete data.nonces[k];
  if(intent){const k=digest(intent.issuer+':'+intent.nonce);if(data.nonces[k])throw Error('Repeated comment request');data.nonces[k]=now}
- if(operation==='add'){if(typeof text!=='string'||!text.trim()||text.length>2000)throw Error('Invalid comment');if(data.comments.length>=500)throw Error('Comment limit reached');const secret=author?undefined:randomBytes(32).toString('base64url');const c:StoredComment={id:randomUUID(),text:text.trim(),createdAt:new Date().toISOString(),author,...(secret?{tokenHash:digest(secret)}:{})};data.comments.push(c);save(post,data);return {comments:listComments(post),id:c.id,token:secret}}
- const c=data.comments.find(c=>c.id===comment);if(!c||!canDelete(c,author?.profile,owner,token))throw Error('Comment deletion not authorized');data.comments=data.comments.filter(c=>c.id!==comment);save(post,data);return {comments:listComments(post)}
+ if(operation==='add'){if(typeof text!=='string'||!text.trim()||text.length>2000)throw Error('Invalid comment');if(data.comments.length>=500)throw Error('Comment limit reached');const secret=author?undefined:randomBytes(32).toString('base64url');const c:StoredComment={id:randomUUID(),text:text.trim(),createdAt:new Date().toISOString(),author,...(secret?{tokenHash:digest(secret)}:{})};data.comments.push(c);await save(post,data);return {comments:data.comments.map(({tokenHash,...c})=>c),id:c.id,token:secret}}
+ const c=data.comments.find(c=>c.id===comment);if(!c||!canDelete(c,author?.profile,owner,token))throw Error('Comment deletion not authorized');data.comments=data.comments.filter(c=>c.id!==comment);await save(post,data);return {comments:data.comments.map(({tokenHash,...c})=>c)}
+}
+
+const commentQueues=new Map<string,Promise<unknown>>();
+export async function changeComments(...args:Parameters<typeof changeCommentsInternal>){
+ const post=args[0],prior=commentQueues.get(post)||Promise.resolve();
+ const work=prior.catch(()=>{}).then(()=>changeCommentsInternal(...args));commentQueues.set(post,work);
+ try{return await work}finally{if(commentQueues.get(post)===work)commentQueues.delete(post)}
 }

@@ -361,7 +361,7 @@ function App(){
  const reload=useCallback(async(background=false)=>{
   const version=++refreshVersion.current;
   try{
-   const next=await api<SocialState>('state');
+   const next=await api<SocialState>('state?compact=1');
    if(version!==refreshVersion.current)return;
    setState(next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
    try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
@@ -381,7 +381,7 @@ function App(){
   if(!['/social','/social/','/social/settings','/social/settings/algorithm'].includes(page)&&!page.startsWith('/social/f/'))return;
   if(working||viewer)return;
   let busy=false;const refresh=async()=>{if(busy||document.hidden)return;busy=true;try{await reload(true)}finally{busy=false}};
-  const timer=setInterval(()=>void refresh(),15000);
+  const timer=setInterval(()=>void refresh(),30000);
   const onVisible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',onVisible);
   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)};
  },[page,working,viewer,reload]);
@@ -475,7 +475,10 @@ function App(){
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
- const autoMarkRead=useCallback(async(id:string)=>{await api('read','POST',{id,read:true});setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old)},[]);
+ const pendingReads=useRef(new Set<string>()),readTimer=useRef<ReturnType<typeof setTimeout>|null>(null),readBusy=useRef(false);
+ const flushReads=useCallback(async()=>{if(readBusy.current||!pendingReads.current.size)return;readBusy.current=true;const ids=[...pendingReads.current].slice(0,100);try{await api('read','POST',{ids,read:true});ids.forEach(id=>pendingReads.current.delete(id))}catch{}finally{readBusy.current=false;if(pendingReads.current.size)readTimer.current=setTimeout(()=>void flushReads(),3000)}},[]);
+ const autoMarkRead=useCallback(async(id:string)=>{pendingReads.current.add(id);setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old);if(readTimer.current)clearTimeout(readTimer.current);readTimer.current=setTimeout(()=>void flushReads(),2000)},[flushReads]);
+ useEffect(()=>{const flush=()=>{if(document.hidden)void flushReads()};document.addEventListener('visibilitychange',flush);return()=>{document.removeEventListener('visibilitychange',flush);if(readTimer.current)clearTimeout(readTimer.current);void flushReads()}},[flushReads]);
  useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
