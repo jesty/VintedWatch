@@ -15,7 +15,7 @@ function start(kind:Role,delay=1000){
  children.set(kind,child);
  console.info('Supervisor started '+kind+' pid='+child.pid);
  child.once('error',e=>console.error('Supervisor '+kind+' spawn error',e));
- child.once('close',(code,sig)=>{
+ child.once('exit',(code,sig)=>{
   // Kill remaining descendants (including Chromium) before starting a replacement.
   signal(child,'SIGKILL');children.delete(kind);
   console.warn('Supervisor '+kind+' exited code='+code+' signal='+sig);
