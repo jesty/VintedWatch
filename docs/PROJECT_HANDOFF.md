@@ -215,3 +215,6 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 - PR #7 merged; Railway follows main again. Video stories (legacy and designed) advance on HTML media ended only, with progress tied to actual currentTime/duration rather than an independent timer. Still images retain 6.5s. No video loop in viewer.
 
 - Personal and followed SecondWatch user stories are exclusive to the story strip; their posts (including legacy unspecified type) appear only in timeline. Filter stories before limiting/seen selection so newer posts cannot hide them. External RSS/Bluesky and auction preview behavior unchanged. My profile has separate Post/Story tabs, opens the matching tab after publishing, and retains per-publication deletion. Placement unit tests added.
+
+## Comments branch
+User approved automatic read after 5 continuous seconds at 50% visibility (half of the viewport for very tall cards). Background, overlays and loss of visibility reset the timer. Read state saved without full reload; newly read entries stay in place until timeline context changes. Manual mark-read button removed.

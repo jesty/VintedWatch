@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
+import {ReadArticle} from './auto-read';
 import {storyItems,timelineItems,profilePublications} from '../src/publication-placement';
 import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
 import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} from '../src/publication-design';
@@ -381,11 +382,15 @@ function App(){
  const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
  const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):storyItems(feed.type,feed.items)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
- const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,state?.read||[]),[state,activeFeed,filter,algorithm]);
+ const [autoRead,setAutoRead]=useState<string[]>([]);
+ // Defer ranking changes caused by this session's automatic reads until leaving/reopening the timeline.
+ useEffect(()=>{setAutoRead([])},[page,activeFeed,filter,algorithm]);
+ const deferredRead=new Set(autoRead);
+ const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
- const setReadStatus=(id:string,read:boolean)=>void doAction(()=>api('read','POST',{id,read}));
+ const autoMarkRead=useCallback(async(id:string)=>{await api('read','POST',{id,read:true});setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old)},[]);
  useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
@@ -478,13 +483,12 @@ function App(){
      </div>}
     {activeFeed&&<div className="sw-filterbar"><button onClick={()=>nav('/social')}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
     {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
-    <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
+    <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><ReadArticle key={feed.slug+':'+item.id} id={readKey(feed.slug,item.id)} read={!!state.read?.includes(readKey(feed.slug,item.id))} paused={!!viewer||!!sharePost||menu} onRead={autoMarkRead}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
      {feed.type==='auction'?<AuctionCarousel item={item} onShare={slide=>void openShare(slide)}/>:<>{item.storyDesign?<StoryArt design={item.storyDesign} src={item.image} video={item.mediaKind==='video'}/>:item.images?.length?<Gallery images={item.images} t={t}/>:item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
      <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/></div></div></>}
-     <div className="sw-read-action"><button type="button" className="sw-secondary" disabled={working} onClick={()=>setReadStatus(readKey(feed.slug,item.id),!state.read?.includes(readKey(feed.slug,item.id)))}>{t(state.read?.includes(readKey(feed.slug,item.id))?'Mark as unread':'Mark as read')}</button></div>
-    </article>)}</div>
+    </ReadArticle>)}</div>
     {visibleCount<timeline.length&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" onClick={()=>setVisibleCount(n=>n+40)}>{t('Load more')}</button></div>}
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
@@ -545,7 +549,7 @@ function App(){
     <label className="sw-algorithm-check"><input type="checkbox" disabled={working} checked={algorithm.balance} onChange={e=>updateAlgorithm({balance:e.target.checked})}/><span>{t('Balance sources')}<small>{t('Avoid too many consecutive posts from one source.')}</small></span></label>
     <label>{t('Source diversity')}<select disabled={working} value={algorithm.diversity} onChange={e=>updateAlgorithm({diversity:Number(e.target.value) as FeedAlgorithm['diversity']})}>{[0,25,50,75,100].map(n=><option key={n} value={n}>{n===0?t('Off'):n+'%'}</option>)}</select><small>{t('Higher values look further back for a different source.')}</small></label>
     <label>{t('Read posts')}<select disabled={working} value={algorithm.read} onChange={e=>updateAlgorithm({read:e.target.value as FeedAlgorithm['read']})}><option value="show">{t('Show')}</option><option value="last">{t('Move to bottom')}</option><option value="hide">{t('Hide')}</option></select></label>
-    <p>{t('Mark posts as read using the button below each post. Choose Show to see them again.')}</p>
+    <p>{t('Posts are marked as read after five seconds on screen. Choose Show to see them again.')}</p>
     <p>{t('Set source and search priorities in Followed.')}</p><button className="sw-secondary" onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
     <button className="sw-secondary" disabled={working} onClick={()=>{if(window.confirm(t('Reset algorithm settings?')))saveAlgorithm(defaultAlgorithm())}}>{t('Reset settings')}</button>
    </div>}
