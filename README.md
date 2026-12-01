@@ -40,7 +40,7 @@ The repository is public and the official one-click Railway template **has not b
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2FVintedWatch)
 
-Render uses the included Blueprint with a paid persistent disk and generated secret.
+Render uses the included Blueprint with a paid persistent disk and generated secret. [Render setup guide](docs/DEPLOY_RENDER.md).
 
 [Create Hetzner Docker server](https://console.hetzner.com/deploy/docker-ce) · [Hetzner automatic installation guide](docs/DEPLOY_HETZNER.md)
 
