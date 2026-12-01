@@ -13,7 +13,7 @@ export function publicIPv4(ip:string):boolean{
 export function publicURL(value:string):URL{
  const u=new URL(value);
  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.port&&u.port!==(u.protocol==='https:'?'443':'80')||u.hostname==='localhost'||u.hostname.endsWith('.localhost')||u.hostname.endsWith('.local'))throw Error('Use a public HTTP(S) URL');
- if(isIP(u.hostname)&&!publicIPv4(u.hostname))throw Error('Private network address');
+ if(u.hostname.includes(':')||isIP(u.hostname)&&!publicIPv4(u.hostname))throw Error('Private network address');
  return u;
 }
 export async function resolvePublic(value:string){
