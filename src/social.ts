@@ -193,10 +193,10 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   return {ageRating:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
-async function externalItems(source:Source):Promise<FetchResult>{
+async function externalItems(source:Source,background=true):Promise<FetchResult>{
  const cached=rssCache.get(source.url);
  if(cached&&cached.expires>Date.now())return cached;
- const pending=rssInflight.get(source.url);if(pending)return pending;
+ const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
  const work=(async()=>{
   try{
    const xml=await readHttp(source.url);const items=parseFeed(xml,source.url);
@@ -207,18 +207,19 @@ async function externalItems(source:Source):Promise<FetchResult>{
   }
  })();
  rssInflight.set(source.url,work);
- try{return await work}finally{rssInflight.delete(source.url)}
+ void work.finally(()=>rssInflight.delete(source.url)).catch(()=>{});
+ return background&&cached?cached:work;
 }
 function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
  try{const parsed=JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
 }
-async function save(id:string,record:SocialUser,regeneratePublic=true){
+async function save(id:string,record:SocialUser,regeneratePublic=true,previous?:SocialUser){
  const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
  const tmp=target+'.'+randomUUID()+'.tmp';
  await writeFile(tmp,JSON.stringify(record),{mode:0o600});await rename(tmp,target);
- if(regeneratePublic)await generatePublicFiles(id,record);
+ if(regeneratePublic)await generatePublicFiles(id,record,previous);
 }
 async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
  const prior=queues.get(id)||Promise.resolve();
@@ -228,7 +229,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  queues.set(id,queued);
  await prior.catch(()=>{});
  try{
-  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);syncEdges(id,targetIds(user));indexAds(id,user);return result;
+  const user=await load(id,identity);const previous=regeneratePublic?structuredClone(user):undefined;const result=await fn(user);await save(id,user,regeneratePublic,previous);syncEdges(id,targetIds(user));indexAds(id,user);return result;
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -249,7 +250,7 @@ async function atomicText(path:string,content:string){
  await mkdir(dirname(path),{recursive:true,mode:0o700});
  const tmp=path+'.'+randomUUID()+'.tmp';await writeFile(tmp,content,{mode:0o600});await rename(tmp,path);
 }
-export async function generatePublicFiles(id:string,user:SocialUser){
+export async function generatePublicFiles(id:string,user:SocialUser,previous?:SocialUser){
  const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · SecondWatch';
  const items=postItems(id,user).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,100);
  const xml='<'+ '?xml version="1.0" encoding="UTF-8"?' +'>';
@@ -263,15 +264,19 @@ export async function generatePublicFiles(id:string,user:SocialUser){
  const cards=items.map(i=>'<article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h2><a href="'+escapeHtml(i.link)+'">'+escapeHtml(i.title)+'</a></h2>'+publicationMedia(i)+'<p>'+escapeHtml(i.description)+'</p>'+(i.externalUrl?'<p><a href="'+escapeHtml(i.externalUrl)+'" rel="noopener noreferrer">Shared link</a></p>':'')+'</article>').join('');
  const css='.adv-media .age-label{top:8px;bottom:auto;left:8px;right:auto;background:#a20d21;color:white}.ai-label{left:8px;right:auto}.adv-disclosures .adv-label{position:static;display:inline-block;margin:4px}.adv-media{position:relative;width:fit-content;max-width:100%;margin:auto;line-height:0}.adv-media:has(.story-art),.adv-media:has(.photo-gallery){width:100%}.adv-label,.adv-text{background:#161616e6;color:#fff;padding:4px 8px;border-radius:4px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.04em}.adv-label{position:absolute;bottom:8px;right:8px;z-index:2;pointer-events:none}.adv-text{display:inline-block}.adv-media:has(.story-art){max-width:400px}body{background:#f8f6fc;color:#38294c;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:680px;margin:32px auto;padding:24px}header{background:#7446d9;color:#fff;padding:22px;border-radius:20px}a{color:#7446d9}header a{color:white}article{padding:20px 4px;border-bottom:1px solid #dfd6ed}article img,article video{max-width:100%;border-radius:14px}.meta{color:#76688b;font-size:13px}.bio{color:#eee}h1{margin:0}.photo-gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.photo-gallery img{flex:0 0 100%;width:100%;object-fit:contain;scroll-snap-align:start}.story-art{position:relative;container-type:inline-size;aspect-ratio:9/16;max-width:400px;margin:auto;overflow:hidden;border-radius:14px}.story-art img,.story-art video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.story-art .story-image-overlay{position:absolute;width:100%;height:100%;transform-origin:center}.story-art .story-image-overlay img{border-radius:0}.story-art span{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%;text-align:center;font-weight:800;text-shadow:0 2px 6px #0008;pointer-events:none}.profile-avatar{width:90px;height:90px;border-radius:50%;object-fit:cover;display:block;margin:10px 0}';
  const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><style>'+css+'</style></head><body><main><header><h1>'+escapeHtml(user.profile.nick)+'</h1>'+(user.profile.avatar?'<img class="profile-avatar" src="'+escapeHtml(user.profile.avatar)+'" alt="Profile photo">':'')+'<p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">SecondWatch Feed</a></p></header>'+cards+'</main></body></html>';
- const articlePages=items.map(i=>({
+ const prior=new Map(previous?.posts.map(p=>[p.id,JSON.stringify(p)])||[]);
+ const current=new Map(user.posts.map(p=>[p.id,JSON.stringify(p)]));
+ const sameName=previous?.profile.nick===user.profile.nick;
+ const articlePages=postItems(id,user).filter(i=>!previous||!sameName||prior.get(i.id)!==current.get(i.id)).map(i=>({
   file:join(root,'post',i.id+'.html'),
   body:'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+escapeHtml(i.title)+' · '+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="'+escapeHtml(new URL('rss.xml',origin).href)+'"><style>'+css+'</style></head><body><main><header><a href="'+escapeHtml(origin)+'">← '+escapeHtml(user.profile.nick)+'</a></header><article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h1>'+escapeHtml(i.title)+'</h1>'+publicationMedia(i)+'<p>'+escapeHtml(i.description)+'</p>'+(i.externalUrl?'<p><a href="'+escapeHtml(i.externalUrl)+'" rel="noopener noreferrer">Shared link</a></p>':'')+'</article></main></body></html>'
  }));
  await Promise.all([
   atomicText(join(root,'rss.xml'),rss),atomicText(join(root,'atom.xml'),atom),
   atomicText(join(root,'feed.json'),feedJson),atomicText(join(root,'index.html'),page),
-  ...articlePages.map(p=>atomicText(p.file,p.body))
+  ...[]
  ]);
+ for(const p of articlePages)await atomicText(p.file,p.body);
  // A deleted publication must not remain reachable through an old static permalink.
  // Retain old permalink files for still-published posts outside the RSS window.
  const active=new Set(user.posts.map(p=>p.id+'.html'));
@@ -504,10 +509,11 @@ export function sourceFromUrl(input:unknown):Source{
  const slug='rss-'+createHash('sha256').update(url).digest('hex').slice(0,14);
  return {slug,name:host,handle:host,bio:'',url,type:'rss'};
 }
-async function blueskyItems(source:Source):Promise<FetchResult>{
- const pending=rssInflight.get(source.url);if(pending)return pending;
+async function blueskyItems(source:Source,background=true):Promise<FetchResult>{
+ const cached=rssCache.get(source.url);if(cached&&cached.expires>Date.now())return cached;
+ const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
  const work=blueskyItemsInternal(source);rssInflight.set(source.url,work);
- try{return await work}finally{rssInflight.delete(source.url)}
+ void work.finally(()=>rssInflight.delete(source.url)).catch(()=>{});return background&&cached?cached:work;
 }
 async function blueskyItemsInternal(source:Source):Promise<FetchResult>{
  const cached=rssCache.get(source.url);
@@ -594,7 +600,7 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
 async function feedsFor(user:SocialUser):Promise<Feed[]>{
  const sources=user.sources;
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
- return Promise.all(unique.slice(0,40).map(async source=>{try{
+ return Promise.all(unique.map(async source=>{try{
   if(source.type==='bluesky'){
    const result=await blueskyItems(source);return {...source,...result};
   }
@@ -774,10 +780,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
     source.name=other.profile.nick;source.handle=other.profile.nick;source.bio=other.profile.bio;
    }else if(source.type==='bluesky'){
-    const feed=await blueskyItems(source);if(feed.error)throw Error(feed.error);
+    const feed=await blueskyItems(source,false);if(feed.error)throw Error(feed.error);
    }else{
     await assertPublicUrl(source.url);
-    const fetchResult=await externalItems(source);if(fetchResult.error)throw Error(fetchResult.error);
+    const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);
    }
    const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(requestedName==='SecondWatch author'||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
