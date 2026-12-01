@@ -46,3 +46,7 @@ In the Render dashboard create a new Web Service, select the public GitHub repos
 The Standard plan and 1 GB disk are initial settings, not a capacity guarantee. Render charges apply; review the current prices before approving. The Blueprint has not yet been verified with a fresh live Render deployment.
 
 Official documentation: [Deploy to Render button](https://render.com/docs/deploy-to-render), [Blueprint specification](https://render.com/docs/blueprint-spec), [Persistent disks](https://render.com/docs/disks), [Docker deployment](https://render.com/docs/docker), [Pricing](https://render.com/pricing).
+
+### First administrator and browser security
+
+On new installations set a unique random `SETUP_TOKEN` (at least 32 characters). Render generates it automatically; the Hetzner installer stores it in the private `.env` file. Retrieve it privately for the first passkey enrollment. Existing accounts do not require a token. The container drops root privileges before starting Node and requires Chromium sandbox support; if the host denies sandbox startup, scraping fails without falling back to an unsandboxed browser. Check scraper logs after deployment. Do not grant privileged mode to bypass this restriction.
