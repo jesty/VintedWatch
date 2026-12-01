@@ -1,3 +1,6 @@
+import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
+import {storyItems,timelineItems} from './publication-placement.js';
+import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
 /**
  * SecondWatch Social: multi-user microblogging + external RSS/Atom reader.
@@ -67,13 +70,13 @@ function addRead(id:string,minute:number,count:number){
 }
 export function initializeSocialStats(){
  if(!statsReady)statsReady=(async()=>{
-  const savedAds=await readFile(AD_SETTINGS,'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '';throw e});if(savedAds){try{adSettings=validateAdSettings(JSON.parse(savedAds))}catch(e){console.error('Invalid AdSense settings; advertising disabled',e)}}
-  for(const name of await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id)){const user=await load(id);syncEdges(id,targetIds(user));indexAds(id,user)}}
-  const saved=await readFile(join(DIR,'feed-reads.json'),'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '{}';throw e});
+  const savedAds=storageReady()?JSON.stringify(getRecord('settings','adsense-settings')||null):await readFile(AD_SETTINGS,'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '';throw e});if(savedAds&&savedAds!=='null'){try{adSettings=validateAdSettings(JSON.parse(savedAds))}catch(e){console.error('Invalid AdSense settings; advertising disabled',e)}}
+  for(const name of storageReady()?socialIds().map(id=>id+'.json'):await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id)){const user=await load(id);syncEdges(id,targetIds(user));indexAds(id,user)}}
+  const saved=storageReady()?JSON.stringify(getRecord('settings','feed-reads')||{}):await readFile(join(DIR,'feed-reads.json'),'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '{}';throw e});
   lastMinute=Math.floor(Date.now()/60000);
   for(const [id,buckets] of Object.entries(JSON.parse(saved))){if(!validId(id)||!Array.isArray(buckets))continue;for(const entry of buckets){if(!Array.isArray(entry))continue;const [minute,count]=entry;if(Number.isSafeInteger(minute)&&minute>lastMinute-1440&&minute<=lastMinute&&Number.isSafeInteger(count)&&count>0)addRead(id,minute,count)}}
   let writing=false;
-  setInterval(async()=>{advanceReads();if(!dirty||writing)return;writing=true;dirty=false;try{await atomicText(join(DIR,'feed-reads.json'),JSON.stringify(Object.fromEntries([...reads].map(([id,r])=>[id,[...r.buckets]]))))}catch(e){dirty=true;console.error('Feed statistics save failed',e)}finally{writing=false}},30000).unref();
+  setInterval(async()=>{advanceReads();if(!dirty||writing)return;writing=true;dirty=false;try{const value=Object.fromEntries([...reads].map(([id,r])=>[id,[...r.buckets]]));if(storageReady())putRecord('settings','feed-reads',value);else await atomicText(join(DIR,'feed-reads.json'),JSON.stringify(value))}catch(e){dirty=true;console.error('Feed statistics save failed',e)}finally{writing=false}},30000).unref();
  })();
  return statsReady;
 }
@@ -213,12 +216,12 @@ async function externalItems(source:Source,background=true):Promise<FetchResult>
 function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
- try{const parsed=JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
+ try{const parsed=storageReady()?(readSocial<SocialUser>(id)||blank(identity)):JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
 }
 async function save(id:string,record:SocialUser,regeneratePublic=true,previous?:SocialUser){
- const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
+ if(storageReady())transaction(()=>writeSocial(id,record));else{const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
  const tmp=target+'.'+randomUUID()+'.tmp';
- await writeFile(tmp,JSON.stringify(record),{mode:0o600});await rename(tmp,target);
+ await writeFile(tmp,JSON.stringify(record),{mode:0o600});await rename(tmp,target);}
  if(regeneratePublic)await generatePublicFiles(id,record,previous);
 }
 async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
@@ -630,7 +633,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(path==='adsense-settings'){
    if(!canManageAds){send(res,403,{error:'Instance administrator required'});return true}
    if(method==='GET'){send(res,200,{settings:adSettings});return true}
-   if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
+   if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{if(storageReady())putRecord('settings','adsense-settings',next);else await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
   }
   if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
    const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item){send(res,404,{error:'Post not found'});return true}
@@ -671,15 +674,31 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='DELETE'&&/^ad-providers\/[a-f0-9-]{36}$/.test(path)){
    const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target);if(user.profileAdProviderId===target)user.profileAdProviderId=undefined},false);send(res,200,{ok:true});return true;
   }
+  if(method==='GET'&&path==='timeline'){
+   const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0']);
+   const cursor=parseCursor(url.searchParams.get('cursor')||'');
+   const result=cursor&&timelinePage<Item>(id,scope,cursor.token,cursor.offset);
+   if(!result){send(res,409,{error:'Timeline expired',reset:true});return true}send(res,200,result);return true;
+  }
   if(method==='GET'&&path==='state'){
    // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
-   try{await readFile(userPath(id))}catch(error){
+   if(storageReady()){if(!hasSocial(id))await mutate(id,identity,()=>{});}else try{await readFile(userPath(id))}catch(error){
     if((error as NodeJS.ErrnoException).code==='ENOENT')await mutate(id,identity,()=>{});
     else throw error;
    }
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
+   if(storageReady()&&url.searchParams.get('paged')==='1'){
+    const slug=url.searchParams.get('feed')||'',showFeeds=url.searchParams.get('feeds')!=='0',showAuctions=url.searchParams.get('auctions')!=='0';
+    const scope=JSON.stringify([slug,showFeeds,showAuctions]);
+    const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuctions:showFeeds));
+    const entries=selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item})));
+    const token=createTimeline(id,scope,entries,user.algorithm,user.read);
+    const page=timelinePage<Item>(id,scope,token,0)!;
+    const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
+    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+   }
    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
