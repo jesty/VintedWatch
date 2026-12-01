@@ -1,11 +1,9 @@
+import {safeHttp} from './safe-http.js';
 import {storageReady,readLedger,writeLedger,transaction,commentPage} from './sqlite-store.js';
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,verify,createPublicKey} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
-import {lookup} from 'node:dns/promises';
-import {isIP} from 'node:net';
-import {request} from 'node:https';
 import {ROOT} from './multi-store.js';
 export type Author={profile:string;name:string;avatar?:string};
 export type Intent={issuer:string;audience:string;post:string;operation:'add'|'delete';author:Author;text:string;comment:string;issued:number;nonce:string};
@@ -31,13 +29,10 @@ export function authorValid(a:Author,issuer:string){if(!a||typeof a.profile!=='s
 export function intentValid(i:Intent,post:string,now=Date.now()){try{return !!i&&i.audience===new URL(post).origin&&i.post===post&&canonicalPost(i.post)===post&&new URL(i.issuer).origin===i.issuer&&authorValid(i.author,i.issuer)&&Number.isSafeInteger(i.issued)&&Math.abs(now-i.issued)<=120000&&/^[a-f0-9-]{36}$/.test(i.nonce)&&(i.operation==='add'?typeof i.text==='string'&&i.text.trim().length>0&&i.text.length<=2000&&i.comment==='':i.operation==='delete'&&i.text===''&&/^[a-f0-9-]{36}$/.test(i.comment))}catch{return false}}
 export function signedIntent(intent:Intent,key=instanceKeys().privateKey):Envelope{return {intent,signature:sign(null,Buffer.from(JSON.stringify(intent)),key).toString('base64url')}}
 export function checkSignature(env:Envelope,key:string){try{return typeof env.signature==='string'&&env.signature.length<=128&&createPublicKey(key).asymmetricKeyType==='ed25519'&&verify(null,Buffer.from(JSON.stringify(env.intent)),key,Buffer.from(env.signature,'base64url'))}catch{return false}}
-function publicV4(ip:string){if(isIP(ip)!==4)return false;const [a,b]=ip.split('.').map(Number);return !(a===0||a===10||a===127||a===169&&b===254||a===172&&b>=16&&b<=31||a===192&&(b===168||b===0)||a===100&&b>=64&&b<=127||a===198&&(b===18||b===19)||a>=224)}
 export async function remoteJson(url:string,body?:unknown):Promise<any>{
- const u=new URL(url);if(u.protocol!=='https:'||u.port&&u.port!=='443'||u.username||u.password||u.hash||u.hostname==='localhost'||u.hostname.endsWith('.local'))throw Error('Federation requires public HTTPS');
- if(blocked(u.origin))throw Error('Instance blocked');
- const addrs=await lookup(u.hostname,{family:4,all:true});if(!addrs.length||addrs.some(a=>!publicV4(a.address)))throw Error('Private federation address');
- const payload=body===undefined?undefined:JSON.stringify(body);
- return new Promise((resolve,reject)=>{const req=request(u,{method:payload===undefined?'GET':'POST',family:4,lookup:(_host,_options,cb)=>cb(null,addrs[0].address,4),headers:{Accept:'application/json',...(payload?{'Content-Type':'application/json','Content-Length':Buffer.byteLength(payload)}:{})}},res=>{let size=0;const chunks:Buffer[]=[];res.on('data',chunk=>{size+=chunk.length;if(size>512000){req.destroy(Error('Federation response too large'));return}chunks.push(Buffer.from(chunk))});res.on('end',()=>{try{if(res.statusCode!==200&&res.statusCode!==201)throw Error('Remote comments unavailable');resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))}catch(e){reject(e)}});res.on('error',reject)});const timer=setTimeout(()=>req.destroy(Error('Federation timeout')),10000);req.on('close',()=>clearTimeout(timer));req.on('error',reject);req.end(payload)});
+ const u=new URL(url);if(u.protocol!=='https:'||u.port&&u.port!=='443'||u.username||u.password||u.hash||blocked(u.origin))throw Error('Federation requires public HTTPS');
+ const result=await safeHttp(url,{maxBytes:512000,timeoutMs:10000,redirects:0,body:body===undefined?undefined:JSON.stringify(body),headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json'})}});
+ return JSON.parse(result.body.toString('utf8'));
 }
 export async function authenticateEnvelope(env:Envelope,post:string){if(!env||!intentValid(env.intent,post)||blocked(env.intent.issuer))throw Error('Invalid signed comment');const issuer=env.intent.issuer;const key=issuer===origin()?instanceKeys().publicKey:await remoteJson(issuer+'/.well-known/secondwatch.json').then(d=>{if(d?.origin!==issuer||d?.version!==1||typeof d.publicKey!=='string'||d.publicKey.length>512)throw Error('Invalid instance identity');return d.publicKey});if(!checkSignature(env,key))throw Error('Invalid comment signature');return env.intent}
 export function makeIntent(post:string,author:Author,operation:'add'|'delete',text='',comment=''):Intent{return {issuer:origin(),audience:new URL(post).origin,post,author,operation,text,comment,issued:Date.now(),nonce:randomUUID()}}
