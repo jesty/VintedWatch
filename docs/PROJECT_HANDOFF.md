@@ -209,3 +209,5 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 - Story composer simplified: tap an overlay to select it, tap photo/background or Close to deselect. Add text opens a focused field only on demand; editing controls appear only for a selected overlay. Removed the selection dropdown and separate photo editor from stories; posts retain individual photo editing.
 
 - Contextual story controls now appear over the canvas near the selected media/text/emoji; tapping empty canvas deselects. Compact Aa and background color toolbar, photo/video/gallery in one row for both publication types.
+
+- Post composer uses a wider responsive workspace, larger photo previews and the per-photo index/max counter immediately below the photo and above its edit controls.
