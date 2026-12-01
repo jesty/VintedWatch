@@ -103,7 +103,7 @@ export async function deletePasskey(userId:string,keyId:string,currentCredential
 export async function registrationOptions(identity:Identity,res:ServerResponse){
  const keys=await load();
  const options=await generateRegistrationOptions({
-  rpName:'SecondWatch',rpID:rpID(),
+  rpName:'SecondWatch',rpID:rpID(),timeout:120_000,
   userID:new Uint8Array(Buffer.from(identity.id,'utf8')),
   userName:identity.name, userDisplayName:identity.name,
   attestationType:'none',
