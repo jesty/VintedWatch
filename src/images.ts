@@ -1,3 +1,4 @@
+import {safeHttp} from './safe-http.js';
 import {boundedInt,imageGate} from './performance.js';
 import {createHash} from 'node:crypto';
 import {mkdir, readFile, writeFile, rename, rm, readdir, stat, unlink} from 'node:fs/promises';
@@ -111,21 +112,12 @@ async function saveThumbnail(path:string,input:Buffer): Promise<boolean>{
   return true;
  }catch(err){console.warn('Unable to store listing thumbnail:',err);return false}
 }
-export async function cacheImage(url?: string, request?:APIRequestContext): Promise<string | undefined> {
+export async function cacheImage(url?: string, _request?:APIRequestContext): Promise<string | undefined> {
  if (!url || !allowed(url)) return undefined;
  const key=imageKey(url), path=join(IMAGE_DIR,key);
  try {await readFile(path); return `/api/images/${key}`;} catch {}
- let body: Buffer|undefined;
- try {
-  if (request) {
-   const response=await request.get(url,{timeout:12000,headers:{Referer:'https://www.vinted.it/',Accept:'image/avif,image/webp,image/*;q=0.8'}});
-   if(response.ok() && Number(response.headers()['content-length']||0)<=MAX_IMAGE_BYTES){const data=await response.body();if(imageBuffer(data,response.headers()['content-type']||''))body=data;}
-  }
- } catch {}
- if (!body) try {
-  const response=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.vinted.it/','Accept':'image/avif,image/webp,image/*;q=0.8'}});
-  if(response.ok && Number(response.headers.get('content-length')||0)<=MAX_IMAGE_BYTES){const data=Buffer.from(await response.arrayBuffer());if(imageBuffer(data,response.headers.get('content-type')||''))body=data;}
- } catch {}
+ let body:Buffer|undefined;
+ try{const response=await safeHttp(url,{maxBytes:MAX_IMAGE_BYTES,allow:u=>allowed(u.href),headers:{'User-Agent':'Mozilla/5.0','Referer':'https://www.vinted.it/','Accept':'image/avif,image/webp,image/*;q=0.8'}});if(imageBuffer(response.body,response.contentType))body=response.body}catch{}
  if(!body)return undefined;
  if(!await saveThumbnail(path,body))return undefined;
  return `/api/images/${key}`;
