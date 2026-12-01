@@ -97,40 +97,56 @@ function AdvBadge(){return <span className="sw-adv-badge" aria-label="Advertisin
 function AiBadge(){return <span className="sw-adv-badge sw-ai-badge">AI Generated</span>}
 function AgeBadge({age}:{age:AgeRating}){return <span className="sw-adv-badge sw-age-badge" aria-label={t('Minimum age')+' '+age}>{age}+</span>}
 function AdvMedia({adv,ai,age,visual,children}:{adv?:boolean;ai?:boolean;age?:AgeRating;visual:boolean;children:React.ReactNode}){return adv||ai||age?<div className={visual?'sw-adv-media':'sw-adv-text'}>{children}{adv&&<AdvBadge/>}{ai&&<AiBadge/>}{age&&<AgeBadge age={age}/>}</div>:<>{children}</>}
-function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,commentsOpen,renderComments,renderMenu}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void;openPublication:(path:string)=>void;commentsOpen:boolean;renderComments:(feed:Feed,item:Entry)=>React.ReactNode;renderMenu:(id:string,onOpen:(v:boolean)=>void)=>React.ReactNode}){
+function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,commentsOpen,renderComments,renderMenu}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string[])=>void;openFeed:(s:string)=>void;openPublication:(path:string)=>void;commentsOpen:boolean;renderComments:(feed:Feed,item:Entry)=>React.ReactNode;renderMenu:(id:string,onOpen:(v:boolean)=>void)=>React.ReactNode}){
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
  const feed=feeds[f],story=feed?.items[i];
  const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
  const [menuOpen,setMenuOpen]=useState(false);const paused=menuOpen||commentsOpen;const stage=useRef<HTMLDivElement>(null);
  const advancing=useRef(false);
- const swipeStart=useRef<{x:number;y:number;id:number}|null>(null);
+ const swipeStart=useRef<{x:number;y:number;id:number;locked:boolean}|null>(null);
  const suppressClick=useRef(0);
+ const [swipe,setSwipe]=useState(0);
+ const gesturePaused=swipe>0;
+ const threshold=()=>Math.min(120,Math.max(65,(stage.current?.clientWidth||320)*0.28));
+ const cancelSwipe=()=>{if(swipeStart.current?.locked)suppressClick.current=Date.now()+450;swipeStart.current=null;setSwipe(0)};
  const skipFeed=()=>{
   if(!feed||paused||advancing.current)return;
   advancing.current=true;
-  if(story)markSeen(feed.slug+':'+story.id);
+  markSeen(feed.items.map(item=>feed.slug+':'+item.id));
   setProgress(0);
   if(f<feeds.length-1){setF(f+1);setI(0)}else close();
  };
  const onSwipeStart=(e:React.TouchEvent<HTMLDivElement>)=>{
-  swipeStart.current=null;
+  cancelSwipe();
   if(paused||e.touches.length!==1)return;
-  const target=e.target as HTMLElement;
+  const target=e.target as Element;
   if(target.closest('a,button,input,textarea,select')&&!target.closest('.sw-story-navigation'))return;
-  const touch=e.touches[0];swipeStart.current={x:touch.clientX,y:touch.clientY,id:touch.identifier};
+  const touch=e.touches[0];swipeStart.current={x:touch.clientX,y:touch.clientY,id:touch.identifier,locked:false};
+ };
+ const onSwipeMove=(e:React.TouchEvent<HTMLDivElement>)=>{
+  const start=swipeStart.current;if(!start)return;
+  if(paused||e.touches.length!==1){cancelSwipe();return}
+  const touch=Array.from(e.touches).find(t=>t.identifier===start.id);if(!touch){cancelSwipe();return}
+  const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
+  if(!start.locked){
+   if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){cancelSwipe();return}
+   if(dx<8||dx<Math.abs(dy)*1.5)return;
+   start.locked=true;
+  }
+  setSwipe(Math.max(0,Math.min(dx/threshold(),1)));
  };
  const onSwipeEnd=(e:React.TouchEvent<HTMLDivElement>)=>{
-  const start=swipeStart.current;swipeStart.current=null;
-  if(!start||paused)return;
+  const start=swipeStart.current;cancelSwipe();
+  if(!start||paused||!start.locked)return;
   const touch=Array.from(e.changedTouches).find(t=>t.identifier===start.id);if(!touch)return;
   const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-  if(dx>=65&&dx>Math.abs(dy)*1.5){suppressClick.current=Date.now()+450;skipFeed()}
+  if(dx>=threshold()&&dx>Math.abs(dy)*1.5)skipFeed();
  };
  useEffect(()=>{advancing.current=false},[f,i]);
  const next=useCallback(()=>{
-  if(!feed||advancing.current||paused)return;
+  if(!feed||advancing.current||paused||swipeStart.current?.locked)return;
   advancing.current=true;
-  if(story)markSeen(feed.slug+':'+story.id);
+  if(story)markSeen([feed.slug+':'+story.id]);
   setProgress(0);
   if(i<feed.items.length-1)setI(i+1);
   else if(f<feeds.length-1){setF(f+1);setI(0)}
@@ -138,19 +154,20 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
  },[feed,story,i,f,feeds,close,markSeen,paused]);
  const prev=()=>{if(paused)return;setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
  useEffect(()=>{setProgress(0)},[f,i]);
- useEffect(()=>{if(hasVideo||paused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,hasVideo,paused]);
- useEffect(()=>{const video=stage.current?.querySelector('video');if(video){if(paused)video.pause();else void video.play().catch(()=>{})}},[f,i,paused]);
- useEffect(()=>{if(!hasVideo&&!paused&&progress>=1)next()},[progress,next,hasVideo,paused]);
+ useEffect(()=>{if(hasVideo||paused||gesturePaused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,hasVideo,paused,gesturePaused]);
+ useEffect(()=>{const video=stage.current?.querySelector('video');if(video){if(paused||gesturePaused)video.pause();else void video.play().catch(()=>{})}},[f,i,paused,gesturePaused]);
+ useEffect(()=>{if(!hasVideo&&!paused&&!gesturePaused&&progress>=1)next()},[progress,next,hasVideo,paused,gesturePaused]);
  const onVideoTime=(video:HTMLVideoElement)=>setProgress(storyVideoProgress(video.currentTime,video.duration));
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(paused)return;if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next,paused]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
-  <div className="sw-story-view" ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} onTouchCancel={()=>{swipeStart.current=null}} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
+  <div className="sw-story-view" ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={cancelSwipe} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
    {story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>{story.adv&&<span className="sw-story-adv"><AdvBadge/></span>}{story.aiGenerated&&<span className="sw-story-ai"><AiBadge/></span>}{story.ageRating&&<span className="sw-story-age"><AgeBadge age={story.ageRating}/></span>}
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button>{feed.slug==='me'&&renderMenu(story.id,setMenuOpen)}<button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={publicationDetailPath(story.link)||story.link} rel="noreferrer" target={publicationDetailPath(story.link)?undefined:'_blank'} onClick={e=>{const path=publicationDetailPath(story.link);if(path){e.preventDefault();openPublication(path)}}}>{t('Open article')} ↗</a>}{renderComments(feed,story)}</div>
+   {swipe>0&&<div className={'sw-story-skip-feedback'+(swipe>=1?' ready':'')} role="status"><div className="sw-story-skip-icon"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 5 10 7-10 7V5ZM19 5v14"/></svg></div><strong>{t('Skip all stories from this source')}</strong><span>{feed.name}</span><small>{t(swipe>=1?'Release to skip':'Keep swiping right')}</small><div className="sw-story-skip-track"><b style={{width:swipe*100+'%'}}/></div></div>}
    <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
   </div>
  </div>;
@@ -385,14 +402,14 @@ function App(){
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
- const refreshVersion=useRef(0);
+ const refreshVersion=useRef(0);const sessionSeen=useRef(new Set<string>());
  const reload=useCallback(async(background=false)=>{
   if(background&&(scrollingPages.current||pageRequest.current))return;
   if(!background)scrollingPages.current=false;
   const version=++refreshVersion.current;
   try{
    const params=new URLSearchParams({paged:'1',feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});
-   const next=await api<SocialState>('state?'+params);
+   const next=await api<SocialState>('state?'+params);next.seen=[...new Set([...next.seen,...sessionSeen.current])];
    if(version!==refreshVersion.current)return;
    setState(old=>background&&old?.timelinePage&&(old.timeline.length>40||pageRequest.current)?{...next,timeline:old.timeline,timelinePage:old.timelinePage}:next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
    try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
@@ -402,7 +419,7 @@ function App(){
    setOffline(true);if(background)return;
    try{
     const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
-    if(cached?.feeds&&cached?.profile){setState(cached);setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
+    if(cached?.feeds&&cached?.profile){setState({...cached,seen:[...new Set([...(cached.seen||[]),...sessionSeen.current])]});setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
     else setError((e as Error).message);
    }catch{setError((e as Error).message)}
   }finally{if(version===refreshVersion.current)setLoading(false)}
@@ -514,7 +531,7 @@ function App(){
  useEffect(()=>{const flush=()=>{if(document.hidden)void flushReads()};document.addEventListener('visibilitychange',flush);return()=>{document.removeEventListener('visibilitychange',flush);if(readTimer.current)clearTimeout(readTimer.current);void flushReads()}},[flushReads]);
  useEffect(()=>{const node=timelineEnd.current;if(!node||pageBusy||(visibleCount>=timeline.length&&!hasMore)||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page,hasMore,pageBusy,state?.timelinePage?.cursor]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
- const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
+ const markSeen=useCallback((ids:string[])=>{const keys=[...new Set(ids)];if(!keys.length)return;keys.forEach(key=>sessionSeen.current.add(key));setState(old=>old?{...old,seen:[...new Set([...old.seen,...keys])]}:old);void (async()=>{try{for(let n=0;n<keys.length;n+=1000)await api('seen','POST',{ids:keys.slice(n,n+1000)})}catch(e){setError((e as Error).message)}})()},[]);
  const saveAvatar=async(photo:File)=>{
   if(avatarSaving)return;
   setAvatarSaving(true);setError('');
