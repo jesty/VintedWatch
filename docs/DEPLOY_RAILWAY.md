@@ -31,6 +31,7 @@ Configure **service variables** in the template editor:
 | --- | --- | --- |
 | `PUBLIC_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` | Railway substitutes the hostname of **the user's newly created service**. A bare hostname is not enough. |
 | `SESSION_SECRET` | `${{secret(64)}}` | Railway template secret generator; every installation needs an independent strong secret. |
+| `SETUP_TOKEN` | `${{secret(64)}}` | Required for first administrator registration only; retrieve privately from service variables. |
 | `WATCH_DATA_DIR` | `/data` | Must exactly match the persistent volume mount point. |
 | `OPEN_BROWSER` | `0` | No interactive browser launch on a server. |
 | `SCAN_INTERVAL_SECONDS` | `180` | Optional starting scan cadence. |
@@ -74,3 +75,5 @@ With the current version on `main`:
 `main` remains the intended public template and release branch. Point new GitHub-source Railway templates at `main`; create versioned tags for reproducible releases. Publishing the repository does not automatically publish a Railway template. Test the template independently and use the real template URL only once created.
 
 Documentation: [Create Railway template](https://docs.railway.com/templates/create), [Template best practices](https://docs.railway.com/templates/best-practices), [Railway variables](https://docs.railway.com/variables/reference), [Volume persistence](https://docs.railway.com/volumes).
+
+First administrator registration requires the installation-specific SETUP_TOKEN. Never share it or include it in URLs or logs. Existing initialized installations do not require it. Generate it with `openssl rand -hex 32` for manual installations.
