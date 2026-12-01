@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateGallery,validateStoryDesign,defaultStoryDesign,defaultImageTransform,transformStoryImage} from './publication-design.js';
+import {validateGallery,validateStoryDesign,defaultStoryDesign,defaultImageTransform,transformStoryImage,storyVideoProgress} from './publication-design.js';
 const owner='u_'+'a'.repeat(40),origin='https://example.test';
 const image=origin+'/social/media/'+owner.slice(2)+'/'+'b'.repeat(64)+'.webp';
 test('gallery preserves order and rejects foreign or invalid media',()=>{assert.deepEqual(validateGallery([image,image],owner,origin),[image,image]);assert.throws(()=>validateGallery([image], 'u_'+'c'.repeat(40),origin));assert.throws(()=>validateGallery(Array(11).fill(image),owner,origin));assert.throws(()=>validateGallery([image+'?x=1'],owner,origin));});
@@ -8,3 +8,5 @@ test('story design bounds and validates styles and overlay content',()=>{assert.
 
 test('story image overlay transforms persist and reject invalid values',()=>{const imageTransform={x:22,y:63,scale:1.75,rotation:-45};assert.deepEqual(validateStoryDesign({...defaultStoryDesign(),imageTransform}).imageTransform,imageTransform);assert.throws(()=>validateStoryDesign({...defaultStoryDesign(),imageTransform:{...imageTransform,scale:Infinity}}));assert.throws(()=>validateStoryDesign({...defaultStoryDesign(),imageTransform:{...imageTransform,rotation:900}}));});
 test('story gestures move, pinch and rotate around the two-finger midpoint',()=>{const base=defaultImageTransform();assert.deepEqual(transformStoryImage(base,[{x:100,y:100}],[{x:120,y:140}],200,400),{x:60,y:60,scale:1,rotation:0});const out=transformStoryImage(base,[{x:80,y:200},{x:120,y:200}],[{x:100,y:160},{x:100,y:240}],200,400);assert.equal(out.scale,2);assert.equal(out.rotation,90);assert.equal(out.x,50);assert.equal(out.y,50);const p=transformStoryImage(base,[{x:0,y:0},{x:10,y:0}],[{x:0,y:0},{x:1000,y:0}],200,400);assert.equal(p.scale,5);});
+
+test('video story progress follows actual playback time',()=>{assert.equal(storyVideoProgress(5,20),.25);assert.equal(storyVideoProgress(5,20),.25);assert.equal(storyVideoProgress(20,20),1);assert.equal(storyVideoProgress(0,NaN),0);assert.equal(storyVideoProgress(40,20),1);});

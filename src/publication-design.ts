@@ -1,4 +1,6 @@
 export const MAX_POST_IMAGES=10, MAX_STORY_SECONDS=30;
+/** Video progress follows media time, not wall-clock time; only ended advances the story. */
+export function storyVideoProgress(currentTime:number,duration:number):number{return Number.isFinite(currentTime)&&Number.isFinite(duration)&&duration>0?Math.max(0,Math.min(1,currentTime/duration)):0;}
 export type StoryLayer={id:string;text:string;x:number;y:number;size:number;color:string};
 export type StoryImageTransform={x:number;y:number;scale:number;rotation:number};
 export type StoryDesign={background:string;layers:StoryLayer[];duration?:number;imageTransform?:StoryImageTransform};

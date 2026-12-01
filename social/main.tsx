@@ -2,7 +2,7 @@ import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
 import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
-import {defaultStoryDesign,MAX_POST_IMAGES,type StoryDesign} from '../src/publication-design';
+import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} from '../src/publication-design';
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
@@ -88,8 +88,11 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
  const feed=feeds[f],story=feed?.items[i];
  const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
+ const advancing=useRef(false);
+ useEffect(()=>{advancing.current=false},[f,i]);
  const next=useCallback(()=>{
-  if(!feed)return;
+  if(!feed||advancing.current)return;
+  advancing.current=true;
   if(story)markSeen(feed.slug+':'+story.id);
   setProgress(0);
   if(i<feed.items.length-1)setI(i+1);
@@ -97,13 +100,14 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
   else close();
  },[feed,story,i,f,feeds,close,markSeen]);
  const prev=()=>{setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
- useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/(hasVideo?(story?.storyDesign?.duration||20)*1000:6500);setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo,story?.storyDesign?.duration]);
- useEffect(()=>{if(progress>=1)next()},[progress,next]);
+ useEffect(()=>{setProgress(0);if(hasVideo)return;const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/6500;setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo]);
+ useEffect(()=>{if(!hasVideo&&progress>=1)next()},[progress,next,hasVideo]);
+ const onVideoTime=(video:HTMLVideoElement)=>setProgress(storyVideoProgress(video.currentTime,video.duration));
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   {story.storyDesign?<StoryArt design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next}/>:hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
+   {story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>

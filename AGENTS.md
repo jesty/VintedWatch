@@ -6,8 +6,8 @@
 
 - **App:** SecondWatch. One personal feed for followed sources, Vinted searches, posts and stories.
 - **GitHub:** `jesty/VintedWatch`, private.
-- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Current work is on `feature/post-story-editor` until the user approves merging.
-- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/post-story-editor`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
+- **Canonical development branch:** `main`. The previous integration branch was merged and retired. Editor PR #7 merged; user approved direct maintenance on `main`.
+- **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `main`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
 - **User language:** Italian. Prefer concise, action-focused communication, then verify GitHub CI and Railway deployment. Never claim a deployment or test succeeded without checking.
 
 ## Stack and main entry points

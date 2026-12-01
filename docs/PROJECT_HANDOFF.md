@@ -211,3 +211,5 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 - Contextual story controls now appear over the canvas near the selected media/text/emoji; tapping empty canvas deselects. Compact Aa and background color toolbar, photo/video/gallery in one row for both publication types.
 
 - Post composer uses a wider responsive workspace, larger photo previews and the per-photo index/max counter immediately below the photo and above its edit controls.
+
+- PR #7 merged; Railway follows main again. Video stories (legacy and designed) advance on HTML media ended only, with progress tied to actual currentTime/duration rather than an independent timer. Still images retain 6.5s. No video loop in viewer.
