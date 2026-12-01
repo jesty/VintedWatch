@@ -15,8 +15,7 @@ import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneR
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
-import {VintedBrowser} from './scraper.js';
-import {integrate} from './merge.js';
+import {enqueueScan,ensureWatch,status as scannerStatus,lastEvent,eventsAfter} from './scan-queue.js';
 import {auctionFeeds} from './auction-feed.js';
 import {normalizeSearchUrl,canonicalSearchUrl,queryLabel} from './urls.js';
 import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText} from './share.js';
@@ -36,7 +35,6 @@ let signupInProgress=false;
 const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
 const ENV_POLL_MS=Number(process.env.SCAN_INTERVAL_SECONDS??180)*1000;
 const ENV_BETWEEN_MS=Number(process.env.SCAN_DELAY_SECONDS??5)*1000;
-const browser=new VintedBrowser();
 const notices=new Map<string,any[]>();
 const users=new Map<string,UserData>();
 let shared:Shared;let scanning=false,clearing=false,stopped=false,pending=false,nextCheck:string|null=null,message='Ready';
@@ -53,79 +51,21 @@ const knownUsers=async()=>{for(const id of await listUserIds())if(!users.has(id)
 function saveSharedOrdered(){const snap=structuredClone(shared);persistQueue=persistQueue.catch(()=>{}).then(()=>saveShared(snap));return persistQueue}
 async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>saveUser(id,snap));await pendingUserSave}
 function watchedUrls(){const set=new Set<string>();for(const user of users.values())for(const sub of user.subscriptions)set.add(canonicalSearchUrl(sub.url));return set}
-function schedule(){if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;if(scanning||clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;nextCheck=new Date(Date.now()+shared.settings.pollMs).toISOString();timer=setTimeout(()=>{timer=undefined;void scan()},shared.settings.pollMs)}
+function schedule(){/* worker owns scheduling */}
 function estimatedFetchMinutes(url:string):number|null{
- if(SCAN_PAUSED||stopped||clearing)return null;
- const searches=[...watchedUrls()];
- const key=canonicalSearchUrl(url);
- if(!searches.includes(key))return null;
- const step=averageFetchMs+shared.settings.betweenSearchMs;
- let waitMs:number;
- if(scanning){
-  if(scanCurrentUrl===key)return 0;
-  const priority=[...priorityScans].filter(u=>searches.includes(u)&&!scanProcessed.has(u));
-  const remaining=[...priority,...scanRegularUrls.filter(u=>searches.includes(u)&&!scanProcessed.has(u)&&!priority.includes(u))];
-  const elapsed=scanCurrentStartedAt?Math.max(0,Date.now()-scanCurrentStartedAt):0;
-  const currentRemaining=scanCurrentUrl?Math.max(0,averageFetchMs-elapsed):0;
-  const index=remaining.indexOf(key);
-  if(index>=0)waitMs=currentRemaining+shared.settings.betweenSearchMs+index*step;
-  else{
-   // Already checked this cycle: account for the remainder of this pass and the next cycle.
-   const regularIndex=searches.indexOf(key);
-   waitMs=currentRemaining+remaining.length*step+shared.settings.pollMs+regularIndex*step;
-  }
- }else{
-  if(!nextCheck)return null;
-  waitMs=Math.max(0,Date.parse(nextCheck)-Date.now())+searches.indexOf(key)*step;
- }
- return Math.max(0,Math.ceil(waitMs/60_000));
+ if(SCAN_PAUSED||!nextCheck&&!scanning)return null;
+ if(scanCurrentUrl===canonicalSearchUrl(url))return 0;
+ return nextCheck?Math.max(0,Math.ceil((Date.parse(nextCheck)-Date.now())/60000)):null;
 }
-function sleep(ms:number){return new Promise<void>(resolve=>setTimeout(resolve,ms))}
-async function fileExists(path:string){const m=/^\/api\/images\/([a-f0-9]{64})$/.exec(path);return !!m&&!!await readCachedImage(m[1])}
-async function scan(trigger:'regular'|'priority'='regular'){if(scanning){if(trigger==='regular')pending=true;return}if(clearing||stopped||SCAN_PAUSED||!watchedUrls().size)return;if(timer)clearTimeout(timer);timer=undefined;nextCheck=null;scanning=true;
- try{do{pending=false;let index=0;const regular=[...watchedUrls()];const processed=new Set<string>();scanRegularUrls=regular;scanProcessed=processed;let scanned=0;
-  while(index<regular.length||priorityScans.size){
-   if(stopped||clearing||SCAN_PAUSED)break;
-   // A priority URL is taken before the next regular URL, never interrupting an active fetch.
-   const priority=priorityScans.values().next().value as string|undefined;
-   const url=priority!==undefined?priority:regular[index++];
-   if(priority!==undefined)priorityScans.delete(priority);
-   if(processed.has(url)||!watchedUrls().has(url))continue;
-   processed.add(url);
-   if(scanned++>0&&shared.settings.betweenSearchMs)await sleep(shared.settings.betweenSearchMs);
-   if(stopped||SCAN_PAUSED||!watchedUrls().has(url))continue;
-   let watch=shared.watches.find(w=>w.url===url);
-   if(!watch){watch={id:randomUUID(),url,name:queryLabel(url),latest:[],seenIds:[],initialized:false};shared.watches.push(watch)}
-   message=`Checking: ${watch.name}`;
-   scanCurrentUrl=url;scanCurrentStartedAt=Date.now();
-   try{
-    const {items,request}=await browser.fetch(url,watch.seenIds);
-    try{
-     const old=new Map(watch.latest.map(item=>[item.id,item]));const fresh=new Set(items.map(item=>item.id));const queue=[...items,...watch.latest.filter(item=>!fresh.has(item.id))];
-     for(const item of queue){const prior=old.get(item.id);item.imageUrl ||=prior?.imageUrl;item.imagePath ||=prior?.imagePath;item.publishedAt ||=prior?.publishedAt;item.publicationPrecision ||=prior?.publicationPrecision;item.publicationCheckedAt ||=prior?.publicationCheckedAt;if(item.imagePath&&!await fileExists(item.imagePath))item.imagePath=undefined}
-     // Only fetch a few detail pages per scan to avoid flooding Vinted.
-     // Existing saved entries are backfilled over successive cycles.
-     for(const item of queue.filter(item=>!item.publishedAt).sort((a,b)=>(a.publicationCheckedAt||'').localeCompare(b.publicationCheckedAt||'')).slice(0,6)){
-      item.publicationCheckedAt=new Date().toISOString();
-      const publication=await browser.publicationTime(request,item.url);
-      if(publication){item.publishedAt=publication.publishedAt;item.publicationPrecision=publication.publicationPrecision}
-     }
-     for(const item of queue.filter(item=>!item.imagePath).slice(0,12)){
-      if(item.imageUrl)item.imagePath=await cacheImage(item.imageUrl,request);
-      if(!item.imagePath&&fresh.has(item.id)){const pic=await browser.screenshotImage(request,item.id);if(pic)item.imagePath=await cacheScreenshotImage(item.id,pic)}
-     }
-     const result=integrate(watch,queue,new Date().toISOString());shared.watches=shared.watches.map(w=>w.url===url?result.watch:w);await saveSharedOrdered();
-     if(result.newItems.length){for(const [uid,user] of users){for(const sub of user.subscriptions.filter(s=>canonicalSearchUrl(s.url)===url)){
-      const entries=notices.get(uid)||[];
-      for(const item of result.newItems.filter(x=>items.some(i=>i.id===x.id)))entries.unshift({id:randomUUID(),at:new Date().toISOString(),watchId:sub.id,watchName:sub.name,item});
-      notices.set(uid,entries.slice(0,50));
-     }}}
-     message=`${watch.name}: ${items.length} listings, ${result.newItems.length} new`;
-    }finally{await browser.release(request)}
-   }catch(error){const detail=error instanceof Error?error.message:String(error);watch.error=detail;await saveSharedOrdered();message=`Error: ${watch.name} — ${detail}`;console.error(message)}
-   finally{const duration=Date.now()-scanCurrentStartedAt;if(duration>0&&duration<15*60_000)averageFetchMs=Math.round(averageFetchMs*.75+duration*.25);scanCurrentUrl=null;scanCurrentStartedAt=0}
-  }
- }while(pending&&!stopped&&!clearing)}finally{scanning=false;scanCurrentUrl=null;scanCurrentStartedAt=0;scanRegularUrls=[];scanProcessed=new Set();schedule()}
+function scan(trigger:'regular'|'priority'='regular'){if(SCAN_PAUSED||stopped)return;if(trigger==='regular')enqueueScan();else{for(const url of priorityScans)enqueueScan(url);priorityScans.clear()}}
+let eventCursor=0;
+async function refreshWorker(){
+ shared=await loadShared();const state=scannerStatus();const alive=!!state&&Date.now()-state.heartbeat<30000;
+ scanning=alive&&state!.scanning;message=alive?state!.message:SCAN_PAUSED?'Scanning paused':'Scraper unavailable; cached results remain available';
+ nextCheck=alive?state!.nextCheck:null;scanCurrentUrl=alive?state!.currentUrl:null;
+ for(const event of eventsAfter(eventCursor)){for(const [uid,user] of users)for(const sub of user.subscriptions.filter(s=>canonicalSearchUrl(s.url)===event.url)){
+ const entries=notices.get(uid)||[];for(const item of event.items)entries.unshift({id:randomUUID(),at:new Date(event.created).toISOString(),watchId:sub.id,watchName:sub.name,item});notices.set(uid,entries.slice(0,50))
+ }eventCursor=event.seq}
 }
 function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
 async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
@@ -136,7 +76,7 @@ function socialHtml(res:ServerResponse,content:string){
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
-function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(userFolder(id),'state.json'),build:'pwa-share-target-v1',user:identity}}
+function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null,isHelp=false):string{
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
@@ -175,7 +115,7 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
  await initializeSocialStats();
  const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
@@ -495,7 +435,7 @@ async function main(){ensureAuthConfig();
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
-   if(!shared.watches.some(w=>w.url===key)){shared.watches.push({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});await saveSharedOrdered()}
+   ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});shared=await loadShared();
    json(res,201,{watch:subscription});priorityScans.add(key);void scan('priority');return;
   }
   if(req.method==='PATCH'&&/^\/api\/watches\/[^/]+$/.test(url.pathname)){
@@ -511,7 +451,7 @@ async function main(){ensureAuthConfig();
   json(res,404,{error:'Not found'});
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});if(!SCAN_PAUSED)void scan()});
- async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await browser.close().catch(()=>{});await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref()});
+ async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});
