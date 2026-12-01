@@ -77,3 +77,5 @@ With the current version on `main`:
 Documentation: [Create Railway template](https://docs.railway.com/templates/create), [Template best practices](https://docs.railway.com/templates/best-practices), [Railway variables](https://docs.railway.com/variables/reference), [Volume persistence](https://docs.railway.com/volumes).
 
 First administrator registration requires the installation-specific SETUP_TOKEN. Never share it or include it in URLs or logs. Existing initialized installations do not require it. Generate it with `openssl rand -hex 32` for manual installations.
+
+**Chromium compatibility:** `CHROMIUM_SANDBOX=true` is the secure default. On Railway the sandbox launch test failed with a Linux permissions error; set `CHROMIUM_SANDBOX=false` explicitly if you accept reduced isolation. On other providers keep it enabled unless testing demonstrates incompatibility. No automatic fallback occurs. Non-root execution and application-level browser network restrictions remain in either mode, but do not replace the Chromium sandbox or OS-level isolation.
