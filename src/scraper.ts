@@ -80,7 +80,14 @@ async function restrictContext(context:BrowserContext){
 export class VintedBrowser {
  private browser?: Browser;
  async fetch(url: string, _seenIds: string[] = []): Promise<{items: Item[]; request: APIRequestContext}> {
-  if(!this.browser?.isConnected()){this.browser=await chromium.launch({headless:true,chromiumSandbox:true,args:['--disable-quic','--disable-background-networking']});console.info('Chromium started with sandbox enabled');}
+  if(!this.browser?.isConnected()){
+   const setting=process.env.CHROMIUM_SANDBOX??'true';
+   if(setting!=='true'&&setting!=='false')throw Error('CHROMIUM_SANDBOX must be true or false');
+   const sandbox=setting==='true';
+   if(!sandbox)console.warn('SECURITY: Chromium sandbox explicitly disabled by CHROMIUM_SANDBOX=false; browser isolation is reduced');
+   this.browser=await chromium.launch({headless:true,chromiumSandbox:sandbox,args:['--disable-quic','--disable-background-networking']});
+   console.info('Chromium started with sandbox '+(sandbox?'enabled':'disabled (explicit compatibility mode)'));
+  }
   const context = await this.browser.newContext({locale:'it-IT', viewport:{width:1365,height:900},serviceWorkers:'block',acceptDownloads:false});
   await restrictContext(context);
   const page = await context.newPage();
