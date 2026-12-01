@@ -6,7 +6,8 @@ function tables(){const d=database();d.exec(`CREATE TABLE IF NOT EXISTS scan_req
 CREATE TABLE IF NOT EXISTS scan_lease(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS scan_events(seq INTEGER PRIMARY KEY AUTOINCREMENT,url TEXT NOT NULL,data TEXT NOT NULL,created INTEGER NOT NULL);`);return d}
 export function enqueueScan(url=''){tables().prepare('INSERT INTO scan_requests VALUES(?,?) ON CONFLICT(url) DO UPDATE SET requested=excluded.requested').run(url,Date.now())}
-export function takeRequests(){return transaction(()=>{const d=tables();const rows=d.prepare('SELECT url FROM scan_requests ORDER BY requested').all().map(r=>String(r.url));d.exec('DELETE FROM scan_requests');return rows})}
+export function takeRequests(){return tables().prepare('SELECT url,requested FROM scan_requests ORDER BY requested').all().map(r=>({url:String(r.url),requested:Number(r.requested)}))}
+export function acknowledgeRequest(url:string,requested:number){tables().prepare('DELETE FROM scan_requests WHERE url=? AND requested=?').run(url,requested)}
 export function acquireLease(owner:string){const d=tables();return Number(d.prepare('INSERT INTO scan_lease VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE owner=excluded.owner OR expires<=?').run(owner,Date.now()+30_000,Date.now()).changes)>0}
 export function releaseLease(owner:string){tables().prepare('DELETE FROM scan_lease WHERE owner=?').run(owner)}
 export function status(){return getRecord<ScanStatus>('scanner','status')}
