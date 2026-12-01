@@ -249,9 +249,10 @@ function App(){
  const [visibleCount,setVisibleCount]=useState(40);
  const [pageBusy,setPageBusy]=useState(false);
  const pageRequest=useRef(false);
+ const scrollingPages=useRef(false);
  const scopeVersion=useRef(0);
  const timelineEnd=useRef<HTMLDivElement>(null);
- useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;setPageBusy(false)},[activeFeed,filter,page]);
+ useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;scrollingPages.current=false;setPageBusy(false)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
  const [sharePost,setSharePost]=useState<SharePost|null>(null);
  const [showProfileQr,setShowProfileQr]=useState(false);
@@ -363,6 +364,8 @@ function App(){
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
  const refreshVersion=useRef(0);
  const reload=useCallback(async(background=false)=>{
+  if(background&&(scrollingPages.current||pageRequest.current))return;
+  if(!background)scrollingPages.current=false;
   const version=++refreshVersion.current;
   try{
    const params=new URLSearchParams({paged:'1',feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});
@@ -478,7 +481,7 @@ function App(){
  const deferredRead=new Set(autoRead);
  const timeline=useMemo(()=>state?.timelinePage?state.timeline.flatMap(({feedSlug,item})=>{const feed=state.feeds.find(f=>f.slug===feedSlug);return feed&&visible(feed)?[{feed,item}]:[]}):rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
  const hasMore=!!state?.timelinePage?.cursor;
- const loadNext=async()=>{const current=state?.timelinePage;if(!current?.cursor||pageRequest.current)return;pageRequest.current=true;setPageBusy(true);const version=scopeVersion.current;try{const params=new URLSearchParams({cursor:current.cursor,feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});const next=await api<TimelinePage&{items:SocialState['timeline']}>('timeline?'+params);if(version!==scopeVersion.current)return;setState(old=>old?.timelinePage?.token===current.token?{...old,timeline:[...old.timeline,...next.items],timelinePage:{cursor:next.cursor,token:next.token,total:next.total}}:old);setVisibleCount(n=>n+40)}catch(e){if(version!==scopeVersion.current)return;if((e as Error).message==='Timeline expired'){setVisibleCount(40);await reload()}else setError((e as Error).message)}finally{if(version===scopeVersion.current){pageRequest.current=false;setPageBusy(false)}}};
+ const loadNext=async()=>{const current=state?.timelinePage;if(!current?.cursor||pageRequest.current)return;pageRequest.current=true;scrollingPages.current=true;setPageBusy(true);const version=scopeVersion.current;try{const params=new URLSearchParams({cursor:current.cursor,feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});const next=await api<TimelinePage&{items:SocialState['timeline']}>('timeline?'+params);if(version!==scopeVersion.current)return;setState(old=>old?.timelinePage?.token===current.token?{...old,timeline:[...old.timeline,...next.items],timelinePage:{cursor:next.cursor,token:next.token,total:next.total}}:old);setVisibleCount(n=>n+40)}catch(e){if(version!==scopeVersion.current)return;if((e as Error).message==='Timeline expired'){setVisibleCount(40);await reload()}else setError((e as Error).message)}finally{if(version===scopeVersion.current){pageRequest.current=false;setPageBusy(false)}}};
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
