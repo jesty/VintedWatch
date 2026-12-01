@@ -69,10 +69,11 @@
  async function signup(button){
   await busy(button,async()=>{
    if(!confirm(t('Create a passkey-only account? If you lose all passkeys, this account cannot be recovered.'))){return}
-   const options=await api('/api/passkeys/signup/options');
+   const setupToken=prompt(t('Enter the installation setup token'));if(!setupToken)return;
+   const options=await api('/api/passkeys/signup/options',{setupToken});
    const cred=await navigator.credentials.create({publicKey:withBuffers(options)});
    if(!cred)throw Error('Passkey operation cancelled or not allowed');
-   await api('/api/passkeys/signup/verify',credentialJSON(cred));
+   await api('/api/passkeys/signup/verify',{setupToken,credential:credentialJSON(cred)});
    location.href='/';
   });
  }
