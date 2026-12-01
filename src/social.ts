@@ -1,3 +1,5 @@
+import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
+import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
 /**
@@ -672,6 +674,12 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='DELETE'&&/^ad-providers\/[a-f0-9-]{36}$/.test(path)){
    const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target);if(user.profileAdProviderId===target)user.profileAdProviderId=undefined},false);send(res,200,{ok:true});return true;
   }
+  if(method==='GET'&&path==='timeline'){
+   const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0']);
+   const cursor=parseCursor(url.searchParams.get('cursor')||'');
+   const result=cursor&&timelinePage<Item>(id,scope,cursor.token,cursor.offset);
+   if(!result){send(res,409,{error:'Timeline expired',reset:true});return true}send(res,200,result);return true;
+  }
   if(method==='GET'&&path==='state'){
    // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
    if(storageReady()){if(!hasSocial(id))await mutate(id,identity,()=>{});}else try{await readFile(userPath(id))}catch(error){
@@ -681,6 +689,16 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
+   if(storageReady()&&url.searchParams.get('paged')==='1'){
+    const slug=url.searchParams.get('feed')||'',showFeeds=url.searchParams.get('feeds')!=='0',showAuctions=url.searchParams.get('auctions')!=='0';
+    const scope=JSON.stringify([slug,showFeeds,showAuctions]);
+    const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuctions:showFeeds));
+    const entries=selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item})));
+    const token=createTimeline(id,scope,entries,user.algorithm,user.read);
+    const page=timelinePage<Item>(id,scope,token,0)!;
+    const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
+    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+   }
    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
