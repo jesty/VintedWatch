@@ -401,7 +401,9 @@ function App(){
  const shareOnSecondWatch=(post:SharePost)=>{setSharePost(null);setKind('post');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);nav('/social/create')};
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
+ const clearPrivateCache=()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('secondwatch-social-preview-'))localStorage.removeItem(key)}catch{}};
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
+ useEffect(()=>{clearPrivateCache()},[]);
  const refreshVersion=useRef(0);const sessionSeen=useRef(new Set<string>());
  const reload=useCallback(async(background=false)=>{
   if(background&&(scrollingPages.current||pageRequest.current))return;
@@ -412,13 +414,13 @@ function App(){
    const next=await api<SocialState>('state?'+params);next.seen=[...new Set([...next.seen,...sessionSeen.current])];
    if(version!==refreshVersion.current)return;
    setState(old=>background&&old?.timelinePage&&(old.timeline.length>40||pageRequest.current)?{...next,timeline:old.timeline,timelinePage:old.timelinePage}:next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
-   try{localStorage.setItem(cacheKey,JSON.stringify(next))}catch{}
+   // Authenticated feed data is retained in React memory only.
    setOffline(false);if(!background)setError('');
   }catch(e){
    if(version!==refreshVersion.current)return;
    setOffline(true);if(background)return;
    try{
-    const cached=JSON.parse(localStorage.getItem(cacheKey)||'null');
+    const cached=null as SocialState|null;
     if(cached?.feeds&&cached?.profile){setState({...cached,seen:[...new Set([...(cached.seen||[]),...sessionSeen.current])]});setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
     else setError((e as Error).message);
    }catch{setError((e as Error).message)}
@@ -595,6 +597,7 @@ function App(){
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
      <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <button onClick={()=>nav('/social/settings/advertising')}>{t('Advertising')}</button>
+     {(window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__&&<a href="/admin/health">{t('System health')}</a>}
      <label className="sw-theme-toggle">
       <span>{t('Dark mode')}</span>
       <input type="checkbox" role="switch" aria-label={t('Dark mode')} checked={darkMode} onChange={e=>setDarkMode(e.target.checked)}/>
@@ -607,7 +610,7 @@ function App(){
       </select>
      </label>
      <a href="/help">{t('Help & how it works')}</a>
-     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){await fetch('/api/logout',{method:'POST'});window.location.href='/'}}}>{t('Sign out')}</button>
+     <button onClick={async()=>{if(window.confirm(t('Sign out?'))){const response=await fetch('/api/logout',{method:'POST'});if(!response.ok){setError(t('Sign out failed'));return}clearPrivateCache();window.location.href='/'}}}>{t('Sign out')}</button>
     </nav>}</div>
    </div>
   </header>
