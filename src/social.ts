@@ -611,6 +611,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(method==='GET'){send(res,200,{settings:adSettings});return true}
    if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
   }
+  if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
+   const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item){send(res,404,{error:'Post not found'});return true}
+   send(res,200,{item,profile:user.profile,owner,adHtml:adMarkup(adProfiles.get(owner)?.posts.get(pid))});return true
+  }
   if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
   if(method==='GET'&&/^profiles\/u_[a-f0-9]{40}\/stats$/.test(path)){const target=path.split('/')[1];send(res,200,{...socialStats(target),isFollowing:following.get(id)?.has(target)||false,followsYou:followers.get(id)?.has(target)||false});return true}
   if(method==='GET'&&(path==='followers'||path==='following')){
