@@ -569,6 +569,8 @@ function App(){
     </div>}</AdvMedia>
     
     <label className="sw-publication-message">{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
+    <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
+    {link&&<LinkPreview url={link} t={t}/>}
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
     <fieldset className="sw-publication-labels"><legend>{t('Labels')}</legend><div className="sw-label-options"><label className="sw-adv-option"><input type="checkbox" checked={adv||!!adProviderId} disabled={!!adProviderId} onChange={e=>setAdv(e.target.checked)}/><span>ADV</span></label><label className="sw-adv-option"><input type="checkbox" checked={aiGenerated} onChange={e=>setAiGenerated(e.target.checked)}/><span>AI Generated</span></label>{([13,16,18] as const).map(age=><label className="sw-adv-option" key={age}><input type="checkbox" checked={ageRating===age} onChange={e=>setAgeRating(e.target.checked?age:undefined)}/><span>{age}+</span></label>)}</div></fieldset>
     <label>{t('Advertising provider')}<select value={adProviderId} onChange={e=>setAdProviderId(e.target.value)}><option value="">{t('None')}</option>{(state.adProviders||[]).map(p=><option key={p.id} value={p.id}>{p.name} · Google AdSense</option>)}</select></label>
@@ -581,8 +583,7 @@ function App(){
      <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Gallery')}</button>
     </div>
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
-    <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
-    {link&&<LinkPreview url={link} t={t}/>}
+    
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
     <button className="sw-primary sw-publication-publish" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim()&&!(kind==='story'&&storyDesign.layers.some(l=>l.text.trim())))}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
