@@ -1,4 +1,4 @@
-# Install SecondWatch
+# Install ownsfera
 
 Use one always-running container, a persistent local volume at /data, HTTPS and a unique stable session secret. Both the web process and scraper run under the supervisor. Do not copy secrets or data from another installation.
 
@@ -8,7 +8,7 @@ Follow [the Railway guide](DEPLOY_RAILWAY.md). The repository is public; publish
 
 ## Render — Blueprint
 
-[Deploy to Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2FVintedWatch)
+[Deploy to Render](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2Fownsfera)
 
 Follow the [Render setup guide](DEPLOY_RENDER.md). Review the paid service and disk costs before approving. The root render.yaml defines a Docker web service, one instance, a 1 GB persistent disk and a generated session secret. The supervisor uses RENDER_EXTERNAL_URL automatically unless PUBLIC_URL is explicitly configured. The standard plan is a starting point for Chromium, not a performance guarantee. Do not remove the disk or change the public hostname after enrolling passkeys.
 
@@ -30,7 +30,7 @@ Koyeb supports deployment buttons and persistent volumes, but a button alone doe
 
 ## Not supported
 
-Heroku dynos and DigitalOcean App Platform use ephemeral local filesystems. A deploy button for either would be misleading without redesigning SQLite, authentication metadata and media persistence. Do not use them for production SecondWatch in its current form.
+Heroku dynos and DigitalOcean App Platform use ephemeral local filesystems. A deploy button for either would be misleading without redesigning SQLite, authentication metadata and media persistence. Do not use them for production ownsfera in its current form.
 
 ## Verify any fresh installation
 

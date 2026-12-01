@@ -1,4 +1,4 @@
-# SecondWatch — unified feed
+# ownsfera — unified feed
 
 The React feed is integrated into the existing Node.js server and account system.
 
@@ -10,14 +10,14 @@ The React feed is integrated into the existing Node.js server and account system
 - Plus → Follow a new feed or search; pasted links, shared links and scanned URL QR codes use the same classification and follow flow.
 - Menu → Followed contains searchable source and search lists, openable URLs, editing, removal, update timestamps and individual errors. My profile is a separate menu item.
 - Timeline refreshes while open and renders cached posts in batches of 40. Phone push is planned, not implemented.
-- The React 19 interface uses esbuild, SecondWatch purple and the shared five-language catalogue.
+- The React 19 interface uses esbuild, ownsfera purple and the shared five-language catalogue.
 
 ## Backend and authentication
 
-- The existing SecondWatch HTTP server serves the precompiled Social SPA and `/api/social/*` APIs.
+- The existing ownsfera HTTP server serves the precompiled Social SPA and `/api/social/*` APIs.
 - **One login and one user ID**. Passkeys are standard; Google/Facebook are legacy recovery only.
 - Personal content is isolated under `ROOT/social/users/u_<id>.json`; existing search subscription state and `shared/searches.json` are unchanged.
-- The initial implementation uses atomic JSON writes plus per-user mutation serialization, matching SecondWatch's current persistence strategy. SQLite is recommended before scaling to many concurrent users and a public social graph.
+- The initial implementation uses atomic JSON writes plus per-user mutation serialization, matching ownsfera's current persistence strategy. SQLite is recommended before scaling to many concurrent users and a public social graph.
 - A minimal offline timeline snapshot is cached in account-scoped browser storage. The full offline publishing queue from Social Engine is **not yet migrated**.
 
 ## External RSS/Atom readers
@@ -31,7 +31,7 @@ For an account with stable opaque ID `u_<40 hex>`:
 - `/social/u/<id>/post/<UUID>` — static permalink HTML for posts/stories
 - `/social/media/<id>/<sha256>.webp|mp4|webm` — immutable author media
 
-The system **materializes these files on publication/profile mutation**, with atomic writes. Public read requests serve the completed file (and ETag/304); on an unexpected missing file the server attempts a repair from the persistent source. The public paths do not require a SecondWatch session or JavaScript; external feed readers can subscribe freely. RSS entries have stable GUIDs, pubDate, canonical links and a post/story category. Uploaded video appears in RSS as an enclosure, Atom as an enclosure link, and JSON Feed as an attachment.
+The system **materializes these files on publication/profile mutation**, with atomic writes. Public read requests serve the completed file (and ETag/304); on an unexpected missing file the server attempts a repair from the persistent source. The public paths do not require a ownsfera session or JavaScript; external feed readers can subscribe freely. RSS entries have stable GUIDs, pubDate, canonical links and a post/story category. Uploaded video appears in RSS as an enclosure, Atom as an enclosure link, and JSON Feed as an attachment.
 
 Uploaded images are compressed to WebP; short MP4 and WebM files are supported (15 MB per file, 200 MB per account). Public media storage is separate from the FIFO-evicted Vinted thumbnail cache.
 
@@ -44,7 +44,7 @@ Uploaded images are compressed to WebP; short MP4 and WebM files are supported (
 - Bluesky presents original posts, excluding replies and reposts.
 - Entries are parsed on the server, sorted by publication time and rendered within the React timeline; the first three per source form swipeable/clickable stories.
 - RSS fetches have timeouts, response-size caps, redirect limits, public-network URL/DNS checks and a memory cache (five minutes for successful fetches, one minute after errors).
-- Native SecondWatch authors can be followed as feed sources without the backend HTTP-fetching its own static feeds.
+- Native ownsfera authors can be followed as feed sources without the backend HTTP-fetching its own static feeds.
 
 ## Development and validation
 

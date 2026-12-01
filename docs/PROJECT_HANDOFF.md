@@ -1,4 +1,4 @@
-# SecondWatch — project handoff for a new ChatGPT/Codex/AI coding session
+# ownsfera — project handoff for a new ChatGPT/Codex/AI coding session
 
 **Updated:** 2026-11-30. This is a living handoff, not a deployment guarantee. Start by reading the root [AGENTS.md](../AGENTS.md), then verify the latest commit, code and CI status rather than trusting this snapshot.
 
@@ -6,13 +6,13 @@
 
 Tell the new agent:
 
-> Work on GitHub repository `jesty/VintedWatch`, branch `feature/family-accounts`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the release branch; do not merge without approval.
+> Work on GitHub repository `jesty/ownsfera`, branch `feature/family-accounts`. Read root `AGENTS.md` and `docs/PROJECT_HANDOFF.md` **before editing**. Verify current GitHub Actions and Railway deployment. Continue from the open work listed there; keep `main` as the release branch; do not merge without approval.
 
 Give the agent GitHub/Railway access (or upload those two files) if the tools cannot access the repository. Neither this Markdown nor an assistant's memory automatically gives a new chat access to private code.
 
 ## Product vision and decisions
 
-SecondWatch is a cohesive PWA with one personal feed of followed publications, creators, podcasts and Vinted searches, plus personal posts and stories. The user is Italian.
+ownsfera is a cohesive PWA with one personal feed of followed publications, creators, podcasts and Vinted searches, plus personal posts and stories. The user is Italian.
 
 ### Shared links and Android share sheet
 
@@ -46,7 +46,7 @@ SecondWatch is a cohesive PWA with one personal feed of followed publications, c
 
 ## Synced passkeys: pairing recovery (2026-11-30)
 
-Some Android/iCloud credential managers synchronize an existing SecondWatch passkey to another device. Attempting to create another credential with the same RP/excluded credential returns WebAuthn `InvalidStateError`: "The user attempted to register an authenticator that contains one of the credentials already registered with the relying party." This is **not a QR expiry**.
+Some Android/iCloud credential managers synchronize an existing ownsfera passkey to another device. Attempting to create another credential with the same RP/excluded credential returns WebAuthn `InvalidStateError`: "The user attempted to register an authenticator that contains one of the credentials already registered with the relying party." This is **not a QR expiry**.
 
 The new-device screen now exposes **Accedi con una passkey già disponibile**. After QR approval it obtains account-scoped WebAuthn authentication options from `/api/devices/link/existing/options`, authenticates an existing credential with `navigator.credentials.get`, and verifies against the exact approved owner's account ID via `/api/devices/link/existing/verify`. If validated, it signs into the primary account without creating a duplicate key or touching any other account's data. For genuinely new credentials, the existing `navigator.credentials.create` route remains. A credential for another account must **never** be reassigned or accepted.
 
@@ -98,7 +98,7 @@ These are **not claims of completed deployment or full device test**:
 
 ### Open-web mission statement in Feed landing
 
-- The user explicitly requested a small, opinionated manifesto explaining **the project's perspective** that platform capitalism successfully absorbed parts of the open web, moving independent communities into privately controlled platforms, and that SecondWatch aims, on a small scale, to return some control to people who create, read and share.
+- The user explicitly requested a small, opinionated manifesto explaining **the project's perspective** that platform capitalism successfully absorbed parts of the open web, moving independent communities into privately controlled platforms, and that ownsfera aims, on a small scale, to return some control to people who create, read and share.
 - `web/help.html` includes the manifesto in `#social .feed-principles .feed-manifesto`, under "WHY WE'RE BUILDING THIS", with introductory **"We believe"** wording to distinguish the project's interpretation from settled or objectively established fact.
 - The immediate actions are follow by URL and public feeds, not a claim that the full open-source/self-hosting/algorithm/ADV roadmap is already implemented. Keep the closing "Not a promise to change the internet overnight" qualification.
 - Translations in `web/i18n.js`; regression assertion in `src/help-landing.test.ts`.
@@ -126,9 +126,9 @@ These are **not claims of completed deployment or full device test**:
 
 ## GHCR public Docker image preparation and alternative hosts (2026-11-30)
 
-- User requested an image **anyone can download** through GitHub (GHCR) and, previously, deployment alternatives to Railway. Added `.github/workflows/publish-container.yml` to build/push the existing Playwright-based Docker image to `ghcr.io/jesty/secondwatch`, from `main` and `v*` tags. The mutable development tag is `:main`; release tags are semantic versions plus `:latest`, not produced by feature commits. Workflow uses `GITHUB_TOKEN` with `packages: write` and uses the root Dockerfile.
+- User requested an image **anyone can download** through GitHub (GHCR) and, previously, deployment alternatives to Railway. Added `.github/workflows/publish-container.yml` to build/push the existing Playwright-based Docker image to `ghcr.io/jesty/ownsfera`, from `main` and `v*` tags. The mutable development tag is `:main`; release tags are semantic versions plus `:latest`, not produced by feature commits. Workflow uses `GITHUB_TOKEN` with `packages: write` and uses the root Dockerfile.
 - **Critical caveat:** GitHub Container Registry packages are created **private by default**. The user/account owner must change the package visibility through **GitHub profile → Packages → secondwatch → Package settings → Change visibility → Public**. Only after that can external users pull anonymously. The current connected GitHub tools cannot change package visibility, so do **not** claim anonymous download works unless externally verified. This is separate from changing the repository visibility; DO NOT change the repository visibility without user action.
-- Documented `ghcr.io/jesty/secondwatch:main` and `docker pull` in README. Detailed `docs/DEPLOY_DOCKER.md` includes Docker run with TLS reverse proxy, persistent `/data`, server-only secret, and alternatives **Railway, Render, Fly.io, Coolify**. The existing `docs/DEPLOY_RAILWAY.md` remains the separate public-GitHub-source template guide (user also wants source installs).
+- Documented `ghcr.io/jesty/ownsfera:main` and `docker pull` in README. Detailed `docs/DEPLOY_DOCKER.md` includes Docker run with TLS reverse proxy, persistent `/data`, server-only secret, and alternatives **Railway, Render, Fly.io, Coolify**. The existing `docs/DEPLOY_RAILWAY.md` remains the separate public-GitHub-source template guide (user also wants source installs).
 - Only `linux/amd64` is published currently. The image includes Playwright Chromium and is large. If adding arm64, verify the upstream Playwright image supports it and configure multi-architecture builds.
 - **No LICENSE file is currently present.** Public container distribution is not an explicit open-source license. Ask user to choose a license before publicly claiming the project is OSS. Do not silently add an arbitrary license.
 - **No production data or secrets** are baked into the image; Dockerfile only copies application sources. No GitHub public Docker image is assumed available until workflow success + package made Public.
@@ -136,8 +136,8 @@ These are **not claims of completed deployment or full device test**:
 
 ## Public homepage self-host Quick Start (2026-11-30)
 
-- `web/home.html` serves the public logged-out homepage; `web/help.html` serves Help. A new **Self-host SecondWatch · Quick start** section (`#self-host`) is placed **after the unified feed explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
-- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/secondwatch:main`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `main`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
+- `web/home.html` serves the public logged-out homepage; `web/help.html` serves Help. A new **Self-host ownsfera · Quick start** section (`#self-host`) is placed **after the unified feed explanations and before the final account CTA**. The hero includes a "Deploy your own ↓" anchor to the section.
+- The section presents **Railway (recommended, from future public GitHub source)**, **Render**, **Fly.io**, and **Coolify**, plus GHCR Docker image `ghcr.io/jesty/ownsfera:main`. Links point to the existing GitHub deployment guides `docs/DEPLOY_RAILWAY.md` and `docs/DEPLOY_DOCKER.md` on `main`. Each visitor can understand HTTPS `PUBLIC_URL`, stable secret, persistent `/data`, isolated accounts, and one-replica caveats.
 - **Do not invent a Railway deployment URL** or imply GHCR is anonymously accessible until a real public template/image and validation exist. While the repo remains private, deployment guide links may require repository access; the site discloses this. Once public deployment URLs exist, update the homepage buttons to the verified real URLs, and consider versioned release links for stable installs.
 - Styling supports desktop cards and mobile stacking; all new text has translations in `web/i18n.js` (EN/IT/FR/ES/PT). Regression test in `src/help-landing.test.ts` covers providers, honest link statuses, required configuration and localization.
 
@@ -186,7 +186,7 @@ After any meaningful change, update this handoff with **what changed, what's nex
 - Settings menu → My algorithm, stored privately per account in social user JSON. Defaults preserve chronology. Priority controls in Followed apply to sources and searches; ranking is deterministic with bounded look-ahead, no hidden profiling. Read status is explicit (mark read/unread), separate from story seen state. No Why am I seeing this feature. No phone push changes.
 
 ## Outbound post sharing
-- Timeline and personal publications have Share; individual search slides share the currently selected listing URL, not private search history. On compatible mobile browsers use navigator.share with title and URL; cancellation does not open a second dialog. Desktop fallback offers SecondWatch draft composer, Facebook/X/Bluesky/Mastodon link intents, and manual text/link copy plus original media link for TikTok/Instagram. No social credentials or automatic publishing. Public author posts share their canonical permalink. Five languages.
+- Timeline and personal publications have Share; individual search slides share the currently selected listing URL, not private search history. On compatible mobile browsers use navigator.share with title and URL; cancellation does not open a second dialog. Desktop fallback offers ownsfera draft composer, Facebook/X/Bluesky/Mastodon link intents, and manual text/link copy plus original media link for TikTok/Instagram. No social credentials or automatic publishing. Public author posts share their canonical permalink. Five languages.
 
 ## Family accounts (new branch)
 - User approved explicit family creation, quick profile switching, per-person credentials, adult privacy, admin/adult/minor roles, QR authorization, adult departure preserving data, and instance-admin-only new accounts. See `docs/FAMILY_ACCOUNTS.md`. Pure authorization model/tests added; not wired into authentication or persisted yet. Ownership must not be inferred from first login after upgrade.
@@ -214,7 +214,7 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 
 - PR #7 merged; Railway follows main again. Video stories (legacy and designed) advance on HTML media ended only, with progress tied to actual currentTime/duration rather than an independent timer. Still images retain 6.5s. No video loop in viewer.
 
-- Personal and followed SecondWatch user stories are exclusive to the story strip; their posts (including legacy unspecified type) appear only in timeline. Filter stories before limiting/seen selection so newer posts cannot hide them. External RSS/Bluesky and auction preview behavior unchanged. My profile has separate Post/Story tabs, opens the matching tab after publishing, and retains per-publication deletion. Placement unit tests added.
+- Personal and followed ownsfera user stories are exclusive to the story strip; their posts (including legacy unspecified type) appear only in timeline. Filter stories before limiting/seen selection so newer posts cannot hide them. External RSS/Bluesky and auction preview behavior unchanged. My profile has separate Post/Story tabs, opens the matching tab after publishing, and retains per-publication deletion. Placement unit tests added.
 
 ## Comments branch
 User approved automatic read after 5 continuous seconds at 50% visibility (half of the viewport for very tall cards). Background, overlays and loss of visibility reset the timer. Read state saved without full reload; newly read entries stay in place until timeline context changes. Manual mark-read button removed.
@@ -226,3 +226,8 @@ User approved automatic read after 5 continuous seconds at 50% visibility (half 
 - React comment button in timeline, own profile and story viewer; panel fetches only on open, anonymous optional with browser deletion tokens, own/author deletion, external read-only comments and RSS counts. Global moderation in Settings; own publication dropdown in timeline/viewer. Story still timer and video pause while menu or comments panel is open. Added five-language UI labels. CI and real-device validation pending.
 
 - Comment UI: use a right-aligned × for authorized deletion with confirmation; remove anonymous checkbox from signed-in composer, which always submits authenticated comments. Anonymous public API and existing anonymous deletion tokens remain supported.
+
+
+## ownsfera rebranding (2026-12-01)
+
+The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.

@@ -1,10 +1,10 @@
-# Install SecondWatch on Render
+# Install ownsfera on Render
 
-Deploy your own independent SecondWatch instance from the public GitHub repository. The included Blueprint creates a Docker web service with persistent storage and a unique session secret. No separate database is required.
+Deploy your own independent ownsfera instance from the public GitHub repository. The included Blueprint creates a Docker web service with persistent storage and a unique session secret. No separate database is required.
 
 ## Automatic installation
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2FVintedWatch)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2Fownsfera)
 
 1. Select **Deploy to Render** and sign in to your Render account.
 2. Connect your GitHub account or fork the public repository if prompted. Use the main branch and the root render.yaml Blueprint.
