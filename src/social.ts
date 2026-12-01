@@ -1,4 +1,3 @@
-import {storyItems,timelineItems,profilePublications} from './publication-placement.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
 /**
  * SecondWatch Social: multi-user microblogging + external RSS/Atom reader.
@@ -15,7 +14,7 @@ import {XMLParser} from 'fast-xml-parser';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
-import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm} from './feed-algorithm.js';
+import {defaultAlgorithm,normalizeAlgorithm,type FeedAlgorithm} from './feed-algorithm.js';
 import {validateGallery,validateStoryDesign,type StoryDesign} from './publication-design.js';
 import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
@@ -681,22 +680,6 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   if(url.searchParams.get('paged')==='1'){
-    const slug=url.searchParams.get('feed')||'';
-    const showFeed=url.searchParams.get('showFeed')!=='0',showAuction=url.searchParams.get('showAuction')!=='0';
-    const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuction:showFeed));
-    const ranked=rankFeed(selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item}))),user.algorithm,user.read);
-    const limit=Math.max(1,Math.min(80,Math.floor(Number(url.searchParams.get('limit'))||40)));
-    const offset=Math.max(0,Math.min(100000,Math.floor(Number(url.searchParams.get('offset'))||0)));
-    const items=ranked.slice(offset,offset+limit).map(({feed,item})=>({feedSlug:feed.slug,item}));
-    const digest=createHash('sha256');for(const {feed,item} of ranked)digest.update(JSON.stringify([feed.slug,item]));const revision=digest.digest('hex');
-    const page={items,total:ranked.length,offset,hasMore:offset+limit<ranked.length,revision};
-    if(url.searchParams.get('pageOnly')==='1'&&url.searchParams.get('revision')&&url.searchParams.get('revision')!==revision){send(res,200,{...page,reset:true});return true}
-    if(url.searchParams.get('pageOnly')==='1'){send(res,200,page);return true}
-    const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:items,timelinePage:page});return true;
-   }
-
    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
