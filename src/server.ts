@@ -1,3 +1,4 @@
+import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
 import {database,openStorage,hasSocial,socialIds} from './sqlite-store.js';
 import {migrateJson} from './migrate-json.js';
@@ -79,7 +80,7 @@ function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(1
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
-function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:shared.settings.betweenSearchMs,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
+function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:scanTiming().sameDomainSeconds*1000,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const signin=[
@@ -306,10 +307,16 @@ async function main(){ensureAuthConfig();
   const sensitive=(req.method==='POST'&&(url.pathname.startsWith('/api/family/')||url.pathname==='/api/devices/approve'||url.pathname==='/api/passkeys/register/options'))||(req.method==='DELETE'&&(url.pathname.startsWith('/api/passkeys/')||url.pathname.startsWith('/api/devices/sessions')))||(req.method==='PUT'&&url.pathname==='/api/social/adsense-settings');
   if(!GUEST&&sensitive&&(!principal||principal.profileScope||!correctOrigin(req)||!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
   const instanceAdmin=!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
+  if(url.pathname==='/api/admin/scraping'){
+   if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+   if(req.method==='GET'){json(res,200,scanTiming());return}
+   if(req.method==='PUT'){if(!correctOrigin(req)||!consumeSensitiveAction(principal!.id,principal!.sessionId)){json(res,403,{error:'Confirm this operation with your passkey first'});return}try{json(res,200,saveScanTiming(await body(req)))}catch(e){json(res,400,{error:(e as Error).message})}return}
+   json(res,405,{error:'Method not allowed'});return;
+  }
   if(url.pathname==='/api/admin/health'||url.pathname==='/admin/health'){
    if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
    if(req.method!=='GET'){json(res,405,{error:'Read only'});return}
-   if(url.pathname==='/admin/health'){redirect(res,'/social/settings/health');return}
+   if(url.pathname==='/admin/health'){redirect(res,'/social/settings/system');return}
    if(!actionLimits.allow('health:'+principal!.id,12,60000)){json(res,429,{error:'Too many requests'});return}
    json(res,200,await healthReport());return;
   }
@@ -349,8 +356,8 @@ async function main(){ensureAuthConfig();
    if(target.id!==identity.id&&scope)throw Error('New family members require an unrestricted personal credential');
    json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target,profileScope:scope})});return;
   }
-  if(url.pathname==='/social/settings/health'&&!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
-  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising|health))?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
+  if(['/social/settings/health','/social/settings/system'].includes(url.pathname)&&!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising|health|system))?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
    if(!identity){
     const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
