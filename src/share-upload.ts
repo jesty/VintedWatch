@@ -16,7 +16,7 @@ const MIME=new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4
 function cleanup(){
  const now=Date.now();
  for(const [key,value] of pending)if(now-value.created>10*60_000)remove(key);
- while(pending.size>=10)remove(pending.keys().next().value!);
+ while(pending.size>10)remove(pending.keys().next().value!);
 }
 setInterval(cleanup,60000).unref();
 export async function parseAndroidShare(req:IncomingMessage):Promise<{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}}>{
@@ -50,7 +50,7 @@ export function stashSharedFile(owner:string,file:{bytes:Buffer;name:string;type
  cleanup();
  const id=randomUUID();
  const path=join(staging,id);writeFileSync(path,file.bytes,{mode:0o600,flag:'wx'});
- pending.set(id,{path,name:file.name,type:file.type,owner,created:Date.now()});
+ pending.set(id,{path,name:file.name,type:file.type,owner,created:Date.now()});cleanup();
  return id;
 }
 export function takeSharedFile(owner:string,id:string):Pending|null{
