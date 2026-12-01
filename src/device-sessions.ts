@@ -112,3 +112,8 @@ export function revokeCurrentSession(userId:string,id?:string){
 
 export function revokeCredentialSessions(userId:string,credentialId:string){const records=store().filter(x=>x.userId===userId&&x.credentialId===credentialId&&!x.revokedAt);for(const r of records)r.revokedAt=new Date().toISOString();if(records.length)persist()}
 export function revokeOtherSessions(userId:string,currentId:string){const records=store().filter(x=>x.userId===userId&&x.id!==currentId&&!x.revokedAt);for(const r of records)r.revokedAt=new Date().toISOString();if(records.length)persist();return records.length}
+
+// Short-lived, one-use authorization; never persisted or inherited by another browser.
+const confirmations=new Map<string,number>();
+export function confirmSensitiveAction(userId:string,id:string){if(!activeSession(userId,id))throw Error('Session expired');const now=Date.now();for(const [key,until] of confirmations)if(until<=now)confirmations.delete(key);if(confirmations.size>=1500)throw Error('Too many confirmations');confirmations.set(id,now+120000)}
+export function consumeSensitiveAction(userId:string,id?:string){if(!id||!activeSession(userId,id))return false;const until=confirmations.get(id)||0;confirmations.delete(id);return until>Date.now()}
