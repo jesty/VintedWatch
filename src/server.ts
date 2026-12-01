@@ -20,7 +20,7 @@ import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
-import {publicFile,handleSocial} from './social.js';
+import {publicFile,handleSocial,publicComments} from './social.js';
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
@@ -345,6 +345,7 @@ async function main(){ensureAuthConfig();
    if(await serveMedia(req,res,url.pathname))return;
    json(res,404,{error:'Media not found'});return;
   }
+  if(await publicComments(req,res,url))return;
   // Public social profiles and RSS/Atom/JSON feeds are independent of login.
   if(req.method==='GET'&&/^\/social\/u\/([a-f0-9]{40})(?:\/|$)/.test(url.pathname)){
    const asset=await publicFile(url.pathname);

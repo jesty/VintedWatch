@@ -15,12 +15,13 @@ import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
 import {defaultAlgorithm,normalizeAlgorithm,type FeedAlgorithm} from './feed-algorithm.js';
 import {validateGallery,validateStoryDesign,type StoryDesign} from './publication-design.js';
+import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
 type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type Post={images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
-type Item={images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Item={commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
@@ -130,7 +131,11 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   const image=feedImage(v,validMedia(link)||'',feedUrl);
   const date=val(v.pubDate)||val(v.published)||val(v.updated);
   const ts=Date.parse(date);
-  return {id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
+  let commentsUrl:string|undefined,commentFeed:string|undefined,commentCount:number|undefined,type:Item['type'];
+  try{const endpoint=commentEndpoint(link);if(val(v['secondwatch:comments'])===endpoint||new URL(feedUrl).origin===new URL(link).origin&&/^\/social\/u\/[a-f0-9]{40}\/(rss\.xml|atom\.xml)$/.test(new URL(feedUrl).pathname)){commentsUrl=endpoint;type=arr(v.category).some(c=>val(c)==='story'||c?.['@_term']==='story')?'story':'post'}}catch{}
+  const rawCount=val(v['slash:comments']||v['thr:total']);if(/^\d+$/.test(rawCount)&&Number.isSafeInteger(Number(rawCount)))commentCount=Number(rawCount);
+  try{const raw=val(v['wfw:commentRss'])||val(arr(v.link).find(x=>x?.['@_rel']==='replies'&&/xml/.test(x?.['@_type']||'')));if(raw)commentFeed=validMedia(new URL(raw,feedUrl||link).href)||undefined}catch{}
+  return {commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
 async function externalItems(source:Source):Promise<FetchResult>{
@@ -172,7 +177,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
-function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),externalUrl:p.link||undefined,publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind,images:p.images,storyDesign:p.storyDesign}))}
+function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({commentsUrl:commentEndpoint(postUrl(id,p)),id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),externalUrl:p.link||undefined,publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind,images:p.images,storyDesign:p.storyDesign}))}
 function publicationMedia(i:Item):string{
  if(i.storyDesign){const d=i.storyDesign;return '<div class="story-art" style="background:'+escapeHtml(d.background)+'">'+(i.image?(i.mediaKind==='video'?'<video controls playsinline preload="metadata" src="'+escapeHtml(i.image)+'"></video>':'<div class="story-image-overlay" style="left:'+(d.imageTransform?.x??50)+'%;top:'+(d.imageTransform?.y??50)+'%;transform:translate(-50%,-50%) rotate('+(d.imageTransform?.rotation??0)+'deg) scale('+(d.imageTransform?.scale??1)+')"><img src="'+escapeHtml(i.image)+'" alt=""></div>'):'')+d.layers.map(l=>'<span style="left:'+l.x+'%;top:'+l.y+'%;font-size:'+l.size+'cqw;color:'+escapeHtml(l.color)+'">'+escapeHtml(l.text)+'</span>').join('')+'</div>'}
  if(i.images?.length)return '<div class="photo-gallery">'+i.images.map((image,n)=>'<img loading="lazy" src="'+escapeHtml(image)+'" alt="Photo '+(n+1)+'">').join('')+'</div>';
@@ -187,10 +192,10 @@ export async function generatePublicFiles(id:string,user:SocialUser){
  const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · SecondWatch';
  const items=postItems(id,user).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,100);
  const xml='<'+ '?xml version="1.0" encoding="UTF-8"?' +'>';
- const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><channel>'+
+ const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:secondwatch="https://secondwatch.app/ns/1"><channel>'+
  '<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'SecondWatch microblog')+'</description><language>en</language>'+
  '<atom:link href="'+escapeXml(new URL('rss.xml',origin).href)+'" rel="self" type="application/rss+xml"/>'+
- items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
+ items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category><secondwatch:comments>'+escapeXml(i.commentsUrl)+'</secondwatch:comments>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
  const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom"><id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
  items.map(i=>'<entry><id>'+escapeXml(id+':'+i.id)+'</id><title>'+escapeXml(i.title)+'</title><link href="'+escapeXml(i.link)+'"/><updated>'+escapeXml(i.publishedAt)+'</updated><published>'+escapeXml(i.publishedAt)+'</published><summary>'+escapeXml(i.description)+'</summary>'+(i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?'<link rel="enclosure" type="'+(i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4')+'" href="'+escapeXml(i.image)+'"/>':'')+(i.images||[]).map(url=>'<link rel="enclosure" type="image/webp" href="'+escapeXml(url)+'"/>').join('')+'<category term="'+escapeXml(i.type||'post')+'"/></entry>').join('')+'</feed>';
  const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,tags:[i.type||'post']}))});
@@ -369,6 +374,7 @@ export function sourceFromUrl(input:unknown):Source{
   throw Error('This Amazon Music link does not expose a public podcast RSS feed. Paste the original podcast RSS instead.');
  }
  const own=publicBase();
+ if(u.origin!==own.origin&&/^\/social\/u\/[a-f0-9]{40}(?:\/(?:rss\.xml|atom\.xml|index\.html)?)?\/?$/.test(path)){const profile=path.match(/^\/social\/u\/[a-f0-9]{40}/)![0];const url=new URL(profile+'/rss.xml',u.origin).href;return {slug:'rss-'+createHash('sha256').update(url).digest('hex').slice(0,14),name:u.hostname,handle:u.hostname,bio:'SecondWatch',url,type:'rss'}}
  if(u.origin===own.origin){
   const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(?:rss\.xml|atom\.xml|feed\.json|index\.html)?)?\/?$/.exec(path);
   if(match){
@@ -510,13 +516,29 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const otherId='u_'+match[1];const other=await load(otherId);
    return {...source,name:source.customName?source.name:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
-  const result=await externalItems(source);return {...source,...result};
+  const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
+}
+async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');return baseUrl('u_'+owner)}
+export async function publicComments(req:IncomingMessage,res:ServerResponse,url:URL):Promise<boolean>{
+ if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey});return true}
+ if(!/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/comments$/.test(url.pathname))return false;
+ res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');
+ if(req.method==='OPTIONS'){res.writeHead(204);res.end();return true}
+ try{const post=new URL(url.pathname.slice(0,-9),origin()).href;rateLimit('public:'+String(req.socket.remoteAddress),120);const owner=await existingPublication(post);if(req.method==='GET'){send(res,200,{comments:listComments(post)});return true}if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Invalid comment request'});return true}const input=await body(req);if(input.envelope){const intent=await authenticateEnvelope(input.envelope,post);rateLimit('author:'+intent.author.profile);await existingPublication(post);send(res,200,changeComments(post,owner,intent.operation,intent.text,intent.comment,intent.author,undefined,intent))}else{rateLimit('anonymous:'+String(req.socket.remoteAddress));if(input.operation!=='add'&&input.operation!=='delete')throw Error('Invalid comment request');send(res,200,changeComments(post,owner,input.operation,input.text,input.comment,null,typeof input.token==='string'?input.token:undefined))}}catch(e){send(res,400,{error:e instanceof Error?e.message:'Comments unavailable'})}return true
 }
 export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[]):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
+  if(method==='POST'&&path==='comments'){
+   const input=await body(req);const operation=input.operation;rateLimit('local:'+id,40);
+   if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&rssCache.get(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed)throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
+   const post=canonicalPost(input.post);const endpoint=commentEndpoint(post);const local=new URL(post).origin===origin();
+   if(operation==='list'){if(local){await existingPublication(post);send(res,200,{comments:listComments(post)})}else send(res,200,await remoteJson(endpoint));return true}
+   if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'SecondWatch user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=input.anonymous===true||!!token;
+   if(local){const owner=await existingPublication(post);send(res,200,changeComments(post,owner,operation,text,comment,anonymous?null:author,token))}else{const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
+  }
   if(method==='GET'&&path==='state'){
    // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
    try{await readFile(userPath(id))}catch(error){
