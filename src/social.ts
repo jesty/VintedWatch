@@ -23,7 +23,7 @@ type AdProvider={id:string;name:string;type:'adsense';publisherId:string;slotId:
 type AgeRating=13|16|18;
 type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
-type SocialUser={adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
+type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
 type Item={ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
@@ -32,6 +32,8 @@ const PUBLIC=join(DIR,'public');
 const feedParser=new XMLParser({ignoreAttributes:false,attributeNamePrefix:'@_',textNodeName:'#text'});
 const queues=new Map<string,Promise<void>>();
 type SocialStats={followers:number;following:number;reads24h:number};
+const adProfiles=new Map<string,{profile?:AdProvider;posts:Map<string,AdProvider>}>();
+function indexAds(id:string,user:SocialUser){const providers=new Map((user.adProviders||[]).map(p=>[p.id,p]));const posts=new Map<string,AdProvider>();for(const p of user.posts){const provider=p.adProviderId&&providers.get(p.adProviderId);if(provider&&!p.ageRating)posts.set(p.id,provider)}const profile=user.profileAdProviderId?providers.get(user.profileAdProviderId):undefined;if(profile||posts.size)adProfiles.set(id,{profile,posts});else adProfiles.delete(id)}
 const followers=new Map<string,Set<string>>();
 const following=new Map<string,Set<string>>();
 const reads=new Map<string,{total:number;buckets:Map<number,number>}>();
@@ -60,7 +62,7 @@ function addRead(id:string,minute:number,count:number){
 }
 export function initializeSocialStats(){
  if(!statsReady)statsReady=(async()=>{
-  for(const name of await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id))syncEdges(id,targetIds(await load(id)))}
+  for(const name of await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id)){const user=await load(id);syncEdges(id,targetIds(user));indexAds(id,user)}}
   const saved=await readFile(join(DIR,'feed-reads.json'),'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '{}';throw e});
   lastMinute=Math.floor(Date.now()/60000);
   for(const [id,buckets] of Object.entries(JSON.parse(saved))){if(!validId(id)||!Array.isArray(buckets))continue;for(const entry of buckets){if(!Array.isArray(entry))continue;const [minute,count]=entry;if(Number.isSafeInteger(minute)&&minute>lastMinute-1440&&minute<=lastMinute&&Number.isSafeInteger(count)&&count>0)addRead(id,minute,count)}}
@@ -217,7 +219,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  queues.set(id,queued);
  await prior.catch(()=>{});
  try{
-  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);syncEdges(id,targetIds(user));return result;
+  const user=await load(id,identity);const result=await fn(user);await save(id,user,regeneratePublic);syncEdges(id,targetIds(user));indexAds(id,user);return result;
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -269,6 +271,8 @@ export async function generatePublicFiles(id:string,user:SocialUser){
   if(/^[a-f0-9-]{36}\.html$/.test(name)&&!active.has(name))await unlink(join(postDir,name)).catch(()=>{});
  }
 }
+function adDeliveryEnabled(){return process.env.ADSENSE_ENABLED==='true'&&/^ca-pub-\d{16}$/.test(process.env.ADSENSE_HOST_PUBLISHER_ID||'')&&process.env.ADSENSE_CMP_READY==='true'}
+function adMarkup(provider:AdProvider|undefined){if(!provider||!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=process.env.ADSENSE_HOST_PUBLISHER_ID!;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
  if(!match)return null;
@@ -278,6 +282,7 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
   let content=await readFile(file);
   if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on SecondWatch</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
 
+  if(name==='index.html'||name.startsWith('post/')){const index=adProfiles.get(id);const provider=name==='index.html'?index?.profile:index?.posts.get(name.slice(5));const markup=adMarkup(provider);if(markup)content=Buffer.from(content.toString('utf8').replace('</main>',markup+'</main>'))}
   const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
   return {content,type};
  }catch(error){
@@ -606,7 +611,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'SecondWatch user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=input.anonymous===true||!!token;
    if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token),policy:publication.policy})}else{const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
   }
-  if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[]});return true}
+  if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null});return true}
+  if(method==='PUT'&&path==='profile-ad-provider'){const input=await body(req);const target=input.providerId;if(target!==null&&typeof target!=='string')throw Error('Invalid advertising provider');await mutate(id,identity,user=>{if(target&&!user.adProviders?.some(p=>p.id===target))throw Error('Invalid advertising provider');user.profileAdProviderId=target||undefined},false);send(res,200,{ok:true});return true}
   if(method==='POST'&&path==='ad-providers'){
    const input=await body(req);const name=clean(input.name,80),publisherId=clean(input.publisherId,30),slotId=clean(input.slotId,30);
    if(!name||!/^ca-pub-\d{16}$/.test(publisherId)||!/^\d{10}$/.test(slotId)||input.type!=='adsense')throw Error('Invalid advertising provider settings');
@@ -615,7 +621,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    send(res,201,{provider});return true;
   }
   if(method==='DELETE'&&/^ad-providers\/[a-f0-9-]{36}$/.test(path)){
-   const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target)},false);send(res,200,{ok:true});return true;
+   const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target);if(user.profileAdProviderId===target)user.profileAdProviderId=undefined},false);send(res,200,{ok:true});return true;
   }
   if(method==='GET'&&path==='state'){
    // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
@@ -626,7 +632,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
-   send(res,200,{adProviders:user.adProviders||[],adsEnabled:process.env.ADSENSE_ENABLED==='true',stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:user.sources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
