@@ -694,6 +694,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(type==='story'&&input.mediaKind==='file')throw Error('Invalid story attachment');
    if(images&&input.mediaKind&&input.mediaKind!=='image')throw Error('Invalid gallery media type');
    const image=images?.[0]||validMedia(input.image);
+   for(const value of [image,...(images||[])])if(value){const u=new URL(value);if(u.origin===publicBase().origin&&u.pathname.startsWith('/social/media/')&&!u.pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid media owner')}
    if(!text&&!title&&!image&&!validMedia(input.link)&&!storyDesign?.layers.length)throw Error('Post cannot be empty');
    if(input.adv!==undefined&&typeof input.adv!=='boolean')throw Error('Invalid ADV flag');
    if(input.aiGenerated!==undefined&&typeof input.aiGenerated!=='boolean')throw Error('Invalid AI Generated flag');
@@ -787,7 +788,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const input=await body(req);
    const keys=(Array.isArray(input.ids)?input.ids:[input.id]).map((v:unknown)=>clean(v,500));
    if(!keys.length||keys.length>1000||keys.some((key:string)=>!key||!key.includes(':')))throw Error('Invalid story seen state');
-   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])]},false);
+   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])].slice(-20000)},false);
    send(res,200,{ok:true});return true;
   }
   send(res,404,{error:'Social endpoint not found'});return true;
