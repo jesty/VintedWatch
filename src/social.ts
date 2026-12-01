@@ -827,8 +827,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    send(res,200,{ok:true});return true;
   }
   if(method==='POST'&&path==='seen'){
-   const input=await body(req);const key=clean(input.id,500);
-   if(key)await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,key])].slice(-1000)},false);
+   const input=await body(req);
+   const keys=(Array.isArray(input.ids)?input.ids:[input.id]).map((v:unknown)=>clean(v,500));
+   if(!keys.length||keys.length>1000||keys.some((key:string)=>!key||!key.includes(':')))throw Error('Invalid story seen state');
+   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])]},false);
    send(res,200,{ok:true});return true;
   }
   send(res,404,{error:'Social endpoint not found'});return true;
