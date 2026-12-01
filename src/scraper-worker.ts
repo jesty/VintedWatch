@@ -5,7 +5,7 @@ import {loadShared,loadUser,listUserIds,ROOT} from './multi-store.js';
 import {canonicalSearchUrl,queryLabel} from './urls.js';
 import {cacheImage,cacheScreenshotImage,readCachedImage,enforceImageCacheLimit} from './images.js';
 import {openStorage,metadata} from './sqlite-store.js';
-import {acquireLease,releaseLease,takeRequests,enqueueScan,commitScan,setStatus} from './scan-queue.js';
+import {acquireLease,releaseLease,takeRequests,acknowledgeRequest,commitScan,setStatus} from './scan-queue.js';
 import {startPerformanceMonitor} from './performance.js';
 import type {Watch} from './model.js';
 const owner=randomUUID(),browser=new VintedBrowser();
@@ -26,9 +26,10 @@ async function main(){
   if(process.env.SCAN_PAUSED==='true'){await sleep(2000);continue}
   if(!held){held=acquireLease(owner);if(!held){await sleep(2000);continue}}
   const shared=await loadShared(),active=await subscriptions(),requests=takeRequests();
-  const regular=Date.now()>=due||requests.includes('');
-  const pending=new Set([...requests.filter(u=>u&&active.has(u)),...(regular?[...active]:[])]);
-  if(!pending.size){nextCheck=active.size?new Date(Math.max(due,Date.now())).toISOString():null;publish();await sleep(1500);continue}
+  const regular=Date.now()>=due||requests.some(r=>!r.url);
+  const pending=new Set([...requests.map(r=>r.url).filter(u=>u&&active.has(u)),...(regular?[...active]:[])]);
+  for(const r of requests)if(r.url&&!active.has(r.url))acknowledgeRequest(r.url,r.requested);
+  if(!pending.size){for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);due=Date.now()+shared.settings.pollMs;nextCheck=active.size?new Date(Math.max(due,Date.now())).toISOString():null;publish();await sleep(1500);continue}
   scanning=true;nextCheck=null;let count=0;const processed=new Set<string>();
   try{while(pending.size&&!stopped){
    const url=pending.values().next().value!;pending.delete(url);if(processed.has(url)||!(await subscriptions()).has(url))continue;processed.add(url);
@@ -59,8 +60,9 @@ async function main(){
     }finally{await browser.release(request)}
    }catch(e){if(stopped)break;const detail=e instanceof Error?e.message:String(e);watch.error=detail;commitScan(owner,watch,[]);message='Error: '+watch.name+' — '+detail;console.error(message)}
    finally{currentUrl=null;started=0;publish()}
-   for(const u of takeRequests()){if(!u){due=0;continue}if(!processed.has(u)){pending.delete(u);const rest=[...pending];pending.clear();pending.add(u);rest.forEach(x=>pending.add(x))}}
-  }}finally{scanning=false;currentUrl=null;started=0;due=Date.now()+shared.settings.pollMs;nextCheck=new Date(due).toISOString();publish()}
+   if(!stopped)for(const r of requests)if(r.url===url)acknowledgeRequest(r.url,r.requested);
+   for(const r of takeRequests()){const u=r.url;if(u&&!processed.has(u)){pending.delete(u);const rest=[...pending];pending.clear();pending.add(u);rest.forEach(x=>pending.add(x));if(!requests.some(x=>x.url===u&&x.requested===r.requested))requests.push(r)}}
+  }if(!stopped)for(const r of requests)if(!r.url)acknowledgeRequest(r.url,r.requested);}finally{scanning=false;currentUrl=null;started=0;due=Date.now()+shared.settings.pollMs;nextCheck=new Date(due).toISOString();publish()}
  }}finally{clearInterval(heartbeat);await browser.close().catch(()=>{});if(held){setStatus({scanning:false,message:'Worker stopped',nextCheck:null,currentUrl:null});releaseLease(owner)}}
 }
 main().catch(e=>{console.error('Scraper worker failed',e);process.exit(1)});
