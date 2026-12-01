@@ -307,3 +307,5 @@
 
 /* Wider post-only workspace; photo count sits between the image and edit actions. */
 .sw-post-editor-page>.sw-social-main{max-width:1120px;padding-inline:clamp(4px,1vw,12px)}.sw-post-composer.sw-card{width:100%;padding-inline:clamp(8px,2vw,20px)}.sw-post-composer .sw-gallery-draft{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}.sw-post-composer .sw-draft-photo>div:first-child{aspect-ratio:auto;min-height:120px}.sw-post-composer .sw-draft-photo img{width:100%;height:auto;max-height:58dvh;object-fit:contain;display:block}.sw-draft-photo-count{text-align:center;color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums;padding:5px 0 0}.sw-post-composer .sw-draft-photo-actions{padding:5px 8px 8px}
+
+.sw-profile-publication-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;border:1px solid var(--stroke);border-radius:12px;background:var(--paper);padding:4px;margin:12px 0}.sw-profile-publication-tabs button{border:0;border-radius:8px;background:transparent;color:var(--ink);font-weight:650;padding:10px}.sw-profile-publication-tabs button.selected{background:var(--purple);color:#fff}

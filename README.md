@@ -170,3 +170,5 @@ Posts support up to ten ordered photos. Stories use a vertical canvas with one i
 Story photos can be moved with one finger and resized/rotated with two fingers; desktop controls provide size, rotation and reset. The post composer expands to the available viewport height.
 
 Video stories advance when playback ends; their progress bar follows actual media playback rather than wall-clock time.
+
+Personal stories appear in the story strip and personal posts in the timeline. My profile has separate Post and Story tabs with deletion. RSS and search previews retain existing behavior.

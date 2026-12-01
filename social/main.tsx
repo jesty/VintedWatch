@@ -1,6 +1,7 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
+import {storyItems,timelineItems,profilePublications} from '../src/publication-placement';
 import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
 import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} from '../src/publication-design';
 import {ProfileQr,QrScanner} from './qr-tools';
@@ -249,6 +250,8 @@ function App(){
  },[file]);
  const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
  const [editingProfile,setEditingProfile]=useState(false);
+ const [publicationTab,setPublicationTab]=useState<'post'|'story'>('post');
+ const myPublications=profilePublications(state?.posts||[],publicationTab);
  const [followedWatches,setFollowedWatches]=useState<FollowedWatch[]>([]);
  const reloadWatches=useCallback(async()=>{const result=await watchApi<{watches:FollowedWatch[]}>('state');setFollowedWatches(result.watches)},[]);
  useEffect(()=>{if(!page.startsWith('/social/settings'))return;let stopped=false;const refresh=()=>void reloadWatches().catch(e=>{if(!stopped)setError((e as Error).message)});refresh();const timer=setInterval(refresh,15000);return ()=>{stopped=true;clearInterval(timer)}},[page,reloadWatches]);
@@ -376,9 +379,9 @@ function App(){
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const feeds=state?.feeds||[];
  const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
- const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):feed.items.slice(0,3)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
+ const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):storyItems(feed.type,feed.items)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
- const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>feed.items.map(item=>({feed,item}))),algorithm,state?.read||[]),[state,activeFeed,filter,algorithm]);
+ const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,state?.read||[]),[state,activeFeed,filter,algorithm]);
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
@@ -423,7 +426,7 @@ function App(){
   }
   for(const photo of extraPhotos){const prepared=await preparePhoto(photo);if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));const res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared});const data=await res.json();if(!res.ok||data.kind!=='image')throw Error(uploadError(data.error||'Upload failed'));images.push(data.url)}
   await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
-  setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
+  setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
  })};
  const section=page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
@@ -530,8 +533,9 @@ function App(){
       <h2>{t('Edit profile')}</h2><button className="sw-secondary" type="button" onClick={()=>avatarInput.current?.click()}>{t('Choose profile photo')}</button><label>{t('Nickname')}<input value={nick} maxLength={60} onChange={e=>setNick(e.target.value)} required/></label><label>{t('Biography')}<textarea rows={3} value={bio} maxLength={500} onChange={e=>setBio(e.target.value)}/></label><label>{t('Website')}<input type="url" value={homepage} onChange={e=>setHomepage(e.target.value)}/></label><div className="sw-profile-editor-actions"><button type="button" className="sw-secondary" onClick={()=>{setNick(state.profile.nick);setBio(state.profile.bio);setHomepage(state.profile.link);setEditingProfile(false)}}>{t('Cancel')}</button><button className="sw-primary" disabled={working}>{t('Save profile')}</button></div>
     </form>}
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
-    {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
-    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
+    {<div className="sw-profile-publication-tabs" role="group" aria-label={t('Your publications')}><button type="button" className={publicationTab==='post'?'selected':''} aria-pressed={publicationTab==='post'} onClick={()=>setPublicationTab('post')}>{t('Posts')}</button><button type="button" className={publicationTab==='story'?'selected':''} aria-pressed={publicationTab==='story'} onClick={()=>setPublicationTab('story')}>{t('Stories')}</button></div>}
+    {!myPublications.length&&<p className="sw-empty">{t(publicationTab==='story'?'No stories yet':'No posts yet')}</p>}
+    {myPublications.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
