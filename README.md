@@ -34,7 +34,13 @@ SecondWatch is designed to be deployable as a **single Railway service** from th
 
 **[Railway self-hosting and template setup guide](docs/DEPLOY_RAILWAY.md)** — includes the exact variable values and first-run checklist.
 
-The repository is currently private and the official one-click Railway template **has not been published**. After the repository is made public, the template can use the `main` branch of this GitHub source directly. We will add the real **Deploy on Railway** button only after the template is tested and assigned a URL.
+The repository is public and the official one-click Railway template **has not been published**. The template can use the `main` branch directly. We will add the real **Deploy on Railway** button only after the template is tested and assigned a URL.
+
+## Other hosting providers
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2FVintedWatch)
+
+Render uses the included Blueprint with a paid persistent disk and generated secret. See [hosting options](docs/DEPLOY_PROVIDERS.md) for Coolify, Fly.io and Docker Compose. Heroku and DigitalOcean App Platform are not supported with the current local persistent storage architecture.
 
 ## Multiuser edition
 
