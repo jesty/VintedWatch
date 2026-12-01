@@ -1,6 +1,8 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
+import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
+import {defaultStoryDesign,MAX_POST_IMAGES,type StoryDesign} from '../src/publication-design';
 import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
@@ -9,9 +11,9 @@ import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
 import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/feed-algorithm';
 
-type Entry={slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Entry={images?:string[];storyDesign?:StoryDesign;slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={watchId?:string;checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
-type Post={id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
+type Post={images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
@@ -95,17 +97,17 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];fee
   else close();
  },[feed,story,i,f,feeds,close,markSeen]);
  const prev=()=>{setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
- useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/(hasVideo?20_000:6500);setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo]);
+ useEffect(()=>{setProgress(0);const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/(hasVideo?(story?.storyDesign?.duration||20)*1000:6500);setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo,story?.storyDesign?.duration]);
  useEffect(()=>{if(progress>=1)next()},[progress,next]);
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
   <div className="sw-story-view">
-   {hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
+   {story.storyDesign?<StoryArt design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next}/>:hasVideo?<video className="sw-story-video" src={story.image||''} muted autoPlay playsInline loop/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
-   <div className="sw-story-content"><h2>{story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
+   <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
    <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
   </div>
  </div>;
@@ -169,15 +171,30 @@ function App(){
  const [showProfileQr,setShowProfileQr]=useState(false);
  const [showScanner,setShowScanner]=useState(false);
  const quickCameraInput=useRef<HTMLInputElement|null>(null);
+ const quickVideoInput=useRef<HTMLInputElement|null>(null);
+ const videoCameraInput=useRef<HTMLInputElement|null>(null);
+ const [cameraPicker,setCameraPicker]=useState(false);
  const avatarInput=useRef<HTMLInputElement|null>(null);
  const messageInput=useRef<HTMLTextAreaElement|null>(null);
- const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'}|null>(null);
+ const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'|'gallery';index?:number}|null>(null);
  const [avatarSaving,setAvatarSaving]=useState(false);
  const cameraInput=useRef<HTMLInputElement|null>(null);
  const libraryInput=useRef<HTMLInputElement|null>(null);
  const [kind,setKind]=useState<'post'|'story'>('post');
  const [title,setTitle]=useState(''),[content,setContent]=useState(''),[link,setLink]=useState('');
- const [file,setFile]=useState<File|null>(null);
+ const [file,setPrimaryFile]=useState<File|null>(null);
+ const [extraPhotos,setExtraPhotos]=useState<File[]>([]);
+ const [storyDesign,setStoryDesign]=useState<StoryDesign>(defaultStoryDesign);
+ const setFile=(value:File|null)=>{setPrimaryFile(value);setExtraPhotos([]);setStoryDesign(defaultStoryDesign())};
+ const galleryFiles=file?.type.startsWith('image/')?[file,...extraPhotos]:[];
+ const setGalleryFiles=(files:File[])=>{setPrimaryFile(files[0]||null);setExtraPhotos(files.slice(1));};
+ const chooseFiles=(files:File[])=>{
+  if(!files.length)return;
+  if(kind==='story'){if(!/^(image|video)\//.test(files[0].type)){setError(t('A story supports one image or video'));return}setPrimaryFile(files[0]);setExtraPhotos([]);setStoryDesign(old=>({...old,imageTransform:undefined}));return}
+  if(files.every(f=>f.type.startsWith('image/'))&&(!file||file.type.startsWith('image/'))){const all=[...galleryFiles,...files];if(all.length>MAX_POST_IMAGES)setError(t('Up to 10 photos per post'));setGalleryFiles(all.slice(0,MAX_POST_IMAGES));}
+  else {if(files.length>1){setError(t('Choose photos or one attachment'));return}setPrimaryFile(files[0]);setExtraPhotos([])}
+ };
+ const changeKind=(next:'post'|'story')=>{if(next==='story'&&(extraPhotos.length>0||(file&&!/^(image|video)\//.test(file.type)))){setError(t('A story supports one image or video'));return}setKind(next);};
  const [preparedFile,setPreparedFile]=useState<File|null>(null);
  const [mediaPreview,setMediaPreview]=useState<string|null>(null);
  const [previewBusy,setPreviewBusy]=useState(false);
@@ -249,7 +266,7 @@ function App(){
   setSharePost(post);
  };
  const shareOnSecondWatch=(post:SharePost)=>{setSharePost(null);setKind('post');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);nav('/social/create')};
- const startPost=(type:'post'|'story')=>{setKind(type);nav('/social/create')};
+ const startPost=(type:'post'|'story')=>{setFile(null);setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
  const refreshVersion=useRef(0);
@@ -385,7 +402,8 @@ function App(){
   setPhotoToEdit({file:photo,target:'avatar'});
  };
  const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
-  let media:string|null=null;let mediaKind:'image'|'video'|'file'='image';
+  let media:string|null=null;let mediaKind:'image'|'video'|'file'='image';const images:string[]=[];let design=storyDesign;
+  if(kind==='story'){if(extraPhotos.length||file&&!/^(image|video)\//.test(file.type))throw Error(t('A story supports one image or video'));if(file?.type.startsWith('video/'))design={...design,duration:await storyVideoDuration(file)};else design={...design,duration:undefined};}
   if(file){
    // Reuse the already-decoded and previewed media; never upload the raw camera file.
    if(previewBusy||!preparedFile)throw Error(t('Photo is being prepared. Please try again.'));
@@ -397,12 +415,14 @@ function App(){
    const data=await res.json().catch(()=>({error:t('Upload failed. Check your connection and try again.')}));
    if(!res.ok)throw Error(uploadError(data.error||t('Upload failed. Check your connection and try again.')));
    media=data.url;mediaKind=data.kind;
+   if(mediaKind==='image'&&media)images.push(media);
   }
-  await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null});
+  for(const photo of extraPhotos){const prepared=await preparePhoto(photo);if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));const res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared});const data=await res.json();if(!res.ok||data.kind!=='image')throw Error(uploadError(data.error||'Upload failed'));images.push(data.url)}
+  await api('posts','POST',{type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
   setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);nav('/social/me');
  })};
  const section=page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
- return <div className="sw-social-shell">
+ return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
   <header className="sw-globalbar">
    <div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
     <label className="sw-header-filter" title={t('Show feeds')}><input type="checkbox" checked={filter.feed} aria-label={t('Show feeds')} onChange={e=>{setFilter(old=>({...old,feed:e.target.checked}));if(section!=='timeline'||activeFeed)nav('/social')}}/><span><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span></label>
@@ -414,7 +434,9 @@ function App(){
      if(!photo)return;
      setKind('post');setTitle('');setContent('');setLink('');setFile(photo);nav('/social/create');
     }}/>
-    <button type="button" className="sw-icon-btn" onClick={()=>quickCameraInput.current?.click()} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button type="button" className="sw-icon-btn" onClick={()=>setCameraPicker(v=>!v)} aria-label={t('Take a photo for a post')} title={t('Take a photo for a post')}><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <input ref={quickVideoInput} className="sw-file-hidden" type="file" accept="video/mp4,video/webm" capture="environment" onChange={e=>{const v=e.target.files?.[0];e.target.value='';if(v){setKind('story');setTitle('');setContent('');setLink('');setFile(v);nav('/social/create')}}}/>
+    {cameraPicker&&<div className="sw-camera-picker"><button type="button" onClick={()=>{setCameraPicker(false);quickCameraInput.current?.click()}}>📷 {t('Take a photo')}</button><button type="button" onClick={()=>{setCameraPicker(false);quickVideoInput.current?.click()}}>🎥 {t('Record video')}</button></div>}
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}>☰</button>
     {menu&&<nav className="sw-globalmenu">
      {ownProfiles.length>1&&<label className="sw-menu-lang">{t('Current profile')}<select value={window.__VW_ACCOUNT_ID__} onChange={e=>location.assign('/social?profile='+encodeURIComponent(e.target.value))}>{ownProfiles.map(p=><option key={p.id} value={p.id}>{t(p.name)}</option>)}</select></label>}
@@ -451,7 +473,7 @@ function App(){
     {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
     <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
      <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
-     {feed.type==='auction'?<AuctionCarousel item={item} onShare={slide=>void openShare(slide)}/>:<>{item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
+     {feed.type==='auction'?<AuctionCarousel item={item} onShare={slide=>void openShare(slide)}/>:<>{item.storyDesign?<StoryArt design={item.storyDesign} src={item.image} video={item.mediaKind==='video'}/>:item.images?.length?<Gallery images={item.images} t={t}/>:item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
      <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/></div></div></>}
      <div className="sw-read-action"><button type="button" className="sw-secondary" disabled={working} onClick={()=>setReadStatus(readKey(feed.slug,item.id),!state.read?.includes(readKey(feed.slug,item.id)))}>{t(state.read?.includes(readKey(feed.slug,item.id))?'Mark as unread':'Mark as read')}</button></div>
@@ -460,26 +482,28 @@ function App(){
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
-   {state&&section==='create'&&<form className="sw-form sw-card" onSubmit={submitPost}>
-    <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>setKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>setKind('story')}>{t('Story')}</button></div>
-    {file&&<div className="sw-editor-preview">
+   {state&&section==='create'&&<form className={'sw-form sw-card sw-publication-form'+(kind==='post'?' sw-post-composer':'')} onSubmit={submitPost}>
+    <div className="sw-choice"><button type="button" className={kind==='post'?'selected':''} onClick={()=>changeKind('post')}>{t('Post')}</button><button type="button" className={kind==='story'?'selected':''} onClick={()=>changeKind('story')}>{t('Story')}</button></div>
+    {kind==='story'?<StoryComposer design={storyDesign} onChange={setStoryDesign} file={file} preview={mediaPreview} onRemove={()=>{setPrimaryFile(null);setStoryDesign(old=>({...old,imageTransform:undefined}))}} t={t}/>:galleryFiles.length>0?<GalleryDraft files={galleryFiles} onChange={setGalleryFiles} onEdit={index=>setPhotoToEdit({file:galleryFiles[index],target:'gallery',index})} prepare={preparePhoto} t={t}/>:file&&<div className="sw-editor-preview">
      {previewBusy?<div className="sw-preview-loading" role="status">{t('Preparing attachment…')}</div>:preparedFile&&!preparedFile.type.startsWith('image/')&&!preparedFile.type.startsWith('video/')?<div className="sw-shared-document"><strong>📎 {preparedFile.name}</strong><span>{(preparedFile.size/1048576).toFixed(1)} MB</span></div>:mediaPreview&&(preparedFile?.type.startsWith('video/')?<video src={mediaPreview} controls playsInline preload="metadata"/>:<img src={mediaPreview} alt={t('Selected photo preview')} onError={()=>{setError(t('Unable to display this photo. Please select another image.'));setMediaPreview(null);setPreparedFile(null)}}/>)}
      <button type="button" className="sw-preview-remove" onClick={()=>setFile(null)} aria-label={t('Remove photo')} title={t('Remove photo')}>✕</button>
      {!previewBusy&&preparedFile?.type.startsWith('image/')&&<button type="button" className="sw-preview-edit" onClick={()=>setPhotoToEdit({file:preparedFile,target:'post'})}>{t('Edit photo')}</button>}
     </div>}
-    <label>{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
+    <label className="sw-publication-message">{t('Your message')}<textarea ref={messageInput} value={content} maxLength={5000} rows={6} onChange={e=>setContent(e.target.value)} placeholder={t('What would you like to share?')}/></label>
     <label>{t('Title')}<input maxLength={200} value={title} onChange={e=>setTitle(e.target.value)} placeholder={t('Optional title')}/></label>
     <div className="sw-camera-controls">
-     <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
-     <input ref={libraryInput} className="sw-file-hidden" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain,application/zip,.docx,.xlsx" aria-label={t('Gallery')} onChange={e=>{setFile(e.target.files?.[0]||null);e.target.value=''}}/>
-     <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()}>📷 {t('Take a photo')}</button>
+     <input ref={cameraInput} className="sw-file-hidden" type="file" accept="image/*" capture="environment" aria-label={t('Take a photo')} onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
+     <input ref={videoCameraInput} className="sw-file-hidden" type="file" accept="video/mp4,video/webm" capture="environment" onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
+     <input ref={libraryInput} className="sw-file-hidden" type="file" multiple={kind==='post'} accept={kind==='story'?'image/*,video/mp4,video/webm':'image/*,video/mp4,video/webm,application/pdf,text/plain,application/zip,.docx,.xlsx'} aria-label={t('Gallery')} onChange={e=>{chooseFiles(Array.from(e.target.files||[]));e.target.value=''}}/>
+     <button type="button" className="sw-primary" onClick={()=>cameraInput.current?.click()} aria-label={t('Take a photo')} title={t('Take a photo')}>📷 {t('Photo')}</button>
+     <button type="button" className="sw-secondary" onClick={()=>videoCameraInput.current?.click()} aria-label={t('Record video')} title={t('Record video')}>🎥 {t('Video')}</button>
      <button type="button" className="sw-secondary" onClick={()=>libraryInput.current?.click()}><svg aria-hidden="true" focusable="false" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m3 17 5.2-5.2a2 2 0 0 1 2.8 0L13 13.8l1.5-1.5a2 2 0 0 1 2.8 0L21 16"/></svg>{t('Gallery')}</button>
     </div>
     <p className="sw-hint">{t('Up to 15 MB. Images are converted to WebP.')}</p>
     <label>{t('Link URL')}<input type="url" value={link} onChange={e=>setLink(e.target.value)} placeholder="https://…"/></label>
     {link&&<LinkPreview url={link} t={t}/>}
     <p className="sw-hint">{t('Your posts and stories will be published to your personal RSS feed.')}</p>
-    <button className="sw-primary" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim())}>{working?t('Publishing…'):t('Publish')}</button>
+    <button className="sw-primary sw-publication-publish" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim()&&!(kind==='story'&&storyDesign.layers.some(l=>l.text.trim())))}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
    {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();if(!working)void followLink(url,sharedChoice?.url===url?sharedChoice.note:'',sourceName)}}>
      <p className="sw-supported-intro">{t('Paste a feed, website, profile or Vinted search URL. SecondWatch will choose the right action.')}</p>
@@ -503,7 +527,7 @@ function App(){
     </form>}
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
     {!state.posts.length&&<p className="sw-empty">{t('No posts yet')}</p>}
-    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
+    {state.posts.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
@@ -525,7 +549,8 @@ function App(){
   <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
   {photoToEdit&&<PhotoEditor key={photoToEdit.target+photoToEdit.file.name+photoToEdit.file.lastModified} file={photoToEdit.file} avatar={photoToEdit.target==='avatar'} onCancel={()=>setPhotoToEdit(null)} onApply={edited=>{
    if(photoToEdit.target==='avatar'){void saveAvatar(edited)}
-   else{setFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
+   else if(photoToEdit.target==='gallery'){setGalleryFiles(galleryFiles.map((f,i)=>i===photoToEdit.index?edited:f));setPhotoToEdit(null)}
+   else{setPrimaryFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
   }}/>}
   {avatarSaving&&<p className="sw-avatar-saving" role="status">{t('Saving profile photo…')}</p>}
   {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}

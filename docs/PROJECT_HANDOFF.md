@@ -198,3 +198,16 @@ After any meaningful change, update this handoff with **what changed, what's nex
 - Single-account migration: startup assigns the sole existing principal as instance administrator without manual setup, deduplicating account IDs across credential and data inventories and excluding secondary profiles. Multiple existing principals without an administrator retain access but cannot authorize new accounts. Existing administrator is never replaced. Family creation remains explicit. Added isolated regression test.
 
 - Removed administrator setup token, claim API, setup form and translations. Sole existing principal becomes administrator on startup; fresh installation uses the first verified account. Ambiguous multi-account legacy installs fail closed for new invitations, preserving existing logins. Added regression test.
+
+## Post and story editors
+Family PR #6 merged. Active branch and Railway source: feature/post-story-editor. Backend supports ordered owned image galleries (10 max), validated story overlay metadata and public profile/feed rendering. Existing publications remain compatible. UI integration and real-device validation pending.
+
+- React composer integrated: ordered photo gallery, per-photo crop/edit, camera photo/video choice, movable story overlays, background color, text styling, preview and viewer. Native capture and URL shares reuse the same composer. Video duration checked from browser metadata before publishing. Physical-device capture and final CI remain to verify.
+
+- Full-height post composer expands message space to fill the dynamic viewport, with natural scrolling for media and keyboard. Story photos are independent transformed overlays: one-finger drag, two-finger midpoint pinch/rotation, desktop size/rotation controls and reset. Validated transform persisted with the story and rendered in timeline, story viewer and public permalink. Gesture geometry regression tests added.
+
+- Story composer simplified: tap an overlay to select it, tap photo/background or Close to deselect. Add text opens a focused field only on demand; editing controls appear only for a selected overlay. Removed the selection dropdown and separate photo editor from stories; posts retain individual photo editing.
+
+- Contextual story controls now appear over the canvas near the selected media/text/emoji; tapping empty canvas deselects. Compact Aa and background color toolbar, photo/video/gallery in one row for both publication types.
+
+- Post composer uses a wider responsive workspace, larger photo previews and the per-photo index/max counter immediately below the photo and above its edit controls.

@@ -163,3 +163,8 @@ The repository and environment variable names remain unchanged intentionally, so
 
 ### Family and profiles
 Create a family explicitly from the menu. Each person has independent credentials and data; personal/work profiles can share a credential. Pair new devices with all or selected own profiles. New independent members require instance administrator authorization. Existing installations with one account automatically assign its administrator role; no setup token is required. See [docs/FAMILY_ACCOUNTS.md](docs/FAMILY_ACCOUNTS.md).
+
+### Publication editor
+Posts support up to ten ordered photos. Stories use a vertical canvas with one image or short video, customizable background and movable text/emoji overlays. Choose from gallery, capture photo/video, share a link or open the editor. Video limit: 30 seconds in the browser, 15 MB per file.
+
+Story photos can be moved with one finger and resized/rotated with two fingers; desktop controls provide size, rotation and reset. The post composer expands to the available viewport height.
