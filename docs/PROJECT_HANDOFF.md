@@ -220,3 +220,5 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 User approved automatic read after 5 continuous seconds at 50% visibility (half of the viewport for very tall cards). Background, overlays and loss of visibility reset the timer. Read state saved without full reload; newly read entries stay in place until timeline context changes. Manual mark-read button removed.
 
 - Federation backend: persistent Ed25519 instance keys and public discovery, signed audience/post/action/author/text/timestamp/nonce, persistent per-post replay ledger, anonymous hashed deletion tokens, author/owner moderation, domain blocklist environment variable, bounded DNS-pinned HTTPS calls (IPv4 only). Remote native RSS sources and external RSS comment metadata recognized. UI integration pending.
+
+- Global and individual publication comment policy is persisted per profile; global restrictions take precedence. Disabling creation retains existing comments and moderation/deletion. Enforcement applies to local, signed remote and anonymous public requests, including a recheck after signature lookup.
