@@ -1,6 +1,9 @@
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import PhotoEditor from './photo-editor';
+import {ReadArticle} from './auto-read';
+import {CommentsPanel,CommentButton,PublicationMenu,type CommentTarget} from './comments';
+import {commentPolicy,type CommentPolicy} from '../src/comment-policy';
 import {storyItems,timelineItems,profilePublications} from '../src/publication-placement';
 import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
 import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} from '../src/publication-design';
@@ -12,9 +15,9 @@ import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
 import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/feed-algorithm';
 
-type Entry={images?:string[];storyDesign?:StoryDesign;slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Entry={commentsUrl?:string;commentCount?:number;commentFeed?:string;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={watchId?:string;checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
-type Post={images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
+type Post={commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
@@ -25,7 +28,7 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  const filtered=rows.filter(row=>(!errorsOnly||!errorCount||row.error)&&[row.name,row.url,row.extra,row.error].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).sort((a,b)=>Number(Boolean(b.error))-Number(Boolean(a.error)));
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-info"><b>{row.name}</b><small>{/^https?:\/\//i.test(row.url)?<a href={row.url} target="_blank" rel="noopener noreferrer" title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions"><label className="sw-priority-label">{t('Priority')} <select aria-label={t('Priority')+' · '+row.name} value={row.priority||'normal'} disabled={working} onChange={e=>onPriority(row.id,e.target.value as Priority)}><option value="high">{t('High')}</option><option value="normal">{t('Normal')}</option><option value="low">{t('Low')}</option></select></label><button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
-type SocialState={profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+type SocialState={commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
@@ -85,34 +88,37 @@ function AuctionCarousel({item,onShare}:{item:Entry;onShare:(item:Entry)=>void})
  const move=(n:number)=>{const el=rail.current;if(el)el.scrollTo({left:el.clientWidth*n,behavior:'smooth'})};
  return <div className="sw-auction-carousel"><div className="sw-auction-rail" ref={rail} onScroll={e=>{const el=e.currentTarget;setIndex(Math.max(0,Math.min(slides.length-1,Math.round(el.scrollLeft/(el.clientWidth||1)))))}}>{slides.map(slide=><div className="sw-auction-slide" key={slide.id}>{slide.image&&<a href={slide.link} target="_blank" rel="noreferrer"><Img src={slide.image} alt={slide.title} wide/></a>}<div className="sw-entry-body"><h2>{slide.title}</h2><p>{slide.description}</p><div className="sw-entry-foot"><a href={slide.link} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>onShare(slide)}/></div></div></div>)}</div>{slides.length>1&&<div className="sw-auction-controls"><button type="button" disabled={index===0} onClick={()=>move(index-1)} aria-label={t('Previous')}>‹</button><span aria-live="polite">{index+1} / {slides.length}</span><button type="button" disabled={index===slides.length-1} onClick={()=>move(index+1)} aria-label={t('Next')}>›</button></div>}</div>;
 }
-function StoryScreen({feeds,feedStart,close,markSeen,openFeed}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void}){
+function StoryScreen({feeds,feedStart,close,markSeen,openFeed,commentsOpen,renderComments,renderMenu}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string)=>void;openFeed:(s:string)=>void;commentsOpen:boolean;renderComments:(feed:Feed,item:Entry)=>React.ReactNode;renderMenu:(id:string,onOpen:(v:boolean)=>void)=>React.ReactNode}){
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
  const feed=feeds[f],story=feed?.items[i];
  const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
+ const [menuOpen,setMenuOpen]=useState(false);const paused=menuOpen||commentsOpen;const stage=useRef<HTMLDivElement>(null);
  const advancing=useRef(false);
  useEffect(()=>{advancing.current=false},[f,i]);
  const next=useCallback(()=>{
-  if(!feed||advancing.current)return;
+  if(!feed||advancing.current||paused)return;
   advancing.current=true;
   if(story)markSeen(feed.slug+':'+story.id);
   setProgress(0);
   if(i<feed.items.length-1)setI(i+1);
   else if(f<feeds.length-1){setF(f+1);setI(0)}
   else close();
- },[feed,story,i,f,feeds,close,markSeen]);
- const prev=()=>{setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
- useEffect(()=>{setProgress(0);if(hasVideo)return;const now=Date.now();const tick=setInterval(()=>{const p=(Date.now()-now)/6500;setProgress(Math.min(p,1));if(p>=1)clearInterval(tick)},80);return ()=>clearInterval(tick)},[f,i,hasVideo]);
- useEffect(()=>{if(!hasVideo&&progress>=1)next()},[progress,next,hasVideo]);
+ },[feed,story,i,f,feeds,close,markSeen,paused]);
+ const prev=()=>{if(paused)return;setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
+ useEffect(()=>{setProgress(0)},[f,i]);
+ useEffect(()=>{if(hasVideo||paused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,hasVideo,paused]);
+ useEffect(()=>{const video=stage.current?.querySelector('video');if(video){if(paused)video.pause();else void video.play().catch(()=>{})}},[f,i,paused]);
+ useEffect(()=>{if(!hasVideo&&!paused&&progress>=1)next()},[progress,next,hasVideo,paused]);
  const onVideoTime=(video:HTMLVideoElement)=>setProgress(storyVideoProgress(video.currentTime,video.duration));
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next]);
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(paused)return;if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next,paused]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
-  <div className="sw-story-view">
+  <div className="sw-story-view" ref={stage}>
    {story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
-   <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button><button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
-   <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}</div>
+   <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button>{feed.slug==='me'&&renderMenu(story.id,setMenuOpen)}<button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
+   <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={story.link} rel="noreferrer" target="_blank">{t('Open article')} ↗</a>}{renderComments(feed,story)}</div>
    <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
   </div>
  </div>;
@@ -148,6 +154,9 @@ function App(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
+ const [commentTarget,setCommentTarget]=useState<CommentTarget|null>(null);
+ const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
+ const [publicationMenuOpen,setPublicationMenuOpen]=useState(false);
  const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
  useEffect(()=>{if(menu&&!window.__VW_GUEST_MODE__)void fetch('/api/family',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>setOwnProfiles(v?.profiles||[])).catch(()=>{})},[menu]);
  const [darkMode,setDarkMode]=useState(()=>{
@@ -376,16 +385,25 @@ function App(){
  },[page]);
 
  useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
+ const openComments=(feed:Feed,item:Entry)=>{setCommentTarget({post:item.commentsUrl||feed.type==='user'?item.link:undefined,feed:feed.slug,item:item.id,count:item.commentCount,readOnly:!(item.commentsUrl||feed.type==='user'),title:item.title})};
+ const commentButton=(feed:Feed,item:Entry)=>{const writable=!!item.commentsUrl||feed.type==='user';if(!writable&&!item.commentFeed&&item.commentCount===undefined)return null;return <CommentButton t={t} count={commentCounts[item.link||feed.slug+':'+item.id]??item.commentCount} onClick={()=>openComments(feed,item)}/>};
+ const updatePublicationPolicy=async(id:string,policy:CommentPolicy)=>{await api('posts/'+id+'/comment-policy','PUT',policy);setState(old=>old?{...old,posts:old.posts.map(p=>p.id===id?{...p,commentPolicy:policy}:p)}:old)};
+ const deletePublication=async(id:string)=>{await api('posts/'+id,'DELETE');setViewer(null);await reload()};
+ const ownMenu=(id:string,onOpen?:(v:boolean)=>void)=><PublicationMenu key={id} policy={state?.posts.find(p=>p.id===id)?.commentPolicy} onPolicy={p=>updatePublicationPolicy(id,p)} onDelete={()=>deletePublication(id)} onOpen={onOpen} t={t}/>;
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const feeds=state?.feeds||[];
  const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
  const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):storyItems(feed.type,feed.items)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
  const personal=feeds.find(f=>f.slug==='me');
- const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,state?.read||[]),[state,activeFeed,filter,algorithm]);
+ const [autoRead,setAutoRead]=useState<string[]>([]);
+ // Defer ranking changes caused by this session's automatic reads until leaving/reopening the timeline.
+ useEffect(()=>{setAutoRead([])},[page,activeFeed,filter,algorithm]);
+ const deferredRead=new Set(autoRead);
+ const timeline=useMemo(()=>rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
- const setReadStatus=(id:string,read:boolean)=>void doAction(()=>api('read','POST',{id,read}));
+ const autoMarkRead=useCallback(async(id:string)=>{await api('read','POST',{id,read:true});setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old)},[]);
  useEffect(()=>{const node=timelineEnd.current;if(!node||visibleCount>=timeline.length||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting))setVisibleCount(n=>n+40)},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((id:string)=>{setState(old=>old?{...old,seen:[...old.seen,id]}:old);void api('seen','POST',{id}).catch(()=>{})},[]);
@@ -478,13 +496,12 @@ function App(){
      </div>}
     {activeFeed&&<div className="sw-filterbar"><button onClick={()=>nav('/social')}>← {t('All feeds')}</button><p>{feeds.find(f=>f.slug===activeFeed)?.bio}</p></div>}
     {timeline.length===0&&<div className="sw-empty">{t(!filter.feed&&!filter.auction?'Select feeds or searches to display posts':'No posts yet')}</div>}
-    <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><article className="sw-entry" key={feed.slug+':'+item.id}>
-     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span></div>
+    <div className="sw-timeline">{timeline.slice(0,visibleCount).map(({feed,item})=><ReadArticle key={feed.slug+':'+item.id} id={readKey(feed.slug,item.id)} read={!!state.read?.includes(readKey(feed.slug,item.id))} paused={!!viewer||!!sharePost||menu||!!commentTarget||publicationMenuOpen} onRead={autoMarkRead}>
+     <div className="sw-entry-head"><button className="sw-avatar" onClick={()=>switchFeed(feed.slug)} aria-label={feed.name}>{feed.avatar?<img src={feed.avatar} alt="" className="sw-feed-avatar-image"/>:feed.name.slice(0,2).toUpperCase()}</button><div><button className="sw-entry-author" onClick={()=>switchFeed(feed.slug)}>{feed.name}</button><p>@{feed.handle} · {date(item.publishedAt)}</p></div><span className="sw-tag">{feed.type==='auction'?t('Auction'):feed.type==='user'?t('Personal'):t('RSS')}</span>{feed.slug==='me'&&ownMenu(item.id,setPublicationMenuOpen)}</div>
      {feed.type==='auction'?<AuctionCarousel item={item} onShare={slide=>void openShare(slide)}/>:<>{item.storyDesign?<StoryArt design={item.storyDesign} src={item.image} video={item.mediaKind==='video'}/>:item.images?.length?<Gallery images={item.images} t={t}/>:item.image&&(item.mediaKind==='file'?<a className="sw-attachment-link" href={item.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls preload="metadata" playsInline/>:<a href={item.link||'#'} rel="noreferrer" target="_blank"><Img src={item.image} alt={item.title} wide/></a>)}
      {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>} 
-     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/></div></div></>}
-     <div className="sw-read-action"><button type="button" className="sw-secondary" disabled={working} onClick={()=>setReadStatus(readKey(feed.slug,item.id),!state.read?.includes(readKey(feed.slug,item.id)))}>{t(state.read?.includes(readKey(feed.slug,item.id))?'Mark as unread':'Mark as read')}</button></div>
-    </article>)}</div>
+     <div className="sw-entry-body"><h2>{item.title}</h2><p>{item.description}</p><div className="sw-entry-foot">{item.type==='story'&&<span className="sw-tag">{t('Story')}</span>}<a href={item.link||'#'} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>void openShare(item)}/>{commentButton(feed,item)}</div></div></>}
+    </ReadArticle>)}</div>
     {visibleCount<timeline.length&&<div ref={timelineEnd} className="sw-load-more"><button type="button" className="sw-secondary" onClick={()=>setVisibleCount(n=>n+40)}>{t('Load more')}</button></div>}
     {feeds.some(f=>f.error)&&<p className="sw-warning">{t('Some feeds are unavailable')}</p>}
    </>}
@@ -535,7 +552,7 @@ function App(){
     <div className="sw-row-between"><h2>{t('Your publications')}</h2><button className="sw-primary" onClick={()=>setCreatePicker(true)}>＋ {t('Create')}</button></div>
     {<div className="sw-profile-publication-tabs" role="group" aria-label={t('Your publications')}><button type="button" className={publicationTab==='post'?'selected':''} aria-pressed={publicationTab==='post'} onClick={()=>setPublicationTab('post')}>{t('Posts')}</button><button type="button" className={publicationTab==='story'?'selected':''} aria-pressed={publicationTab==='story'} onClick={()=>setPublicationTab('story')}>{t('Stories')}</button></div>}
     {!myPublications.length&&<p className="sw-empty">{t(publicationTab==='story'?'No stories yet':'No posts yet')}</p>}
-    {myPublications.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
+    {myPublications.map(p=><article className="sw-my-post sw-card" key={p.id}><div className="sw-row-between"><span className="sw-tag">{p.type==='story'?t('Story'):t('Post')} · {date(p.createdAt)}</span><button className="sw-danger" onClick={()=>{if(window.confirm(t('Delete this publication?')))void doAction(()=>api('posts/'+p.id,'DELETE'))}}>{t('Delete')}</button></div><h3>{p.title}</h3>{p.storyDesign?<StoryArt design={p.storyDesign} src={p.image} video={p.mediaKind==='video'}/>:p.images?.length?<Gallery images={p.images} t={t}/>:p.image&&(p.mediaKind==='file'?<a className="sw-attachment-link" href={p.image} target="_blank" rel="noopener noreferrer">📎 {t('Download attachment')}</a>:p.mediaKind==='video'?<video className="sw-video" src={p.image} controls preload="metadata"/>:<Img src={p.image} alt={p.title||'Photo'} wide/>)}<p>{p.text}</p>{p.link&&<LinkPreview url={p.link} t={t}/>}<div className="sw-read-action"><CommentButton t={t} count={commentCounts[new URL('post/'+p.id,state.publicUrl).href]} onClick={()=>setCommentTarget({post:new URL('post/'+p.id,state.publicUrl).href,readOnly:false,title:p.title})}/><ShareButton onClick={()=>void openShare({title:p.title||p.text.slice(0,90)||t('Post'),link:new URL('post/'+encodeURIComponent(p.id),state.publicUrl).href,image:p.image})}/></div></article>)}
    </>}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
@@ -545,11 +562,12 @@ function App(){
     <label className="sw-algorithm-check"><input type="checkbox" disabled={working} checked={algorithm.balance} onChange={e=>updateAlgorithm({balance:e.target.checked})}/><span>{t('Balance sources')}<small>{t('Avoid too many consecutive posts from one source.')}</small></span></label>
     <label>{t('Source diversity')}<select disabled={working} value={algorithm.diversity} onChange={e=>updateAlgorithm({diversity:Number(e.target.value) as FeedAlgorithm['diversity']})}>{[0,25,50,75,100].map(n=><option key={n} value={n}>{n===0?t('Off'):n+'%'}</option>)}</select><small>{t('Higher values look further back for a different source.')}</small></label>
     <label>{t('Read posts')}<select disabled={working} value={algorithm.read} onChange={e=>updateAlgorithm({read:e.target.value as FeedAlgorithm['read']})}><option value="show">{t('Show')}</option><option value="last">{t('Move to bottom')}</option><option value="hide">{t('Hide')}</option></select></label>
-    <p>{t('Mark posts as read using the button below each post. Choose Show to see them again.')}</p>
+    <p>{t('Posts are marked as read after five seconds on screen. Choose Show to see them again.')}</p>
     <p>{t('Set source and search priorities in Followed.')}</p><button className="sw-secondary" onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
     <button className="sw-secondary" disabled={working} onClick={()=>{if(window.confirm(t('Reset algorithm settings?')))saveAlgorithm(defaultAlgorithm())}}>{t('Reset settings')}</button>
    </div>}
    {state&&section==='settings'&&<>
+    <section className="sw-card sw-comment-settings"><h2>{t('Comments')}</h2><label><input type="checkbox" checked={!!state.commentPolicy?.disabled} disabled={working} onChange={e=>void doAction(()=>api('comment-policy','PUT',{...commentPolicy(state.commentPolicy),disabled:e.target.checked}))}/>{t('Disable comments')}</label><label><input type="checkbox" checked={!!state.commentPolicy?.anonymousBlocked} disabled={working} onChange={e=>void doAction(()=>api('comment-policy','PUT',{...commentPolicy(state.commentPolicy),anonymousBlocked:e.target.checked}))}/>{t('Block anonymous comments')}</label><p>{t('Applies to all your posts and stories')}</p></section>
     <FollowedList heading="Followed sources" searchLabel="Search followed sources" empty="You are not following any feeds yet. Use + to add one." working={working} rows={state.sources.map(s=>{const feed=state.feeds.find(f=>f.slug===s.slug);return {id:s.slug,name:s.name,url:s.url,extra:[s.handle,s.bio].join(' '),last:feed?.checkedAt,next:feed?.expires?date(new Date(Math.max(Date.now(),feed.expires)).toISOString())+ (feed.expires<=Date.now()?' · '+t('On next refresh'):''):feed?.checkedAt?t('On next refresh'):undefined,error:feed?.error,priority:algorithm.priorities[s.slug]||'normal'}})} onPriority={setPriority} onEdit={(id,name)=>void doAction(()=>api('sources/'+id,'PATCH',{name}))} onRemove={id=>void doAction(()=>api('sources/'+id,'DELETE'))}/>
     <FollowedList heading="Followed searches" searchLabel="Search followed searches" empty="No followed searches yet" working={working} rows={followedWatches.map(w=>({id:w.id,name:w.name,url:w.url,last:w.lastChecked,next:typeof w.estimatedNextFetchMinutes==='number'?date(new Date(Date.now()+w.estimatedNextFetchMinutes*60000).toISOString()):undefined,error:w.error,priority:algorithm.priorities[state.feeds.find(f=>f.watchId===w.id)?.slug||'']||'normal'}))} onPriority={(id,value)=>{const slug=state.feeds.find(f=>f.watchId===id)?.slug;if(slug)setPriority(slug,value)}} onEdit={(id,name)=>void doAction(async()=>{await watchApi('watches/'+id,'PATCH',{name});await reloadWatches()})} onRemove={id=>void doAction(async()=>{await watchApi('watches/'+id,'DELETE');await reloadWatches()})}/>
    </>}
@@ -573,7 +591,8 @@ function App(){
     </div>
    </div>}
   {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
-  {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed}/>}
+  {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} commentsOpen={!!commentTarget} renderComments={commentButton} renderMenu={ownMenu}/>}
+  {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
   <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
  </div>;
 }

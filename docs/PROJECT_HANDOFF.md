@@ -215,3 +215,14 @@ Family PR #6 merged. Active branch and Railway source: feature/post-story-editor
 - PR #7 merged; Railway follows main again. Video stories (legacy and designed) advance on HTML media ended only, with progress tied to actual currentTime/duration rather than an independent timer. Still images retain 6.5s. No video loop in viewer.
 
 - Personal and followed SecondWatch user stories are exclusive to the story strip; their posts (including legacy unspecified type) appear only in timeline. Filter stories before limiting/seen selection so newer posts cannot hide them. External RSS/Bluesky and auction preview behavior unchanged. My profile has separate Post/Story tabs, opens the matching tab after publishing, and retains per-publication deletion. Placement unit tests added.
+
+## Comments branch
+User approved automatic read after 5 continuous seconds at 50% visibility (half of the viewport for very tall cards). Background, overlays and loss of visibility reset the timer. Read state saved without full reload; newly read entries stay in place until timeline context changes. Manual mark-read button removed.
+
+- Federation backend: persistent Ed25519 instance keys and public discovery, signed audience/post/action/author/text/timestamp/nonce, persistent per-post replay ledger, anonymous hashed deletion tokens, author/owner moderation, domain blocklist environment variable, bounded DNS-pinned HTTPS calls (IPv4 only). Remote native RSS sources and external RSS comment metadata recognized. UI integration pending.
+
+- Global and individual publication comment policy is persisted per profile; global restrictions take precedence. Disabling creation retains existing comments and moderation/deletion. Enforcement applies to local, signed remote and anonymous public requests, including a recheck after signature lookup.
+
+- React comment button in timeline, own profile and story viewer; panel fetches only on open, anonymous optional with browser deletion tokens, own/author deletion, external read-only comments and RSS counts. Global moderation in Settings; own publication dropdown in timeline/viewer. Story still timer and video pause while menu or comments panel is open. Added five-language UI labels. CI and real-device validation pending.
+
+- Comment UI: use a right-aligned × for authorized deletion with confirmation; remove anonymous checkbox from signed-in composer, which always submits authenticated comments. Anonymous public API and existing anonymous deletion tokens remain supported.
