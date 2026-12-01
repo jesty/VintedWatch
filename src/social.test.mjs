@@ -24,7 +24,7 @@ test('public personal RSS, Atom and JSON feeds are static and parseable',async()
  assert.equal(rss.type,'application/rss+xml');
  const rssBody=rss.content.toString('utf8');
  const parsed=parser.parse(rssBody);
- assert.equal(parsed.rss.channel.title,'Alice & Bob · SecondWatch');
+ assert.equal(parsed.rss.channel.title,'Alice & Bob · ownsfera');
  assert.equal(parsed.rss.channel.item.length,2);
  assert.equal(parsed.rss.channel.item[0].title,'A new <post> & more');
  assert.equal(parsed.rss.channel.item[0].category,'post');

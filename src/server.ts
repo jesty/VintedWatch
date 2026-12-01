@@ -387,7 +387,7 @@ async function main(){ensureAuthConfig();
    if(await handleSocial(req,res,url,identity,auctions,!!principal&&!principal.profileScope&&(!GUEST&&familyView(principal.id).instanceAdmin)))return;
   }
   if(req.method==='GET'&&url.pathname==='/help'){
-   const site=process.env.PUBLIC_SITE_URL||'https://jesty.github.io/VintedWatch/';
+   const site=process.env.PUBLIC_SITE_URL||'https://ownsfera.com/';
    const target=new URL('help.html',site.endsWith('/')?site:site+'/');
    if(process.env.PUBLIC_URL)target.searchParams.set('instance',process.env.PUBLIC_URL.replace(/\/$/,''));
    redirect(res,target.href);return
@@ -480,7 +480,7 @@ async function main(){ensureAuthConfig();
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
  server.requestTimeout=30000;server.headersTimeout=10000;
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`SecondWatch ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref()});
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});

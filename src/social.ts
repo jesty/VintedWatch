@@ -3,9 +3,9 @@ import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
 /**
- * SecondWatch Social: multi-user microblogging + external RSS/Atom reader.
+ * ownsfera Social: multi-user microblogging + external RSS/Atom reader.
  * Personal feeds and public profile HTML are materialized on write, not generated per request.
- * All private endpoints are already gated by SecondWatch's shared session in server.ts.
+ * All private endpoints are already gated by ownsfera's shared session in server.ts.
  */
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID,createHash} from 'node:crypto';
@@ -94,7 +94,7 @@ const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;',
 const escapeXml=escapeHtml;
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
 const validMedia=(v:unknown)=>{const s=clean(v,2048);if(!s)return null;try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}};
-async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(async()=> (await safeHttp(url,{maxBytes,headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'SecondWatch/1.0 RSS reader'}})).body.toString('utf8'))}
+async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(async()=> (await safeHttp(url,{maxBytes,headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'ownsfera/1.0 RSS reader'}})).body.toString('utf8'))}
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>v==null?'':typeof v==='object'?(typeof v['#text']==='string'?v['#text']:typeof v['@_href']==='string'?v['@_href']:''):String(v);
 const htmlEntities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',euro:'€',laquo:'«',raquo:'»'};
@@ -169,7 +169,7 @@ async function externalItems(source:Source,background=true):Promise<FetchResult>
  void work.finally(()=>rssInflight.delete(source.url)).catch(()=>{});
  return background&&cached?cached:work;
 }
-function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'SecondWatch user',bio:'',link:'',displayName:identity?.name||'SecondWatch user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
+function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'ownsfera user',bio:'',link:'',displayName:identity?.name||'ownsfera user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
  try{const parsed=storageReady()?(readSocial<SocialUser>(id)||blank(identity)):JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
@@ -210,11 +210,11 @@ async function atomicText(path:string,content:string){
  const tmp=path+'.'+randomUUID()+'.tmp';await writeFile(tmp,content,{mode:0o600});await rename(tmp,path);
 }
 export async function generatePublicFiles(id:string,user:SocialUser,previous?:SocialUser){
- const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · SecondWatch';
+ const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · ownsfera';
  const items=postItems(id,user).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,100);
  const xml='<'+ '?xml version="1.0" encoding="UTF-8"?' +'>';
  const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:secondwatch="https://secondwatch.app/ns/1"><channel>'+
- '<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'SecondWatch microblog')+'</description><language>en</language>'+
+ '<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'ownsfera microblog')+'</description><language>en</language>'+
  '<atom:link href="'+escapeXml(new URL('rss.xml',origin).href)+'" rel="self" type="application/rss+xml"/>'+
  items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category>'+(i.adv?'<category>ADV</category>':'')+(i.aiGenerated?'<category>AI Generated</category>':'')+(i.ageRating?'<category>'+i.ageRating+'+</category>':'')+'<secondwatch:comments>'+escapeXml(i.commentsUrl)+'</secondwatch:comments>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
  const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom"><id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
@@ -222,7 +222,7 @@ export async function generatePublicFiles(id:string,user:SocialUser,previous?:So
  const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,tags:[i.type||'post',...(i.adv?['ADV']:[]),...(i.aiGenerated?['AI Generated']:[]),...(i.ageRating?[i.ageRating+'+']:[])]}))});
  const cards=items.map(i=>'<article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h2><a href="'+escapeHtml(i.link)+'">'+escapeHtml(i.title)+'</a></h2>'+publicationMedia(i)+'<p>'+escapeHtml(i.description)+'</p>'+(i.externalUrl?'<p><a href="'+escapeHtml(i.externalUrl)+'" rel="noopener noreferrer">Shared link</a></p>':'')+'</article>').join('');
  const css='.adv-media .age-label{top:8px;bottom:auto;left:8px;right:auto;background:#a20d21;color:white}.ai-label{left:8px;right:auto}.adv-disclosures .adv-label{position:static;display:inline-block;margin:4px}.adv-media{position:relative;width:fit-content;max-width:100%;margin:auto;line-height:0}.adv-media:has(.story-art),.adv-media:has(.photo-gallery){width:100%}.adv-label,.adv-text{background:#161616e6;color:#fff;padding:4px 8px;border-radius:4px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.04em}.adv-label{position:absolute;bottom:8px;right:8px;z-index:2;pointer-events:none}.adv-text{display:inline-block}.adv-media:has(.story-art){max-width:400px}body{background:#f8f6fc;color:#38294c;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:680px;margin:32px auto;padding:24px}header{background:#7446d9;color:#fff;padding:22px;border-radius:20px}a{color:#7446d9}header a{color:white}article{padding:20px 4px;border-bottom:1px solid #dfd6ed}article img,article video{max-width:100%;border-radius:14px}.meta{color:#76688b;font-size:13px}.bio{color:#eee}h1{margin:0}.photo-gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.photo-gallery img{flex:0 0 100%;width:100%;object-fit:contain;scroll-snap-align:start}.story-art{position:relative;container-type:inline-size;aspect-ratio:9/16;max-width:400px;margin:auto;overflow:hidden;border-radius:14px}.story-art img,.story-art video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.story-art .story-image-overlay{position:absolute;width:100%;height:100%;transform-origin:center}.story-art .story-image-overlay img{border-radius:0}.story-art span{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%;text-align:center;font-weight:800;text-shadow:0 2px 6px #0008;pointer-events:none}.profile-avatar{width:90px;height:90px;border-radius:50%;object-fit:cover;display:block;margin:10px 0}';
- const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><style>'+css+'</style></head><body><main><header><h1>'+escapeHtml(user.profile.nick)+'</h1>'+(user.profile.avatar?'<img class="profile-avatar" src="'+escapeHtml(user.profile.avatar)+'" alt="Profile photo">':'')+'<p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">SecondWatch Feed</a></p></header>'+cards+'</main></body></html>';
+ const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><style>'+css+'</style></head><body><main><header><h1>'+escapeHtml(user.profile.nick)+'</h1>'+(user.profile.avatar?'<img class="profile-avatar" src="'+escapeHtml(user.profile.avatar)+'" alt="Profile photo">':'')+'<p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">ownsfera Feed</a></p></header>'+cards+'</main></body></html>';
  const prior=new Map(previous?.posts.map(p=>[p.id,JSON.stringify(p)])||[]);
  const current=new Map(user.posts.map(p=>[p.id,JSON.stringify(p)]));
  const sameName=previous?.profile.nick===user.profile.nick;
@@ -260,7 +260,7 @@ async function publicPostComments(id:string,pid:string){
  const post=new URL('post/'+pid,baseUrl(id)).href;
  const items=await listComments(post);
  const detail='/social/post/'+id+'/'+pid;
- return '<section aria-label="Comments" style="border-top:1px solid #dfd6ed;padding:16px 0;margin-top:16px"><h2>Comments · '+items.length+'</h2>'+(items.length?items.map(c=>'<div style="border-bottom:1px solid #dfd6ed;padding:8px 0"><strong>'+escapeHtml(c.author?.name||'Anonymous')+'</strong> <small>'+escapeHtml(new Date(c.createdAt).toLocaleString('en-GB'))+'</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(c.text)+'</p></div>').join(''):'<p>No comments yet</p>')+'<p><a href="'+escapeHtml(detail)+'">Open in SecondWatch to comment</a></p></section>';
+ return '<section aria-label="Comments" style="border-top:1px solid #dfd6ed;padding:16px 0;margin-top:16px"><h2>Comments · '+items.length+'</h2>'+(items.length?items.map(c=>'<div style="border-bottom:1px solid #dfd6ed;padding:8px 0"><strong>'+escapeHtml(c.author?.name||'Anonymous')+'</strong> <small>'+escapeHtml(new Date(c.createdAt).toLocaleString('en-GB'))+'</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(c.text)+'</p></div>').join(''):'<p>No comments yet</p>')+'<p><a href="'+escapeHtml(detail)+'">Open in ownsfera to comment</a></p></section>';
 }
 export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
  const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
@@ -269,7 +269,7 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
  const file=join(PUBLIC,match[1],name.startsWith('post/')?name+'.html':name);
  try{
   let content=await readFile(file);
-  if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on SecondWatch</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
+  if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on ownsfera</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
 
   if(name==='index.html'||name.startsWith('post/')){const index=adProfiles.get(id);const provider=name==='index.html'?index?.profile:index?.posts.get(name.slice(5));const markup=adMarkup(provider);const comments=name.startsWith('post/')?await publicPostComments(id,name.slice(5)):'';if(markup||comments)content=Buffer.from(content.toString('utf8').replace('</main>',markup+comments+'</main>'))}
   const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
@@ -277,7 +277,7 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
  }catch(error){
   if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;
   // Repair a missing generated page from the persistent source record, never generate per normal read.
-  try{const user=await load(id);if(!user.posts.length&&!user.sources.length&&user.profile.nick==='SecondWatch user')return null;await generatePublicFiles(id,user);await readFile(file);return publicFile(pathname)}catch{return null}
+  try{const user=await load(id);if(!user.posts.length&&!user.sources.length&&user.profile.nick==='ownsfera user')return null;await generatePublicFiles(id,user);await readFile(file);return publicFile(pathname)}catch{return null}
  }
 }
 function send(res:ServerResponse,status:number,value:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value))}
@@ -420,12 +420,12 @@ export function sourceFromUrl(input:unknown):Source{
   throw Error('This Amazon Music link does not expose a public podcast RSS feed. Paste the original podcast RSS instead.');
  }
  const own=publicBase();
- if(u.origin!==own.origin&&/^\/social\/u\/[a-f0-9]{40}(?:\/(?:rss\.xml|atom\.xml|index\.html)?)?\/?$/.test(path)){const profile=path.match(/^\/social\/u\/[a-f0-9]{40}/)![0];const url=new URL(profile+'/rss.xml',u.origin).href;return {slug:'rss-'+createHash('sha256').update(url).digest('hex').slice(0,14),name:u.hostname,handle:u.hostname,bio:'SecondWatch',url,type:'rss'}}
+ if(u.origin!==own.origin&&/^\/social\/u\/[a-f0-9]{40}(?:\/(?:rss\.xml|atom\.xml|index\.html)?)?\/?$/.test(path)){const profile=path.match(/^\/social\/u\/[a-f0-9]{40}/)![0];const url=new URL(profile+'/rss.xml',u.origin).href;return {slug:'rss-'+createHash('sha256').update(url).digest('hex').slice(0,14),name:u.hostname,handle:u.hostname,bio:'ownsfera',url,type:'rss'}}
  if(u.origin===own.origin){
   const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(?:rss\.xml|atom\.xml|feed\.json|index\.html)?)?\/?$/.exec(path);
   if(match){
    const id='u_'+match[1];
-   return {slug:'user-'+match[1],name:'SecondWatch author',handle:id,bio:'',url:baseUrl(id),type:'user'};
+   return {slug:'user-'+match[1],name:'ownsfera author',handle:id,bio:'',url:baseUrl(id),type:'user'};
   }
  }
  if(youtubeHost(host)){
@@ -567,7 +567,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:source.customName&&source.name!=='SecondWatch author'?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
+   return {...source,name:source.customName&&source.name!=='ownsfera author'?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
   const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
@@ -612,7 +612,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&rssCache.get(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed)throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
    const post=canonicalPost(input.post);const endpoint=commentEndpoint(post);const local=new URL(post).origin===origin();
    if(operation==='list'){const result=local?{comments:await listComments(post),policy:(await existingPublication(post)).policy}:await remoteJson(endpoint);if(input.limit!==undefined){const limit=Math.max(1,Math.min(100,Number(input.limit)||30));const offset=Math.max(0,Math.floor(Number(input.offset)||0));const total=result.comments.length;send(res,200,{...result,comments:result.comments.slice(offset,offset+limit),total,hasMore:offset+limit<total})}else send(res,200,result);return true}
-   if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'SecondWatch user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=input.anonymous===true||!!token;
+   if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'ownsfera user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=input.anonymous===true||!!token;
    if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...await changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token),policy:publication.policy})}else{const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
   }
   if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null});return true}
@@ -755,7 +755,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const target='u_'+source.url.match(/\/social\/u\/([a-f0-9]{40})\//)![1];
     if(target===id)throw Error('Cannot follow your own profile');
     const other=await load(target);
-    if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
+    if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
     source.name=other.profile.nick;source.handle=other.profile.nick;source.bio=other.profile.bio;
    }else if(source.type==='bluesky'){
     const feed=await blueskyItems(source,false);if(feed.error)throw Error(feed.error);
@@ -763,14 +763,14 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     await assertPublicUrl(source.url);
     const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);
    }
-   const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(requestedName==='SecondWatch author'||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
+   const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(requestedName==='ownsfera author'||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
   if(method==='POST'&&path==='follow'){
    const input=await body(req);const target=clean(input.userId,42);
    if(!validId(target)||target===id)throw Error('Invalid profile');
-   const other=await load(target);if(!other.posts.length&&other.profile.nick==='SecondWatch user')throw Error('Profile not found');
+   const other=await load(target);if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=100)throw Error('Too many followed sources');user.sources.push(source)},false);
    send(res,201,{source,stats:socialStats(id),targetStats:socialStats(target)});return true;

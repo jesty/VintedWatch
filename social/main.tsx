@@ -187,7 +187,7 @@ function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;o
    <div className="sw-row-between"><h2 id="sw-share-title">{t('Share post')}</h2><button className="sw-create-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <p className="sw-share-title">{post.title}</p>
    <div className="sw-share-destinations">
-    <button type="button" onClick={onSecondWatch}><img src="/icon.svg" width="23" height="23" alt=""/>SecondWatch</button>
+    <button type="button" onClick={onSecondWatch}><img src="/icon.svg" width="23" height="23" alt=""/>ownsfera</button>
     {shareDestinations(post).map(d=><a key={d.name} href={d.href} target="_blank" rel="noopener noreferrer">{d.name} ↗</a>)}
    </div>
    <label className="sw-share-copy-label">{t('Text and link')}<textarea ref={textBox} readOnly rows={3} value={shareText(post)}/></label>
@@ -665,7 +665,7 @@ function App(){
     <button className="sw-primary sw-publication-publish" disabled={working||previewBusy||(!!file&&!preparedFile)||(!title.trim()&&!content.trim()&&!file&&!link.trim()&&!(kind==='story'&&storyDesign.layers.some(l=>l.text.trim())))}>{working?t('Publishing…'):t('Publish')}</button>
    </form>}
    {state&&section==='follow'&&<form className="sw-form sw-card" onSubmit={e=>{e.preventDefault();if(!working)void followLink(url,sharedChoice?.url===url?sharedChoice.note:'',sourceName)}}>
-     <p className="sw-supported-intro">{t('Paste a feed, website, profile or Vinted search URL. SecondWatch will choose the right action.')}</p>
+     <p className="sw-supported-intro">{t('Paste a feed, website, profile or Vinted search URL. ownsfera will choose the right action.')}</p>
      <label>{t('Feed or search URL')}<input type="text" inputMode="url" required value={url} onChange={e=>{setUrl(e.target.value);setCandidates([]);setSharedChoice(null)}} placeholder="https://example.com"/></label>
      <p className="sw-hint">{t('Examples: Substack, Bluesky, Mastodon, YouTube, Spotify or Apple Podcasts show links, podcast RSS, or a website. Amazon Music podcasts need their original public RSS.')}</p>
      <label>{t('Display name (optional)')}<input value={sourceName} onChange={e=>setSourceName(e.target.value)} maxLength={100}/></label>
@@ -731,7 +731,7 @@ function App(){
   {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={commentButton} renderMenu={ownMenu}/>}
   {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
-  <footer className="sw-footer">{t('SecondWatch is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
+  <footer className="sw-footer">{t('ownsfera is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
  </div>;
 }
 const root=document.getElementById('social-root');

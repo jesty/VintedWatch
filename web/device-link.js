@@ -109,7 +109,7 @@
    location.assign('/social/devices');
   }catch(e){
    if(isDuplicateCredential(e)){
-    error('Questo dispositivo ha già una passkey SecondWatch sincronizzata. Non serve crearne un duplicato: scegli «Accedi con una passkey già disponibile».');
+    error('Questo dispositivo ha già una passkey ownsfera sincronizzata. Non serve crearne un duplicato: scegli «Accedi con una passkey già disponibile».');
     status.textContent='La passkey esistente deve appartenere all’account principale approvato.';
    }else{
     error(e?.message||'Unable to register passkey');
