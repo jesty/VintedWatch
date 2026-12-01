@@ -58,7 +58,7 @@ function estimatedFetchMinutes(url:string):number|null{
  if(scanCurrentUrl===canonicalSearchUrl(url))return 0;
  return nextCheck?Math.max(0,Math.ceil((Date.parse(nextCheck)-Date.now())/60000)):null;
 }
-function scan(trigger:'regular'|'priority'='regular'){if(SCAN_PAUSED||stopped)return;if(trigger==='regular')enqueueScan();else{for(const url of priorityScans)enqueueScan(url);priorityScans.clear()}}
+function queueNewSearch(){if(SCAN_PAUSED||stopped)return;for(const url of priorityScans)enqueueScan(url);priorityScans.clear()}
 let eventCursor=0;
 async function refreshWorker(){
  shared=await loadShared();const state=scannerStatus();const alive=!!state&&Date.now()-state.heartbeat<30000;
@@ -423,19 +423,18 @@ async function main(){ensureAuthConfig();
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
+   const alreadyKnown=shared.watches.some(w=>w.url===key);
    ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});shared=await loadShared();
-   json(res,201,{watch:subscription});priorityScans.add(key);void scan('priority');return;
+   json(res,201,{watch:subscription});if(!alreadyKnown){priorityScans.add(key);queueNewSearch()}return;
   }
   if(req.method==='PATCH'&&/^\/api\/watches\/[^/]+$/.test(url.pathname)){
    const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>80){json(res,400,{error:'Name must be 1–80 characters'});return}
    const sub=user.subscriptions.find(s=>s.id===url.pathname.slice('/api/watches/'.length));if(!sub){json(res,404,{error:'Search not found'});return}sub.name=input.name.trim();await saveUserOrdered(id);json(res,200,{watch:sub});return
   }
   if(req.method==='DELETE'&&url.pathname.startsWith('/api/watches/')){const before=user.subscriptions.length;user.subscriptions=user.subscriptions.filter(s=>s.id!==url.pathname.slice('/api/watches/'.length));if(before===user.subscriptions.length){json(res,404,{error:'Search not found'});return}await saveUserOrdered(id);json(res,200,{ok:true});schedule();return}
-  if(req.method==='POST'&&url.pathname==='/api/scan'){if(SCAN_PAUSED){json(res,409,{error:'Scanning is disabled in server configuration'});return}json(res,202,{ok:true});void scan();return}
-  if(req.method==='POST'&&url.pathname==='/api/cache/clear'){
-   // Shared cache belongs to all subscribers; clearing must never remove other users' data.
-   notices.set(id,[]);json(res,200,{ok:true,message:'A new shared scan has been scheduled; other users\' cache was preserved'});void scan();return
-  }
+  // Scraping is scheduled exclusively by the worker. Legacy manual triggers
+  // are intentionally unavailable, including cache clearing as a scan trigger.
+  if(req.method==='POST'&&['/api/scan','/api/cache/clear'].includes(url.pathname)){json(res,410,{error:'Manual scraping refresh is no longer available'});return}
   json(res,404,{error:'Not found'});
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
