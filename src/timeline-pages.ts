@@ -4,7 +4,7 @@ import {rankFeed,type FeedAlgorithm} from './feed-algorithm.js';
 type RankedEntry<I>={feed:{slug:string};item:I};
 type Entry={id:string;publishedAt:string};
 const TTL=10*60_000;
-const MAX_SNAPSHOTS=64;
+const MAX_SNAPSHOTS=16;
 const MAX_PER_OWNER=4;
 function tables(){
  const d=database();
