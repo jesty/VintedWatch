@@ -1,5 +1,5 @@
 import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm,stat} from 'node:fs/promises';
+import {readFile,mkdir,rm,stat,readdir} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
@@ -8,7 +8,7 @@ import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
 import {session,oauthStart,oauthFinish,logout,passkeySignIn,ensureAuthConfig,configuredProviders,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
 import {listSessions,renameSession,revokeSession} from './device-sessions.js';
-import {registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
+import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
@@ -21,6 +21,7 @@ import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.j
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {publicFile,handleSocial} from './social.js';
+import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
 import {uploadMedia,serveMedia} from './social-media.js';
 
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
@@ -28,6 +29,7 @@ const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SE
 const PORT=Number(process.env.PORT||3000);
 const HOST=process.env.HOST||process.env.VINTED_WATCH_HOST||(ON_RAILWAY?'0.0.0.0':'127.0.0.1');
 const GUEST=guestMode();
+let signupInProgress=false;
 const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
 const ENV_POLL_MS=Number(process.env.SCAN_INTERVAL_SECONDS??180)*1000;
 const ENV_BETWEEN_MS=Number(process.env.SCAN_DELAY_SECONDS??5)*1000;
@@ -136,7 +138,7 @@ function helpPage(template:string,identity:Identity|null,isHelp=false):string{
  const signedIn=Boolean(identity)||GUEST;
  const providers=configuredProviders();
  const signin=[
-  '<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>',
+  (GUEST||signupAllowed())?'<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>':'',
   '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
   '<a class="button secondary" href="/devices/add">📱 Add this device</a>',
   !isHelp&&(providers.google||providers.facebook)?'<a class="legacy-recovery-link" href="/auth/recover">Recover an existing account</a>':''
@@ -170,7 +172,7 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){const socialIds=(await readdir(join(ROOT,'social','users')).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})).filter(x=>/^u_[a-f0-9]{40}\.json$/.test(x)).map(x=>x.slice(0,-5));initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds])}if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});await enforceImageCacheLimit();
  const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const helpTemplate=await readFile(join(WEB_DIR,'help.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
@@ -216,8 +218,9 @@ async function main(){ensureAuthConfig();
    const note=sharedPostText(shared.params);
    if(target?.kind==='search'||target?.kind==='unsupported-vinted'||(!shared.file&&link)){redirect(res,'/social/follow?'+new URLSearchParams({add:target!.url,...(note?{note}:{})}).toString());return}
    if(shared.file){
-    const token=stashSharedFile(identity.id,shared.file);
-    redirect(res,'/social/create?'+new URLSearchParams({upload:token,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
+    const selected=defaultProfile(identity.id,identity.profileScope);
+    const token=stashSharedFile(selected,shared.file);
+    redirect(res,'/social/create?'+new URLSearchParams({upload:token,profile:selected,...(link?{url:link}:{}),...(note?{text:note}:{})}).toString());return;
    }
    redirect(res,'/social/create?'+new URLSearchParams({text:note}).toString());return;
   }
@@ -237,6 +240,7 @@ async function main(){ensureAuthConfig();
   if(!GUEST&&req.method==='GET'&&/^\/auth\/(google|facebook)\/callback$/.test(url.pathname)){
    await oauthFinish(url.pathname.split('/')[2] as 'google'|'facebook',req,res,url,async id=>{
     const existing=await listUserIds();
+    if(!isPrimaryAccount(id))return false;
     if(existing.includes(id)||(await listPasskeys(id)).length>0)return true;
     // Feed-only accounts may have data under social/users without an Auction record.
     try{const record=await stat(join(ROOT,'social','users',id+'.json'));return record.isFile()}
@@ -277,9 +281,11 @@ async function main(){ensureAuthConfig();
    const input=await body(req,256*1024);
    const pairId=String(input.id||''),secret=String(input.secret||'');
    const owner=linkRegistrationOwner(pairId,secret,false);
+   // Pending independent members may only enroll their first credential once.
    try{
     const credentialId=await verifyRegistration(owner,req,res,input.credential as RegistrationResponseJSON,typeof input.name==='string'?input.name:undefined);
     finishDeviceLink(pairId,secret);
+    finishFamilyPairing(owner.id);
     passkeySignIn(res,{...owner,credentialId},req);
     json(res,201,{ok:true});return;
    }catch(error){resetDeviceLink(pairId,secret);throw error}
@@ -300,20 +306,25 @@ async function main(){ensureAuthConfig();
    const pairId=String(input.id||''),secret=String(input.secret||'');
    const owner=linkRegistrationOwner(pairId,secret,false);
    const verified=await verifyAuthentication(req,res,input.credential as AuthenticationResponseJSON,owner.id);
+   if(owner.profileScope&&(!verified.profileScope||verified.profileScope.some(p=>!owner.profileScope!.includes(p))))throw Error('Existing passkey has broader access than approved');
    if(verified.id!==owner.id)throw Error('The passkey belongs to another account. No accounts or data were changed.');
    finishDeviceLink(pairId,secret);
+   finishFamilyPairing(owner.id);
    passkeySignIn(res,verified,req);
    json(res,200,{ok:true,alreadyRegistered:true});return;
   }
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(!signupAllowed()){json(res,403,{error:'Registration requires administrator approval'});return}
    json(res,200,await standaloneRegistrationOptions(res));return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/verify'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as RegistrationResponseJSON;
-   const verified=await finishStandaloneRegistration(req,res,credential);
+   if(!signupAllowed()||signupInProgress){json(res,403,{error:'Registration requires administrator approval'});return}
+   signupInProgress=true;
+   let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);claimFirstAccount(verified.id)}finally{signupInProgress=false}
    passkeySignIn(res,verified,req);
    json(res,201,{ok:true});return;
   }
@@ -343,20 +354,50 @@ async function main(){ensureAuthConfig();
    res.writeHead(200,{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'public, max-age=60, stale-while-revalidate=300',ETag:etag,'X-Content-Type-Options':'nosniff'});
    res.end(asset.content);return;
   }
-  const identity=GUEST?localIdentity():session(req,res);
+  const principal=GUEST?localIdentity():session(req,res);
+  // A profile is a request-scoped data identity, never an authentication identity.
+  const selected=req.headers['x-secondwatch-profile']||(url.pathname.startsWith('/api/images/')?url.searchParams.get('profile'):null);
+  let identity=principal;
+  if(!GUEST&&principal&&url.pathname.startsWith('/api/')&&!url.pathname.startsWith('/api/family')&&!url.pathname.startsWith('/api/devices')&&!url.pathname.startsWith('/api/passkeys')&&url.pathname!=='/api/logout'){
+   const active=typeof selected==='string'&&selected?selected:defaultProfile(principal.id,principal.profileScope);
+   if(!profileAllowed(principal.id,active,principal.profileScope)){json(res,403,{error:'Profile access denied'});return}
+   identity={...principal,id:active,name:profileName(principal.id,active,principal.name)};
+  }
+  if(!GUEST&&url.pathname.startsWith('/api/family')){
+   if(!principal){json(res,401,{error:'Sign in required'});return}
+   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(req.method==='GET'&&url.pathname==='/api/family'){json(res,200,familyView(principal.id,principal.profileScope));return}
+   if(req.method==='POST'){
+    if(principal.profileScope){json(res,403,{error:'Restricted passkey cannot manage accounts'});return}
+    const input=await body(req);
+    if(url.pathname==='/api/family/create')makeFamily(principal.id,input.name);
+    else if(url.pathname==='/api/family/profile')addOwnProfile(principal.id,input.name);
+    else if(url.pathname==='/api/family/invite')inviteMember(principal.id,input.name,input.role);
+    else if(url.pathname==='/api/family/leave')departFamily(principal.id);
+    else{json(res,404,{error:'Family endpoint not found'});return}
+    json(res,200,familyView(principal.id));return;
+   }
+   json(res,404,{error:'Family endpoint not found'});return;
+  }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/devices/approve'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
    const input=await body(req);
-   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),identity)});return;
+   if(identity.profileScope){json(res,403,{error:'Restricted passkey cannot approve devices'});return}
+   const target=pairingPrincipal(identity.id,input.target);
+   const scope=allowedProfileScope(target.id,input.profiles);
+   if(target.id!==identity.id&&scope)throw Error('New family members require an unrestricted personal credential');
+   json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target,profileScope:scope})});return;
   }
-  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings|devices)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/algorithm)?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname))){
    if(!identity){
     const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
    }
-   const boot=JSON.stringify(identity.id).replaceAll('<','\\u003c');
-   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_GUEST_MODE__=${GUEST};</script></head>`));
+   const requested=url.searchParams.get('profile');
+   const active=!GUEST&&requested&&profileAllowed(identity.id,requested,identity.profileScope)?requested:defaultProfile(identity.id,identity.profileScope);
+   const boot=JSON.stringify(active).replaceAll('<','\\u003c');
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};</script></head>`));
    return;
   }
   if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
@@ -399,6 +440,7 @@ async function main(){ensureAuthConfig();
   const id=identity.id;
   // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
   // authorize several laptops/phones while remaining a single credential.
+  if(!GUEST&&identity.profileScope&&(url.pathname.startsWith('/api/passkeys')||url.pathname.startsWith('/api/devices'))){json(res,403,{error:'Restricted passkey cannot manage devices'});return}
   if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
    json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
   }

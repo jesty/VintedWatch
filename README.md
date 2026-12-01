@@ -160,3 +160,6 @@ Do not create a new volume expecting Railway to migrate data from an old contain
 `web/icon.svg` is the canonical SecondWatch logo (white magnifying glass with clock hands, no star). The header, favicon and sign-in page use it. `/secondwatch-192.png` and `/secondwatch-512.png` are rendered as PNG from the same SVG at server startup using `@resvg/resvg-js`. The PWA manifest and Apple touch icon point at the new endpoints. After updating the PWA, an already installed home-screen shortcut may need to be removed and reinstalled to refresh its OS-managed icon.
 
 The repository and environment variable names remain unchanged intentionally, so existing saved searches, OAuth identities, volumes, localStorage and share targets continue to work after the rebrand.
+
+### Family and profiles
+Create a family explicitly from the menu. Each person has independent credentials and data; personal/work profiles can share a credential. Pair new devices with all or selected own profiles. New independent members require instance administrator authorization. Existing installations with one account automatically assign its administrator role; no setup token is required. See [docs/FAMILY_ACCOUNTS.md](docs/FAMILY_ACCOUNTS.md).

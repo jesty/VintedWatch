@@ -43,7 +43,7 @@ export function approveDeviceLink(id:string,owner:Identity){
  if(!pair||pair.state!=='pending'||pair.expires<=now())throw Error('QR code expired. Start a new request on the new device.');
  if(!/^u_[a-f0-9]{40}$/.test(owner.id))throw Error('Invalid account');
  if(pair.previousAccount===owner.id)throw Error('This device is already signed in to your account.');
- pair.owner={id:owner.id,name:owner.name,provider:'passkey'};
+ pair.owner={id:owner.id,name:owner.name,provider:'passkey',profileScope:owner.profileScope};
  pair.approvedAt=now();pair.state='approved';
  return {expiresAt:pair.approvedAt+ENROLL_TTL};
 }
