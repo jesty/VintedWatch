@@ -13,6 +13,8 @@ services:
     envVars:
       - key: SESSION_SECRET
         generateValue: true
+      - key: SETUP_TOKEN
+        generateValue: true
       - key: WATCH_DATA_DIR
         value: /data
       - key: HOST
