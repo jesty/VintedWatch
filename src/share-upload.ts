@@ -1,17 +1,24 @@
 /** Bounded one-time handoff of Android PWA shared files to the authenticated post editor. */
 import type {IncomingMessage} from 'node:http';
 import {randomUUID} from 'node:crypto';
+import {mkdtempSync,writeFileSync,readFileSync,unlinkSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+const staging=mkdtempSync(join(tmpdir(),'secondwatch-share-'));
+process.once('exit',()=>rmSync(staging,{recursive:true,force:true}));
 
 type Pending={owner:string;bytes:Buffer;name:string;type:string;created:number};
-const pending=new Map<string,Pending>();
+const pending=new Map<string,Omit<Pending,'bytes'>&{path:string}>();
+function remove(key:string){const entry=pending.get(key);if(entry){try{unlinkSync(entry.path)}catch{}pending.delete(key)}}
 const MAX_FILE=15_000_000;
 const MAX_REQUEST=16_500_000;
 const MIME=new Set(['image/jpeg','image/png','image/webp','image/gif','video/mp4','video/webm','application/pdf','text/plain','application/zip','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
 function cleanup(){
  const now=Date.now();
- for(const [key,value] of pending)if(now-value.created>10*60_000)pending.delete(key);
- while(pending.size>20)pending.delete(pending.keys().next().value!);
+ for(const [key,value] of pending)if(now-value.created>10*60_000)remove(key);
+ while(pending.size>=10)remove(pending.keys().next().value!);
 }
+setInterval(cleanup,60000).unref();
 export async function parseAndroidShare(req:IncomingMessage):Promise<{params:URLSearchParams;file?:{bytes:Buffer;name:string;type:string}}>{
  const contentType=String(req.headers['content-type']||'');
  if(!contentType.toLowerCase().startsWith('multipart/form-data;'))throw Error('Invalid shared file form');
@@ -42,7 +49,8 @@ export async function parseAndroidShare(req:IncomingMessage):Promise<{params:URL
 export function stashSharedFile(owner:string,file:{bytes:Buffer;name:string;type:string}):string{
  cleanup();
  const id=randomUUID();
- pending.set(id,{...file,owner,created:Date.now()});
+ const path=join(staging,id);writeFileSync(path,file.bytes,{mode:0o600,flag:'wx'});
+ pending.set(id,{path,name:file.name,type:file.type,owner,created:Date.now()});
  return id;
 }
 export function takeSharedFile(owner:string,id:string):Pending|null{
@@ -50,6 +58,5 @@ export function takeSharedFile(owner:string,id:string):Pending|null{
  if(!/^[a-f0-9-]{36}$/.test(id))return null;
  const file=pending.get(id);
  if(!file||file.owner!==owner)return null;
- pending.delete(id);
- return file;
+ try{return {...file,bytes:readFileSync(file.path)}}finally{remove(id)}
 }
