@@ -69,16 +69,17 @@
    if(!response.ok)throw Error(info.error||'Link expired');
    if(info.status==='approved'){
     clearInterval(interval);approved=true;code.hidden=true;timer.hidden=true;
-    status.textContent='Your existing device approved the request. Create a passkey on this new device.';
+    pair.expiresAt=info.expiresAt;
+    status.textContent='Dispositivo autorizzato. Hai 5 minuti per creare la passkey su questo telefono.';
     next.hidden=false;existing.hidden=false;start.hidden=true;
     if(info.existingAccount){
      alertBox.hidden=false;cancel.hidden=false;
-     next.textContent='I understand · Continue';
+     next.textContent='Ho capito · Continua';
     }else{
      // A signed-out device can still hold passkeys for a different account:
      // always explain that existing accounts and data cannot be merged.
      confirmed=false;
-     next.textContent='Review and create passkey';
+     next.textContent='Verifica e crea passkey';
     }
    }else if(info.status==='registering'){
     status.textContent='Passkey registration in progress on this device.';
@@ -113,7 +114,9 @@
     status.textContent='La passkey esistente deve appartenere all’account principale approvato.';
    }else{
     error(e?.message||'Unable to register passkey');
-    status.textContent='Registrazione non completata. Puoi provare l’accesso con una passkey esistente oppure generare un nuovo QR.';
+    status.textContent='Registrazione non completata. Puoi riprovare con la stessa autorizzazione entro 5 minuti, oppure generare un nuovo QR.';
+    if(e?.name==='NotAllowedError')error('Il browser o il gestore delle passkey ha interrotto la creazione. Verifica il blocco schermo e il gestore delle passkey. Se usi Ecosia o un altro browser alternativo, prova Chrome aggiornato direttamente, non in navigazione privata. Se cambi browser, genera un nuovo QR.');
+    else if(e?.name==='NotSupportedError'||e?.name==='SecurityError')error('Il browser non supporta questa operazione con le passkey. Prova Chrome aggiornato e genera un nuovo QR.');
    }
   }finally{registering=false;next.disabled=false;existing.disabled=false;start.hidden=false;start.disabled=false}
  }
