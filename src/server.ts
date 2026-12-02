@@ -377,7 +377,7 @@ async function main(){ensureAuthConfig();
    json(res,200,{ok:true,...approveDeviceLink(String(input.id||''),{...identity,...target,profileScope:scope})});return;
   }
   if(['/social/settings/health','/social/settings/system'].includes(url.pathname)&&!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
-  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising|health|system|blacklist))?|devices|family)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
+  if(req.method==='GET'&&(url.pathname==='/social'||url.pathname==='/social/'||/^\/social\/(me|create|follow|settings(?:\/(?:algorithm|advertising|health|system|blacklist))?|devices|family|bookmarks)$/.test(url.pathname)||/^\/social\/f\/[a-z0-9-]{1,100}$/.test(url.pathname)||/^\/social\/post\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(url.pathname))){
    if(!identity){
     const shared=url.pathname==='/social/follow'?getSharedWebLink(new URLSearchParams({url:url.searchParams.get('add')||''})):null;
     redirect(res,shared?'/?feedShare='+encodeURIComponent(shared):'/');return;
@@ -400,7 +400,7 @@ async function main(){ensureAuthConfig();
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
    let auctions:ReturnType<typeof auctionFeeds>=[];
-   if(req.method==='GET'&&url.pathname==='/api/social/state'){
+   if(req.method==='GET'&&url.pathname==='/api/social/state'||req.method==='POST'&&url.pathname==='/api/social/bookmarks'){
     let account=users.get(identity.id);if(!account){account=await loadUser(identity.id);users.set(identity.id,account)}
     auctions=auctionFeeds(userWatches(account,shared).filter(w=>!urlBlocked(identity!.id,w.url)));
    }
