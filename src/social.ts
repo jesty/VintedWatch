@@ -7,7 +7,8 @@ import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
-import {withArticleImages,articleImage} from './rss-article-images.js';
+import {withArticleImages} from './rss-article-images.js';
+import {linkPreview} from './link-preview.js';
 /**
  * ownsfera Social: multi-user microblogging + external RSS/Atom reader.
  * Personal feeds and public profile HTML are materialized on write, not generated per request.
@@ -807,34 +808,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const input=await body(req);
    const target=clean(input.url,2048);
    if(urlBlocked(id,target))throw Error('URL blocked by blacklist');
-   await assertPublicUrl(target);
-   const u=new URL(target);
-   let title='',description='',image='';
-   try{
-    const html=await readHttp(target,500_000);
-    const tags=html.match(/<meta\b[^>]*>/gi)||[];
-    const attr=(tag:string,key:string)=>{
-     const v=new RegExp('(?:^|\\s)'+key+'\\s*=\\s*(?:"([^"]*)"|\\x27([^\\x27]*)\\x27|([^\\s>]+))','i').exec(tag);
-     return v?.[1]||v?.[2]||v?.[3]||'';
-    };
-    for(const tag of tags){
-     const key=(attr(tag,'property')||attr(tag,'name')).toLowerCase();
-     const value=decodeHtmlEntities(attr(tag,'content')).trim();
-     if(key==='og:title'&&!title)title=clean(value,180);
-     if(key==='og:description'&&!description)description=clean(value,500);
-     
-    }
-    image=articleImage(html,target)||'';
-    if(!title)title=clean(decodeHtmlEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]||'').replace(/<[^>]+>/g,''),180);
-   }catch{}
-   if(image){
-    try{
-     const thumb=new URL(image,target);
-     if(!['http:','https:'].includes(thumb.protocol)||thumb.username||thumb.password)image='';
-     else image=thumb.href;
-    }catch{image=''}
-   }
-   send(res,200,{url:target,title:title||u.hostname,description,image,host:u.hostname});return true;
+   const preview=await linkPreview(target);
+   send(res,200,{...preview,image:preview.image&&!urlBlocked(id,preview.image)?preview.image:''});return true;
   }
   if(method==='POST'&&path==='discover'){
    const input=await body(req);
