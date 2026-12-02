@@ -2,7 +2,10 @@ import {safeHttp,publicURL} from './safe-http.js';
 import {articleImage} from './rss-article-images.js';
 import {ByteLru,WorkGate} from './performance.js';
 
-export type LinkPreview={url:string;title:string;description:string;image:string;host:string};
+export type Quote={author:string;authorUrl:string;avatar:string;publishedAt:string;kind:'post'|'story';ageRating?:13|16|18;adv?:boolean;aiGenerated?:boolean};
+export function publicationReference(raw:string){try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.search||u.hash)return null;const m=/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})$/.exec(u.pathname);return m?{owner:'u_'+m[1],id:m[2],origin:u.origin}:null}catch{return null}}
+
+export type LinkPreview={quote?:Quote;url:string;title:string;description:string;image:string;host:string};
 type Cached={preview:LinkPreview;expires:number};
 const cache=new ByteLru<Cached>(8_000_000,2000,86400_000);
 const pending=new Map<string,Promise<LinkPreview>>();
@@ -37,6 +40,14 @@ export function extractPreview(html:string,base:string){
  description=text(values.get('og:description')||values.get('twitter:description')||values.get('description'),500);
  return {title,description,image:articleImage(html,base)||''};
 }
+export function quoteFromOEmbed(data:unknown,target:string):Quote|undefined{
+ if(!publicationReference(target)||!data||typeof data!=='object')return;
+ const v=data as Record<string,unknown>,ref=publicationReference(target)!;
+ if(v.provider_name!=='ownsfera'||v._ownsfera_publication!==true||v.version!=='1.0'||typeof v.author_url!=='string')return;
+ const authorUrl=urlOf(v.author_url,target);if(authorUrl!==ref.origin+'/social/u/'+ref.owner.slice(2)+'/')return;
+ const ageRating=v._ownsfera_age===13||v._ownsfera_age===16||v._ownsfera_age===18?v._ownsfera_age:undefined;
+ return {author:text(v.author_name,100)||'ownsfera',authorUrl,avatar:urlOf(v._ownsfera_avatar,target),publishedAt:text(v._ownsfera_published,50),kind:v._ownsfera_kind==='story'?'story':'post',ageRating,adv:v._ownsfera_adv===true,aiGenerated:v._ownsfera_ai===true};
+}
 export function mergeOEmbed(preview:{title:string;description:string;image:string},data:unknown,base:string){
  if(!data||typeof data!=='object'||Array.isArray(data))return preview;
  const v=data as Record<string,unknown>;
@@ -45,7 +56,7 @@ export function mergeOEmbed(preview:{title:string;description:string;image:strin
 }
 async function retrieve(target:string):Promise<LinkPreview>{
  const host=new URL(target).hostname;
- let result={title:'',description:'',image:''},endpoint='',base=target;
+ let result={title:'',description:'',image:''},endpoint='',base=target;let quote:Quote|undefined;const publication=publicationReference(target);
  try{
   const page=await safeHttp(target,{headers:{...headers,Accept:'text/html,application/xhtml+xml'},timeoutMs:5000,maxBytes:500_000,prefixOnly:true});
   base=page.url;
@@ -53,17 +64,18 @@ async function retrieve(target:string):Promise<LinkPreview>{
    const html=page.body.toString('utf8');result=extractPreview(html,base);endpoint=discoverOEmbed(html,base);
   }
  }catch{}
- if(!result.image||!result.title){
+ if(publication||!result.image||!result.title){
   try{
-   endpoint=endpoint||providerOEmbed(base);
+   endpoint=publication?target+'/oembed':endpoint||providerOEmbed(base);
    if(endpoint){
     const response=await safeHttp(endpoint,{headers:{...headers,Accept:'application/json'},timeoutMs:4000,maxBytes:128_000,redirects:2});
-    const data=JSON.parse(response.body.toString('utf8'));result=mergeOEmbed(result,data,response.url);
+    const data=JSON.parse(response.body.toString('utf8'));if(publication){quote=quoteFromOEmbed(data,target);if(!quote)throw Error('Invalid publication metadata');result=mergeOEmbed({title:'',description:'',image:''},data,response.url)}else result=mergeOEmbed(result,data,response.url);
    }
   }catch{}
  }
- const preview={url:target,host,title:result.title||host,description:result.description,image:result.image};
- cache.set(target,{preview,expires:Date.now()+(result.image?86400_000:result.title?3600_000:10*60_000)});
+ if(publication&&!quote)return {url:target,host,title:host,description:'',image:''};
+ const preview={url:target,host,title:result.title||host,description:result.description,image:result.image,quote};
+ cache.set(target,{preview,expires:Date.now()+(quote?5*60_000:result.image?86400_000:result.title?3600_000:10*60_000)});
  return preview;
 }
 export async function linkPreview(raw:string):Promise<LinkPreview>{
