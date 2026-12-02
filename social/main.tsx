@@ -181,8 +181,9 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
 function ShareButton({onClick}:{onClick:()=>void}){
  return <button type="button" className="sw-share-button" onClick={onClick} aria-label={t('Share')}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>{t('Share')}</button>
 }
-function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;onSecondWatch:()=>void}){
- const [copied,setCopied]=useState(false);
+function ShareDialog({post,close,onCreate}:{post:SharePost;close:()=>void;onCreate:(kind:'post'|'story')=>void}){
+ const [copied,setCopied]=useState(false),[showAll,setShowAll]=useState(false),[sharing,setSharing]=useState(false);
+ const seeAll=async()=>{if(sharing)return;if(typeof navigator.share==='function'){setSharing(true);try{await navigator.share({title:post.title,text:post.title,url:post.url});close();return}catch(e){if((e as Error).name==='AbortError')return}finally{setSharing(false)}}setShowAll(true)};
  const textBox=useRef<HTMLTextAreaElement>(null);
  const dialog=useRef<HTMLDivElement>(null);
  useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.focus();return ()=>previous?.focus()},[]);
@@ -191,8 +192,13 @@ function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;o
   <div ref={dialog} tabIndex={-1} className="sw-create-dialog sw-share-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-share-title" onKeyDown={e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const elements=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button,a[href],textarea')||[]);if(e.shiftKey&&document.activeElement===elements[0]){e.preventDefault();elements.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===elements.at(-1)){e.preventDefault();elements[0]?.focus()}}}}>
    <div className="sw-row-between"><h2 id="sw-share-title">{t('Share post')}</h2><button className="sw-create-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <p className="sw-share-title">{post.title}</p>
+   {!showAll?<div className="sw-share-choices">
+    <button type="button" className="sw-create-option" onClick={()=>onCreate('post')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 3l5 5M10 14l-1 1 1-5L18 2l4 4-8 8z"/></svg></span><strong>{t('Create a post')}</strong></button>
+    <button type="button" className="sw-create-option" onClick={()=>onCreate('story')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M8 5h8M8 19h8"/><circle cx="12" cy="11" r="2"/></svg></span><strong>{t('Create a story')}</strong></button>
+    <button type="button" className="sw-create-option" disabled={sharing} onClick={()=>void seeAll()}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg></span><strong>{t('See all')}</strong></button>
+   </div>:<>
+   <button type="button" className="sw-secondary" onClick={()=>setShowAll(false)}>{t('Back')}</button>
    <div className="sw-share-destinations">
-    <button type="button" onClick={onSecondWatch}><img src="/icon.svg" width="23" height="23" alt=""/>ownsfera</button>
     {shareDestinations(post).map(d=><a key={d.name} href={d.href} target="_blank" rel="noopener noreferrer">{d.name} ↗</a>)}
    </div>
    <label className="sw-share-copy-label">{t('Text and link')}<textarea ref={textBox} readOnly rows={3} value={shareText(post)}/></label>
@@ -201,6 +207,7 @@ function ShareDialog({post,close,onSecondWatch}:{post:SharePost;close:()=>void;o
    <p className="sw-hint">{t('For Instagram and TikTok, copy the text and link, then create a post in the platform. Media uploads may be required.')}</p>
    <div className="sw-share-destinations"><a href="https://www.tiktok.com/upload" target="_blank" rel="noopener noreferrer">TikTok ↗</a><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div>
    {post.image&&<a href={post.image} target="_blank" rel="noopener noreferrer">{t('Open original media')} ↗</a>}
+   </>}
   </div>
  </div>;
 }
@@ -415,13 +422,9 @@ function App(){
  const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
   const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
   const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image&&!entry.image.startsWith('/api/images/')?shareUrl(entry.image,location.origin):null};
-  const mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  if(mobile&&typeof navigator.share==='function'){
-   try{await navigator.share({title:post.title,text:post.title,url:post.url});return}catch(e){if((e as Error).name==='AbortError')return}
-  }
   setSharePost(post);
  };
- const shareOnSecondWatch=(post:SharePost)=>{setSharePost(null);setKind('post');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);nav('/social/create')};
+ const shareOnSecondWatch=(post:SharePost,kind:'post'|'story')=>{setSharePost(null);setKind(kind);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle(post.title.slice(0,120));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);setError('');nav('/social/create')};
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
  useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
  const clearPrivateCache=()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('secondwatch-social-preview-'))localStorage.removeItem(key)}catch{}};
@@ -758,7 +761,7 @@ function App(){
      <button className="sw-create-option" onClick={()=>{setCreatePicker(false);setShowScanner(true)}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 11h3v3H8zM15 11h2v2h-2zM15 16h2"/></svg></span><span><strong>{t('Scan QR code')}</strong><small>{t('Follow a link using your camera')}</small></span></button>
     </div>
    </div>}
-  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
+  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onCreate={kind=>shareOnSecondWatch(sharePost,kind)}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={(feed,item,onOpen)=><>{reactionButton(feed,item,onOpen)}{commentButton(feed,item)}</>} renderMenu={ownMenu}/>}
   {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
   <footer className="sw-footer">{t('ownsfera is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>

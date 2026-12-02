@@ -370,3 +370,5 @@
 /* Keep the settings menu inside the visible mobile viewport, including landscape. */
 .sw-globalmenu-main{max-height:calc(100vh - 80px);max-height:calc(100dvh - 80px);overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;align-content:start;scroll-padding-block:12px;padding-bottom:max(12px,env(safe-area-inset-bottom));touch-action:pan-y}
 .sw-globalmenu-main>*{min-height:max-content;flex-shrink:0}
+
+.sw-share-choices{display:grid;gap:8px;margin-top:12px}.sw-share-choices .sw-create-option{width:100%;text-align:left;color:var(--ink);background:var(--paper);border:1px solid var(--stroke);border-radius:12px}.sw-share-choices .sw-create-option:disabled{opacity:.6}
