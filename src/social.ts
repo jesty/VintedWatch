@@ -97,8 +97,8 @@ const validMedia=(v:unknown)=>{const s=clean(v,2048);if(!s)return null;try{const
 async function readHttp(url:string,maxBytes=1_500_000):Promise<string>{return rssGate.run(async()=> (await safeHttp(url,{maxBytes,headers:{Accept:'application/rss+xml,application/atom+xml,application/xml,text/xml;q=0.9,*/*;q=0.2','User-Agent':'SecondWatch/1.0 RSS reader'}})).body.toString('utf8'))}
 const arr=(v:any):any[]=>v==null?[]:Array.isArray(v)?v:[v];
 const val=(v:any):string=>v==null?'':typeof v==='object'?(typeof v['#text']==='string'?v['#text']:typeof v['@_href']==='string'?v['@_href']:''):String(v);
-const htmlEntities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',euro:'€',laquo:'«',raquo:'»'};
-function decodeHtmlEntities(value:string):string{
+const htmlEntities:Record<string,string>={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…',euro:'€',laquo:'«',raquo:'»',aacute:'á',Aacute:'Á',agrave:'à',Agrave:'À',eacute:'é',Eacute:'É',egrave:'è',Egrave:'È',igrave:'ì',Igrave:'Ì',ograve:'ò',Ograve:'Ò',ugrave:'ù',Ugrave:'Ù',uuml:'ü',Uuml:'Ü',ouml:'ö',Ouml:'Ö',auml:'ä',Auml:'Ä',ccedil:'ç',Ccedil:'Ç',ntilde:'ñ',Ntilde:'Ñ',copy:'©',reg:'®',trade:'™',middot:'·',bull:'•',times:'×',divide:'÷',deg:'°',pound:'£',cent:'¢',yen:'¥'};
+export function decodeHtmlEntities(value:string):string{
  // RSS text can contain HTML entities escaped twice (e.g. &amp;#8217;).
  // Decode a bounded number of passes to support both layers safely.
  let text=value;
@@ -109,7 +109,7 @@ function decodeHtmlEntities(value:string):string{
     const point=Number.parseInt(entity.slice(hex?2:1),hex?16:10);
     return point>0&&point<=0x10ffff&&!(point>=0xd800&&point<=0xdfff)?String.fromCodePoint(point):match;
    }
-   return htmlEntities[entity.toLowerCase()]??match;
+   return Object.hasOwn(htmlEntities,entity)?htmlEntities[entity]:Object.hasOwn(htmlEntities,entity.toLowerCase())?htmlEntities[entity.toLowerCase()]:match;
   });
   if(decoded===text)break;
   text=decoded;
@@ -556,8 +556,9 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  if(!out.size)throw Error('No RSS or Atom feeds found on this page');
  return [...out].map(([url,name])=>({url,name}));
 }
+function normalizeRssSource(source:Source):Source{return source.type==='rss'?{...source,name:decodeHtmlEntities(source.name),handle:decodeHtmlEntities(source.handle),bio:decodeHtmlEntities(source.bio)}:source}
 async function feedsFor(user:SocialUser):Promise<Feed[]>{
- const sources=user.sources;
+ const sources=user.sources.map(normalizeRssSource);
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
  return Promise.all(unique.map(async source=>{try{
   if(source.type==='bluesky'){
@@ -643,7 +644,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     else throw error;
    }
    const user=await load(id,identity);const feeds=await feedsFor(user);
-   const resolvedSources=user.sources.map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
+   const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const all=[personal,...feeds,...auctions];
    if(storageReady()&&url.searchParams.get('paged')==='1'){
@@ -764,6 +765,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);
    }
    const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(requestedName==='SecondWatch author'||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
+   Object.assign(source,normalizeRssSource(source));
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
    send(res,201,{source});return true;
   }
