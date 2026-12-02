@@ -111,3 +111,9 @@ test('mobile install invitation is shared without prompting installed apps',asyn
 test('Help omits direct follow and legacy recovery action links',async()=>{const html=await help();assert.doesNotMatch(html,/href="\/social\/follow"/);const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');assert.match(server,/!isHelp&&\(providers.google\|\|providers.facebook\)/);});
 
 test("Vinted brand icon appears in both public templates",async()=>{for(const html of [await home(),await help()])assert.match(html,/aria-label="Vinted logo"/);});
+
+test('public pages and Hetzner setup use the canonical repository and contribution links',async()=>{
+ for(const path of ['../site/index.html','../site/help.html','../web/help.html','../web/home.html','../deploy/hetzner/cloud-init.yaml']){const html=await readFile(new URL(path,import.meta.url),'utf8');assert.doesNotMatch(html,/jesty(?:\\/|%2F|\\.github\\.io\\/)VintedWatch/i)}
+ const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.match(landing,/id="contribute"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera\\/issues"/);
+ const login=await home();assert.match(login,/href="https:\\/\\/ownsfera\\.com\\/"/);
+});
