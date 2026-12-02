@@ -9,6 +9,6 @@ const a='u_'+'a'.repeat(40),b='u_'+'b'.repeat(40);
 test('ambiguous legacy inventory never grants arbitrary administrator privileges',()=>{
  store.initializeFamilies([a,b]);assert.equal(store.signupAllowed(),false);
  for(const id of [a,b]){assert.equal(store.familyView(id).instanceAdmin,false);assert.equal(store.profileAllowed(id,id),true);assert.throws(()=>store.claimFirstAccount(id));}
- store.makeFamily(a,'Family');assert.throws(()=>store.inviteMember(a,'New member','adult'));
+ store.makeFamily(a,'Family');assert.throws(()=>store.inviteMember(a,'New member','adult','1990-01-01'));
 });
 test.after(()=>rmSync(dir,{recursive:true,force:true}));
