@@ -279,6 +279,8 @@ function App(){
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
  const [menu,setMenu]=useState(false);
+ const globalMenuRef=useRef<HTMLElement>(null);
+ useEffect(()=>{if(!menu)return;const element=globalMenuRef.current;if(!element)return;const viewport=window.visualViewport;const resize=()=>{const bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight);element.style.maxHeight=Math.max(0,bottom-element.getBoundingClientRect().top-12)+'px'};resize();window.addEventListener('resize',resize);viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);return()=>{window.removeEventListener('resize',resize);viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize)}},[menu]);
  const [commentTarget,setCommentTarget]=useState<CommentTarget|null>(null);
  const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
  const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
@@ -612,7 +614,7 @@ function App(){
     <input ref={quickVideoInput} className="sw-file-hidden" type="file" accept="video/mp4,video/webm" capture="environment" onChange={e=>{const v=e.target.files?.[0];e.target.value='';if(v){setKind('story');setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(v);nav('/social/create')}}}/>
     {cameraPicker&&<div className="sw-camera-picker"><button type="button" onClick={()=>{setCameraPicker(false);quickCameraInput.current?.click()}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z"/><circle cx="12" cy="13" r="3.5"/></svg></span><strong>{t('Take a photo')}</strong></button><button type="button" onClick={()=>{setCameraPicker(false);quickVideoInput.current?.click()}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="m16 10 6-4v12l-6-4"/></svg></span><strong>{t('Record video')}</strong></button></div>}
     <div className="sw-menuholder"><button className="sw-icon-btn" aria-expanded={menu} aria-label={t('Open settings menu')} onClick={()=>setMenu(!menu)}><svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
-    {menu&&<nav className="sw-globalmenu">
+    {menu&&<nav ref={globalMenuRef} className="sw-globalmenu sw-globalmenu-main" aria-label={t('Open settings menu')}>
      {ownProfiles.length>1&&<label className="sw-menu-lang">{t('Current profile')}<select value={window.__VW_ACCOUNT_ID__} onChange={e=>location.assign('/social?profile='+encodeURIComponent(e.target.value))}>{ownProfiles.map(p=><option key={p.id} value={p.id}>{t(p.name)}</option>)}</select></label>}
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      {!window.__VW_GUEST_MODE__&&<button onClick={()=>nav('/social/family')}>{t('Family and profiles')}</button>}
