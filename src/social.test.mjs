@@ -162,3 +162,17 @@ test('article image fallback prefers Open Graph, resolves relative URLs and reje
 test('article image fallback reads NewsArticle JSON-LD',()=>{
  assert.equal(articleImage('<script type="application/ld+json">{"@graph":[{"@type":"NewsArticle","image":[{"url":"/hero.jpg"}]}]}</script>','https://news.example/story'),'https://news.example/hero.jpg');
 });
+
+const {peerTubeChannelFeed,peerTubeEmbed}=await import('./peertube.ts');
+test('PeerTube channel feed and safe embedded video metadata',()=>{
+ const feed=peerTubeChannelFeed('https://video.example/video-channels/creator/videos');
+ assert.equal(feed,'https://video.example/feeds/videos.xml?videoChannelName=creator');
+ const id='52a10666-3a18-4e73-93da-e8d3c12c305a';
+ const link='https://video.example/w/'+id;
+ const embed='https://video.example/videos/embed/'+id;
+ assert.equal(peerTubeEmbed('/videos/embed/'+id,link),embed);
+ assert.equal(peerTubeEmbed('https://other.example/videos/embed/'+id,link),null);
+ assert.equal(peerTubeEmbed('https://video.example/login',link),null);
+ const item=parseFeed('<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item><title>Video</title><link>'+link+'</link><media:thumbnail url="/thumb.jpg"/><media:embed url="/videos/embed/'+id+'"/><media:rating>adult</media:rating></item></channel></rss>',feed)[0];
+ assert.equal(item.image,'https://video.example/thumb.jpg');assert.equal(item.embedUrl,embed);assert.equal(item.ageRating,18);
+});

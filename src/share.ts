@@ -1,3 +1,4 @@
+import {peerTubeFeed} from './peertube.js';
 import {normalizeSearchUrl} from './urls.js';
 
 // A platform share may supply the URL in `url`, `text`, or even `title`.
@@ -62,7 +63,7 @@ export function obviousFeedLink(raw:string):boolean{
 export const isExplicitFeedLink=(raw:string):boolean=>{
  try{
   const u=new URL(raw),h=u.hostname.toLowerCase(),p=u.pathname.toLowerCase();
-  return h==='bsky.app'||h.endsWith('.substack.com')||h==='podcasts.apple.com'
+  return peerTubeFeed(raw)||h==='bsky.app'||h.endsWith('.substack.com')||h==='podcasts.apple.com'
    ||(h==='open.spotify.com'&&p.startsWith('/show/'))
    ||(['youtube.com','www.youtube.com','m.youtube.com'].includes(h)&&/^\/(?:@|channel\/|user\/|c\/)/.test(p))
    ||/\/(?:rss(?:\.xml)?|atom(?:\.xml)?|feed(?:\.xml|\.json)?)\/?$/.test(p)

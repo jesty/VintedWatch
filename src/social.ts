@@ -1,3 +1,4 @@
+import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
 import {profileAge,urlBlocked,blacklistFor} from './family-store.js';
 import {ageAllowed} from './age-rating.js';
@@ -31,7 +32,7 @@ type AgeRating=13|16|18;
 type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
-type Item={ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Item={embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
@@ -147,13 +148,14 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   const candidates=arr(v.link);
   const link=val(candidates.find(x=>x?.['@_rel']==='alternate')||candidates.find(x=>x?.['@_href'])||v.link)||val(v.guid)||'';
   const image=feedImage(v,validMedia(link)||'',feedUrl);
+  const embedUrl=peerTubeFeed(feedUrl)?peerTubeEmbed(val(arr(v['media:embed'])[0]?.['@_url']),link)||undefined:undefined;
   const date=val(v.pubDate)||val(v.published)||val(v.updated);
   const ts=Date.parse(date);
   let commentsUrl:string|undefined,commentFeed:string|undefined,commentCount:number|undefined,type:Item['type'];
   try{const endpoint=commentEndpoint(link);if(val(v['secondwatch:comments'])===endpoint||new URL(feedUrl).origin===new URL(link).origin&&/^\/social\/u\/[a-f0-9]{40}\/(rss\.xml|atom\.xml)$/.test(new URL(feedUrl).pathname)){commentsUrl=endpoint;type=arr(v.category).some(c=>val(c)==='story'||c?.['@_term']==='story')?'story':'post'}}catch{}
   const rawCount=val(v['slash:comments']||v['thr:total']);if(/^\d+$/.test(rawCount)&&Number.isSafeInteger(Number(rawCount)))commentCount=Number(rawCount);
   try{const raw=val(v['wfw:commentRss'])||val(arr(v.link).find(x=>x?.['@_rel']==='replies'&&/xml/.test(x?.['@_type']||'')));if(raw)commentFeed=validMedia(new URL(raw,feedUrl||link).href)||undefined}catch{}
-  return {ageRating:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
+  return {embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
 async function externalItems(source:Source,background=true):Promise<FetchResult>{
@@ -507,6 +509,8 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  // A news homepage is a publication to follow, even when it lacks autodiscovery
  // headers or blocks fetches of its main page.
  const site=new URL(input);
+ const peerFeed=peerTubeChannelFeed(input);
+ if(peerFeed){const xml=await readHttp(peerFeed);parseFeed(xml,peerFeed);return [{url:peerFeed,name:decodeURIComponent(site.pathname.split('/')[2])}];}
  if(['repubblica.it','www.repubblica.it'].includes(site.hostname.toLowerCase())&&['/','/index.html'].includes(site.pathname)){
   return [{url:'https://www.repubblica.it/rss/homepage/rss2.0.xml',name:'la Repubblica · Homepage'}];
  }
@@ -616,8 +620,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
      const user=await load(id,identity);
      const local=typeof input.url==='string'?validMedia(input.url):null;
      const m=local&&new URL(local).origin===origin()?/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})$/.exec(new URL(local).pathname):null;
-     if(m){const owner='u_'+m[1],author=await load(owner);const item=postItems(owner,author).find(i=>i.id===m[2]);if(item&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:baseUrl(owner),sourceName:author.profile.nick,ageRating:item.ageRating,image:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id}}
-     else{const feeds=await feedsFor(user,id);const feed=[...feeds,...auctions].find(f=>f.slug===input.feedSlug);const item=feed?.items.flatMap(i=>('slides' in i&&Array.isArray(i.slides)?[i,...i.slides]:[i])).find(i=>i.id===input.itemId&&i.link===input.url) as Item|undefined;if(feed&&item&&validMedia(item.link)&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:feed.url,sourceName:feed.name,ageRating:item.ageRating,image:item.image?.startsWith('/api/images/')?null:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id,feedSlug:feed.slug}}
+     if(m){const owner='u_'+m[1],author=await load(owner);const item=postItems(owner,author).find(i=>i.id===m[2]);if(item&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:baseUrl(owner),sourceName:author.profile.nick,ageRating:item.ageRating,image:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id}}
+     else{const feeds=await feedsFor(user,id);const feed=[...feeds,...auctions].find(f=>f.slug===input.feedSlug);const item=feed?.items.flatMap(i=>('slides' in i&&Array.isArray(i.slides)?[i,...i.slides]:[i])).find(i=>i.id===input.itemId&&i.link===input.url) as Item|undefined;if(feed&&item&&validMedia(item.link)&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:feed.url,sourceName:feed.name,ageRating:item.ageRating,image:item.image?.startsWith('/api/images/')?null:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id,feedSlug:feed.slug}}
     }
     if(!value||urlBlocked(id,value.url,value.sourceUrl,value.externalUrl,value.image)){send(res,404,{error:'Content unavailable'});return true}
     send(res,201,{bookmark:saveBookmark(id,value)});return true;
@@ -630,7 +634,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{if(storageReady())putRecord('settings','adsense-settings',next);else await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
   }
   if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
-   const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item||!ageAllowed(profileAge(id),item)||urlBlocked(id,item.link,item.externalUrl,item.image,...(item.images||[]))){send(res,404,{error:'Post not found'});return true}
+   const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item||!ageAllowed(profileAge(id),item)||urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))){send(res,404,{error:'Post not found'});return true}
    send(res,200,{item,profile:user.profile,owner,adHtml:adMarkup(adProfiles.get(owner)?.posts.get(pid))});return true
   }
   if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
@@ -685,7 +689,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user,id);
    const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
-   const age=profileAge(id);const all=[personal,...feeds,...auctions].filter(f=>!urlBlocked(id,f.url)).map(f=>({...f,items:f.items.filter(raw=>{const item:Item=raw;return ageAllowed(age,item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,...(item.images||[]))})}));
+   const age=profileAge(id);const all=[personal,...feeds,...auctions].filter(f=>!urlBlocked(id,f.url)).map(f=>({...f,items:f.items.filter(raw=>{const item:Item=raw;return ageAllowed(age,item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))})}));
    if(storageReady()&&url.searchParams.get('paged')==='1'){
     const slug=url.searchParams.get('feed')||'',showFeeds=url.searchParams.get('feeds')!=='0',showAuctions=url.searchParams.get('auctions')!=='0';
     const scope=JSON.stringify([slug,showFeeds,showAuctions,age,blacklistFor(id)]);
