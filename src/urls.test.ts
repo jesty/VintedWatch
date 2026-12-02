@@ -80,3 +80,18 @@ test('book language filters survive canonicalization without merging distinct se
  assert.notEqual(canonicalSearchUrl(raw),canonicalSearchUrl(raw.replace('&language_book_ids%5B%5D=6439','')));
  assert.equal(canonicalSearchUrl(raw),canonicalSearchUrl(raw.replace('language_book_ids%5B%5D','language_book_ids')));
 });
+
+test('future filters and image search identifiers are preserved automatically',()=>{
+ const raw='https://www.vinted.it/catalog?future_filter[]=A&future_filter[]=B&future_flag=0&search_by_image_uuid=AbC&unknown=+Exact+&page=2&utm_source=x&fbclid=x&time=1&search_id=3&order=price_low_to_high';
+ const canonical=canonicalSearchUrl(raw),p=new URL(canonical).searchParams;
+ assert.deepEqual(p.getAll('future_filter[]'),['A','B']);
+ assert.equal(p.get('future_flag'),'0');assert.equal(p.get('search_by_image_uuid'),'AbC');assert.equal(p.get('unknown'),' Exact ');
+ for(const key of ['page','utm_source','fbclid','time','search_id'])assert.equal(p.has(key),false);
+ assert.equal(p.get('order'),'newest_first');assert.equal(canonicalSearchUrl(canonical),canonical);
+ assert.notEqual(canonical,canonicalSearchUrl(raw.replace('future_flag=0','future_flag=1')));
+ assert.notEqual(canonical,canonicalSearchUrl(raw.replace('future_filter[]=A&future_filter[]=B','future_filter[]=B&future_filter[]=A')));
+});
+test('brand pages preserve additional filters and unknown parameter names safely',()=>{
+ const p=new URL(catalogUrlForScan('https://www.vinted.it/brand/123-example?future=on&constructor=x&__proto__=y&size_ids[]=2')).searchParams;
+ assert.equal(p.get('brand_ids[]'),'123');assert.equal(p.get('future'),'on');assert.equal(p.get('constructor'),'x');assert.equal(p.get('__proto__'),'y');assert.equal(p.get('size_ids[]'),'2');
+});

@@ -2,9 +2,8 @@
 // Additional marketplaces must be validated before being added to the same scan group.
 const SHARED_IT_FR_HOSTS = new Set(['vinted.it', 'vinted.fr']);
 const allowedHosts = new Set(['vinted.it','www.vinted.it','vinted.com','www.vinted.com','vinted.co.uk','www.vinted.co.uk','vinted.fr','www.vinted.fr','vinted.de','www.vinted.de','vinted.es','www.vinted.es','vinted.nl','www.vinted.nl','vinted.be','www.vinted.be','vinted.pt','www.vinted.pt','vinted.pl','www.vinted.pl','vinted.at','www.vinted.at','vinted.cz','www.vinted.cz','vinted.lt','www.vinted.lt','vinted.se','www.vinted.se','vinted.dk','www.vinted.dk','vinted.fi','www.vinted.fi','vinted.ro','www.vinted.ro','vinted.hu','www.vinted.hu','vinted.sk','www.vinted.sk']);
-// Allowlist of parameters that actually affect catalogue results. Unknown/tracking parameters
-// must not make identical searches trigger separate scans.
-const scalarKeys = new Set(['search_text','price_from','price_to','currency','order']);
+// Preserve unknown filters by default; discard only known navigation and tracking parameters.
+const ignoredKeys = new Set(['time','search_id','page','order','gclid','fbclid','msclkid','dclid','ttclid']);
 const arrayKeys = new Set(['catalog[]','brand_ids[]','size_ids[]','color_ids[]','status_ids[]','material_ids[]','language_book_ids[]']);
 const keyAliases: Record<string,string> = {
   catalog: 'catalog[]',brand_ids: 'brand_ids[]',size_ids: 'size_ids[]',
@@ -24,23 +23,27 @@ export function normalizeSearchUrl(input:string):string {
 export function canonicalSearchUrl(input:string):string {
  const url=parse(input);
  const brand=url.pathname.match(/^\/brand\/(\d+)(?:-[a-zA-Z0-9-]+)?\/?$/);
- const entries=new Map<string,Set<string>>();
- if(brand) entries.set('brand_ids[]',new Set([brand[1]]));
- else for(const [rawKey,rawValue] of url.searchParams){
-  const key=keyAliases[rawKey]||rawKey;
-  if(!scalarKeys.has(key)&&!arrayKeys.has(key))continue;
-  if(key==='order')continue;
-  const value=rawValue.trim();if(!value)continue;
-  const normalized=key==='search_text'?value.replace(/\s+/g,' ').toLowerCase():value;
-  if(!entries.has(key))entries.set(key,new Set());entries.get(key)!.add(normalized);
+ const entries=new Map<string,string[]>();
+ for(const [rawKey,rawValue] of url.searchParams){
+  const key=Object.hasOwn(keyAliases,rawKey)?keyAliases[rawKey]:rawKey;
+  if(ignoredKeys.has(key.toLowerCase())||/^utm_/i.test(key)||!rawValue.trim())continue;
+  const normalized=key==='search_text'?rawValue.trim().replace(/\s+/g,' ').toLowerCase():arrayKeys.has(key)?rawValue.trim():rawValue;
+  if(!entries.has(key))entries.set(key,[]);
+  entries.get(key)!.push(normalized);
  }
+ if(brand)entries.set('brand_ids[]',[brand[1],...(entries.get('brand_ids[]')||[])]);
  const countryHost=url.hostname.toLowerCase().replace(/^www\./,'');
  // Shared IT/FR scan identity: the Italian endpoint is our stable representative.
  // The user's original country link is kept separately in their subscription.
  const scanHost=SHARED_IT_FR_HOSTS.has(countryHost)?'vinted.it':countryHost;
  const result=new URL('https://www.'+scanHost+'/catalog');
  const keys=[...entries.keys()].sort();
- for(const key of keys)for(const value of [...entries.get(key)!].sort((a,b)=>{if(/^\d+$/.test(a)&&/^\d+$/.test(b))return BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0;return a.localeCompare(b)}))result.searchParams.append(key,value);
+ for(const key of keys){
+  const values=entries.get(key)!;
+  // Known multi-select filters are sets; unknown repeated values may be order-sensitive.
+  const ordered=arrayKeys.has(key)?[...new Set(values)].sort((a,b)=>{if(/^\d+$/.test(a)&&/^\d+$/.test(b))return BigInt(a)<BigInt(b)?-1:BigInt(a)>BigInt(b)?1:0;return a.localeCompare(b)}):values;
+  for(const value of ordered)result.searchParams.append(key,value);
+ }
  result.searchParams.set('order','newest_first');
  return result.toString();
 }
