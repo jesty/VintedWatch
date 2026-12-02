@@ -64,7 +64,7 @@ async function main(){
      commitScan(owner,result.watch,result.newItems.filter(x=>items.some(i=>i.id===x.id)));
      message=watch.name+': '+items.length+' listings, '+result.newItems.length+' new';
     }finally{await browser.release(request)}
-   }catch(e){if(stopped)break;const detail=e instanceof Error?e.message:String(e);watch.error=detail;commitScan(owner,watch,[]);message='Error: '+watch.name+' — '+detail;console.error(message)}
+   }catch(e){if(stopped)break;const detail=e instanceof Error?e.message:String(e);watch.error=detail;watch.lastChecked=new Date().toISOString();commitScan(owner,watch,[]);message='Error: '+watch.name+' — '+detail;console.error(message)}
    finally{if(!lastUrl||lastFinished<started)finished(url);currentUrl=null;started=0;publish()}
    if(!stopped)for(const r of requests)if(r.url===url)acknowledgeRequest(r.url,r.requested);
    for(const r of takeRequests()){const u=r.url;if(u&&!processed.has(u)){pending.delete(u);const rest=[...pending];pending.clear();pending.add(u);rest.forEach(x=>pending.add(x));if(!requests.some(x=>x.url===u&&x.requested===r.requested))requests.push(r)}}

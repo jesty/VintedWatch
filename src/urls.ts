@@ -5,10 +5,10 @@ const allowedHosts = new Set(['vinted.it','www.vinted.it','vinted.com','www.vint
 // Allowlist of parameters that actually affect catalogue results. Unknown/tracking parameters
 // must not make identical searches trigger separate scans.
 const scalarKeys = new Set(['search_text','price_from','price_to','currency','order']);
-const arrayKeys = new Set(['catalog[]','brand_ids[]','size_ids[]','color_ids[]','status_ids[]','material_ids[]']);
+const arrayKeys = new Set(['catalog[]','brand_ids[]','size_ids[]','color_ids[]','status_ids[]','material_ids[]','language_book_ids[]']);
 const keyAliases: Record<string,string> = {
   catalog: 'catalog[]',brand_ids: 'brand_ids[]',size_ids: 'size_ids[]',
-  color_ids: 'color_ids[]',status_ids: 'status_ids[]',material_ids: 'material_ids[]'
+  color_ids: 'color_ids[]',status_ids: 'status_ids[]',material_ids: 'material_ids[]',language_book_ids: 'language_book_ids[]'
 };
 function parse(input:string):URL {
  const cleaned=input.trim().replaceAll('\\&','&').replaceAll('\\[','[').replaceAll('\\]',']');

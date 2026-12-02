@@ -68,3 +68,15 @@ test('other countries are not merged without verification',()=>{
  assert.notEqual(canonicalSearchUrl('https://vinted.de/catalog?brand_ids[]=123'),canonicalSearchUrl('https://vinted.it/catalog?brand_ids[]=123'));
  assert.notEqual(canonicalSearchUrl('https://vinted.com/catalog?brand_ids[]=123'),canonicalSearchUrl('https://vinted.fr/catalog?brand_ids[]=123'));
 });
+
+test('book language filters survive canonicalization without merging distinct searches',()=>{
+ const raw='https://www.vinted.it/catalog?catalog%5B%5D=5425&language_book_ids%5B%5D=6439&order=newest_first&search_by_image_id=&search_by_image_uuid=&search_text=celestia+michele+fior';
+ const result=new URL(catalogUrlForScan(raw));
+ assert.deepEqual(result.searchParams.getAll('language_book_ids[]'),['6439']);
+ assert.deepEqual(result.searchParams.getAll('catalog[]'),['5425']);
+ assert.equal(result.searchParams.get('search_text'),'celestia michele fior');
+ assert.equal(result.searchParams.has('search_by_image_id'),false);
+ assert.notEqual(canonicalSearchUrl(raw),canonicalSearchUrl(raw.replace('6439','6440')));
+ assert.notEqual(canonicalSearchUrl(raw),canonicalSearchUrl(raw.replace('&language_book_ids%5B%5D=6439','')));
+ assert.equal(canonicalSearchUrl(raw),canonicalSearchUrl(raw.replace('language_book_ids%5B%5D','language_book_ids')));
+});

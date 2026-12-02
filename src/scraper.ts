@@ -66,8 +66,14 @@ const EMPTY_CATALOG_SCRIPT = String.raw`(() => {
  const text = (main.innerText || '').slice(0,60000);
  if (/captcha|verify (?:that )?you are human|access denied|request blocked|too many requests|just a moment|verifica di essere umano|accesso negato|richiesta bloccata|vérifiez que vous êtes humain/i.test(title+' '+text)) return false;
  const emptyMessage = /^(?:nessun (?:articolo|risultato)(?: trovato)?|non (?:abbiamo trovato|ci sono) (?:articoli|risultati)|non abbiamo trovato (?:nessun articolo|alcun articolo|nulla)|non è stato trovato alcun articolo|non ci sono articoli (?:che corrispondono|corrispondenti)|0 (?:articoli|risultati)|no (?:items|results)(?: found)?|we (?:couldn.t|could not|didn.t|did not) find any (?:items|results)|aucun (?:article|résultat)(?: trouvé)?|nous n.avons trouvé aucun (?:article|résultat)|keine (?:artikel|ergebnisse)(?: gefunden)?|no (?:hay|se encontraron) (?:artículos|resultados)|nenhum (?:artigo|resultado)(?: encontrado)?)(?:[.!…]|\s*$|\s+(?:per|che|corrispondenti|for|matching|pour|correspondant|para|que)\b)/i;
- const nodes = main.querySelectorAll('h1,h2,h3,p,[role="status"],[data-testid*="empty-state"],[data-testid*="no-results"],[data-testid*="no-items"]');
- return Array.from(nodes).some(el => visible(el) && emptyMessage.test((el.innerText || '').trim().replace(/\s+/g,' ')));
+ const nodes = main.querySelectorAll('h1,h2,h3,p,[role="status"],[data-testid*="empty-state"],[data-testid*="no-results"],[data-testid*="no-items"],div');
+ const alternate = /^(?:non (?:è stato possibile trovare|abbiamo trovato) (?:articoli|risultati|nessun risultato|alcun risultato)|non (?:abbiamo trovato|ci sono) (?:articoli|risultati) (?:per|che)|la tua ricerca non ha (?:prodotto|dato) (?:alcun|nessun) risultato|non ci sono (?:ancora )?articoli|nessun articolo corrisponde alla tua ricerca|spiacenti,? non abbiamo trovato (?:articoli|risultati|nulla)|nessun risultato per la tua ricerca)(?:[.!…]|\s*$|\s+(?:per|che|corrispondenti|alla|con)\b)/i;
+ return Array.from(nodes).some(el => {
+  if(!visible(el))return false;
+  const message=(el.innerText||'').trim();
+  if(message.length>400)return false;
+  return message.split(/\n+/).some(line=>emptyMessage.test(line.trim())||alternate.test(line.trim()));
+ });
 })()`;
 
 // Restrict browser requests to marketplace and CDN hosts. This is defense in
@@ -126,7 +132,11 @@ export class VintedBrowser {
     // Anche gli articoli gia' noti vanno riletti per ricostruire immagini mancanti.
     items.push({id,title:a.title || `Listing #${id}`,url:linkUrl.toString(),firstSeen:new Date().toISOString(),imageUrl:a.imageUrl,price:a.price});
    }
-   if (items.length === 0 && (anchors.length > 0 || !await page.evaluate(EMPTY_CATALOG_SCRIPT))) throw new Error(`No readable listings (${title}). Vinted may be blocking access or may have changed its layout.`);
+   if (items.length === 0 && (anchors.length > 0 || !await page.evaluate(EMPTY_CATALOG_SCRIPT))) {
+    const diagnostic=await page.evaluate(`(() => ({path:location.pathname, cards:document.querySelectorAll('[data-testid^="product-item-id-"]').length, itemLinks:document.querySelectorAll('a[href*="/items/"]').length, emptyMarkers:document.querySelectorAll('[data-testid*="empty"],[data-testid*="no-results"],[data-testid*="no-items"]').length, textLength:(document.querySelector('main')?.innerText||document.body?.innerText||'').length, ready:document.readyState}))()`).catch(()=>null);
+    console.warn('Vinted catalog diagnostics',JSON.stringify(diagnostic));
+    throw new Error(`No readable listings (${title}). Vinted may be blocking access or may have changed its layout.`);
+   }
    // Il download deve usare la sessione del browser, per mantenere cookie e user agent.
    // Creiamo una request separata: il context della pagina verra' chiuso in finally.
    const request = await this.browser.newContext({locale:'it-IT', serviceWorkers:'block',acceptDownloads:false, userAgent:await page.evaluate('navigator.userAgent')});

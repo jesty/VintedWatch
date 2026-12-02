@@ -68,3 +68,9 @@ test('successful empty scan clears previous error and preserves listing history'
  assert.deepEqual(result.watch.latest,[item]);
  assert.deepEqual(result.newItems,[]);
 });
+
+test('empty catalog recognizes an explicit multiline empty-state message',()=>{
+ const el={innerText:'La tua ricerca non ha dato alcun risultato\\nProva a cambiare i filtri'.replace('\\n','\n'),getClientRects:()=>[{}]};
+ const main={innerText:el.innerText,querySelectorAll:()=>[el]};
+ assert.equal(vm.runInNewContext(extract('EMPTY_CATALOG_SCRIPT'),{document:{title:'Articoli | Vinted',querySelector:()=>main},location:{pathname:'/catalog'},getComputedStyle:()=>({visibility:'visible'})}),true);
+});
