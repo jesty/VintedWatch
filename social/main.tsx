@@ -13,6 +13,7 @@ import LinkPreview from './link-preview';
 import Devices from './devices';
 import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
+import Blacklist from './blacklist';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/post-share';
 import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/feed-algorithm';
@@ -574,7 +575,7 @@ function App(){
   await api('posts','POST',{adv:adv||!!adProviderId,aiGenerated,ageRating:ageRating??null,adProviderId:adProviderId||null,type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
   setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
  })};
- const section=['/social/settings/health','/social/settings/system'].includes(page)?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=page==='/social/settings/blacklist'?'blacklist':['/social/settings/health','/social/settings/system'].includes(page)?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
   <header className="sw-globalbar">
    {section==='timeline'&&!activeFeed?<div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
@@ -596,6 +597,7 @@ function App(){
      <button onClick={()=>nav('/social/me')}>{t('My profile')}</button>
      {!window.__VW_GUEST_MODE__&&<button onClick={()=>nav('/social/family')}>{t('Family and profiles')}</button>}
      <button onClick={()=>nav('/social/settings')}>{t('Followed')}</button>
+     <button onClick={()=>nav('/social/settings/blacklist')}>{t('Blacklist')}</button>
      <button onClick={()=>nav('/social/settings/algorithm')}>{t('My algorithm')}</button>
      <button onClick={()=>nav('/social/settings/advertising')}>{t('Advertising')}</button>
      {(window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__&&<button onClick={()=>nav('/social/settings/system')}>{t('System')}</button>}
@@ -616,7 +618,7 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):t('Followed')}</h1></div>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):section==='blacklist'?t('Blacklist'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -693,6 +695,7 @@ function App(){
    {section==='health'&&((window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__?<SystemHealth t={t}/>:<p role="alert">{t('Instance administrator required')}</p>)}
    {section==='devices'&&!window.__VW_RESTRICTED__&&<Devices t={t}/>}
    {section==='family'&&<FamilySettings t={t}/>}
+   {section==='blacklist'&&<Blacklist t={t}/>}
    {state&&section==='advertising'&&<>{state.canManageAds&&<AdSensePlatformSettings refresh={reload}/>}<AdvertisingSettings providers={state.adProviders||[]} profileProvider={state.profileAdProviderId} enabled={!!state.adsEnabled} refresh={reload}/></>}
    {state&&section==='algorithm'&&<div className="sw-card sw-algorithm">
     <p>{t('Choose how your timeline is organized. Settings are saved to your account.')}</p>
