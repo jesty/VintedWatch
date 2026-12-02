@@ -337,10 +337,9 @@ function App(){
    if(createPicker&&!contains(createDialog.current,e.target)&&!contains(createTrigger.current,e.target))setCreatePicker(false);
   };
   const key=(e:KeyboardEvent)=>{if(e.key!=='Escape')return;if(createPicker){setCreatePicker(false);createTrigger.current?.focus()}else if(cameraPicker){setCameraPicker(false);cameraTrigger.current?.focus()}else if(menu){setMenu(false);menuTrigger.current?.focus()}};
-  document.addEventListener('pointerdown',dismissOutside,true);
   document.addEventListener('focusin',dismissOutside,true);
   document.addEventListener('keydown',key);
-  return()=>{document.removeEventListener('pointerdown',dismissOutside,true);document.removeEventListener('focusin',dismissOutside,true);document.removeEventListener('keydown',key)};
+  return()=>{document.removeEventListener('focusin',dismissOutside,true);document.removeEventListener('keydown',key)};
  },[menu,cameraPicker,createPicker]);
  const avatarInput=useRef<HTMLInputElement|null>(null);
  const messageInput=useRef<HTMLTextAreaElement|null>(null);
@@ -618,6 +617,7 @@ function App(){
  const section=page==='/social/preferences'?'preferences':page==='/social/notifications'?'notifications':page==='/social/bookmarks'?'bookmarks':page==='/social/settings/blacklist'?'blacklist':['/social/settings/health','/social/settings/system'].includes(page)?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
   <header className="sw-globalbar">
+   {(menu||cameraPicker)&&<div className="sw-header-dismiss-layer" aria-hidden="true" onPointerDown={e=>{e.preventDefault();e.stopPropagation()}} onClick={e=>{e.preventDefault();e.stopPropagation();setMenu(false);setCameraPicker(false)}}/>}
    {section==='timeline'&&!activeFeed?<div className="sw-header-filters" role="group" aria-label={t('Filter timeline')}>
     <label className="sw-header-filter" title={t('Show feeds')}><input type="checkbox" checked={filter.feed} aria-label={t('Show feeds')} onChange={e=>{setFilter(old=>({...old,feed:e.target.checked}));if(section!=='timeline'||activeFeed)nav('/social')}}/><span><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span></label>
     <label className="sw-header-filter" title={t('Show searches')}><input type="checkbox" checked={filter.auction} aria-label={t('Show searches')} onChange={e=>{setFilter(old=>({...old,auction:e.target.checked}));if(section!=='timeline'||activeFeed)nav('/social')}}/><span><svg aria-hidden="true" focusable="false" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.3 15.3 5.2 5.2M10.5 7.5v3l2 1.5"/></svg></span></label>
@@ -770,7 +770,7 @@ function App(){
   {avatarSaving&&<p className="sw-avatar-saving" role="status">{t('Saving profile photo…')}</p>}
   {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}
   {showScanner&&<QrScanner onClose={()=>setShowScanner(false)} onFollow={link=>{setShowScanner(false);nav('/social/follow?add='+encodeURIComponent(link))}} t={t}/>}
-  {createPicker&&<div className="sw-create-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)setCreatePicker(false)}}>
+  {createPicker&&<div className="sw-create-overlay" role="presentation" onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault()}} onClick={e=>{if(e.target===e.currentTarget){e.preventDefault();e.stopPropagation();setCreatePicker(false)}}}>
     <div ref={createDialog} className="sw-create-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-create-title" onKeyDown={e=>{if(e.key==='Escape')setCreatePicker(false)}}>
      <div className="sw-row-between"><h2 id="sw-create-title">{t('What would you like to do?')}</h2><button className="sw-create-close" onClick={()=>setCreatePicker(false)} aria-label={t('Close')}>✕</button></div>
      <button className="sw-create-option" onClick={()=>startPost('post')}><span className="sw-create-option-icon"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14z"/></svg></span><span><strong>{t('New post')}</strong><small>{t('Write a message for your feed')}</small></span></button>
