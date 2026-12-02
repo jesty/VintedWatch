@@ -38,7 +38,7 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
 }
 type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
 type TimelinePage={cursor:string|null;token:string;total:number};
-type SocialState={notificationUnread?:number;timelinePage?:TimelinePage;canManageAds?:boolean;profileAdProviderId?:string|null;adProviders?:AdProvider[];adsEnabled?:boolean;stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
+type SocialState={updateKeys?:{key:string;at:string}[];notificationUnread?:number;timelinePage?:TimelinePage;canManageAds?:boolean;profileAdProviderId?:string|null;adProviders?:AdProvider[];adsEnabled?:boolean;stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
 declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean}}
 const t=(v:string)=>window.SW_I18N?.t(v)||v;
 const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
@@ -313,12 +313,14 @@ function App(){
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
  const [filter,setFilter]=useState<{feed:boolean;auction:boolean}>({feed:true,auction:true});
  const [visibleCount,setVisibleCount]=useState(40);
+ const [newPosts,setNewPosts]=useState(0);
+ const baseline=useRef<Set<string>|null>(null);
  const [pageBusy,setPageBusy]=useState(false);
  const pageRequest=useRef(false);
  const scrollingPages=useRef(false);
  const scopeVersion=useRef(0);
  const timelineEnd=useRef<HTMLDivElement>(null);
- useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;scrollingPages.current=false;setPageBusy(false)},[activeFeed,filter,page]);
+ useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;scrollingPages.current=false;baseline.current=null;setNewPosts(0);setPageBusy(false)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
  const [sharePost,setSharePost]=useState<SharePost|null>(null);
  const [showProfileQr,setShowProfileQr]=useState(false);
@@ -446,14 +448,18 @@ function App(){
  useEffect(()=>{clearPrivateCache()},[]);
  const refreshVersion=useRef(0);const sessionSeen=useRef(new Set<string>());
  const reload=useCallback(async(background=false)=>{
-  if(background&&(scrollingPages.current||pageRequest.current))return;
   if(!background)scrollingPages.current=false;
   const version=++refreshVersion.current;
   try{
    const params=new URLSearchParams({paged:'1',feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});
+   if(background&&baseline.current)params.set('updates','1');
    const next=await api<SocialState>('state?'+params);next.seen=[...new Set([...next.seen,...sessionSeen.current])];
    if(version!==refreshVersion.current)return;
-   setState(old=>background&&old?.timelinePage&&(old.timeline.length>40||pageRequest.current)?{...next,timeline:old.timeline,timelinePage:old.timelinePage}:next);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
+   const keys=(next.updateKeys||next.timeline.map(({feedSlug,item})=>({key:feedSlug+':'+item.id,at:item.publishedAt}))).map(v=>v.key);
+   const checking=background&&params.has('updates')&&!!baseline.current;
+   if(checking){setNewPosts(keys.filter(k=>!baseline.current!.has(k)).length);setState(old=>old?{...next,timeline:old.timeline,timelinePage:old.timelinePage,read:[...new Set([...(next.read||[]),...(old.read||[])])]}:next)}
+   else {baseline.current=new Set(keys);setNewPosts(0);setState(next)}
+   setNotificationUnread(null);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
    // Authenticated feed data is retained in React memory only.
    setOffline(false);if(!background)setError('');
   }catch(e){
@@ -469,12 +475,12 @@ function App(){
  useEffect(()=>{void reload()},[reload]);
  useEffect(()=>{
   if(!['/social','/social/','/social/settings','/social/settings/algorithm'].includes(page)&&!page.startsWith('/social/f/'))return;
-  if(working||viewer)return;
+  if(working)return;
   let busy=false;const refresh=async()=>{if(busy||document.hidden)return;busy=true;try{await reload(true)}finally{busy=false}};
   const timer=setInterval(()=>void refresh(),30000);
   const onVisible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',onVisible);
   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)};
- },[page,working,viewer,reload]);
+ },[page,working,reload]);
  useEffect(()=>{
   if('serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
   const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',profilePath(location.pathname))}
@@ -665,6 +671,7 @@ function App(){
    {bookmarkError&&<p role="alert" className="sw-error">{bookmarkError}<button onClick={()=>setBookmarkError('')}>×</button></p>}
    {section==='bookmarks'&&<div className="sw-timeline">{!bookmarks.length&&<p className="sw-empty">{t('No bookmarks yet')}</p>}{bookmarks.map(b=><article className="sw-card" key={b.id}><div className="sw-entry-head"><div className="sw-entry-identity"><strong>{b.sourceName}</strong><small>{t('Saved')}: {date(b.savedAt)}</small></div><span className="sw-tag">{t(b.kind==='search'?'Search':'Post')}</span><BookmarkButton saved busy={bookmarkBusy} onClick={()=>void changeBookmark(b.kind,b.url,{})}/></div><h2>{b.title}</h2>{b.image&&<Img src={b.image} alt={b.title} wide/>}{b.description&&<p>{b.description}</p>}<a href={b.kind==='post'?(publicationDetailPath(b.url)||b.url):b.url} target={b.kind==='post'&&publicationDetailPath(b.url)?undefined:'_blank'} rel="noopener noreferrer" onClick={e=>{const path=b.kind==='post'?publicationDetailPath(b.url):undefined;if(path&&!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(path)}else if(b.kind==='search'&&b.feedSlug&&state?.feeds.some(f=>f.slug===b.feedSlug)){e.preventDefault();nav('/social/f/'+b.feedSlug)}}}>{t('Open')} ↗</a></article>)}</div>}
    {state&&section==='timeline'&&<>
+    {newPosts>0&&<button type="button" className="sw-new-posts" aria-live="polite" onClick={()=>{scopeVersion.current++;pageRequest.current=false;setPageBusy(false);setVisibleCount(40);window.scrollTo(0,0);void reload()}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>{newPosts} {t(newPosts===1?'new post':'new posts')}</button>}
     {!activeFeed&&<div className="sw-stories">
       {stories.map((f,i)=><div className="sw-story" key={f.slug}><button onClick={()=>{const first=f.items[0];if(first?.adProvider&&(first.adProvider.type==='affiliate'||state.adsEnabled)&&!first.ageRating){const path=publicationDetailPath(first.link);if(path){nav(path);return}}setViewer({feeds:stories,start:i})}} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.mediaKind==='file'||f.items[0]?.mediaKind==='video'?null:f.items[0]?.image} alt={f.name} fallback={sourceInitials(f.name)}/></span></button><button className="sw-story-label" onClick={()=>switchFeed(f.slug)}>{f.name}</button></div>)}
      </div>}

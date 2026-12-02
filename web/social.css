@@ -384,3 +384,5 @@
 /* Keep the outside tap on a transparent surface until click completes; never click through. */
 .sw-header-dismiss-layer{position:fixed;inset:0;z-index:26;background:transparent;touch-action:none}
 .sw-globalbar .sw-camera-picker{z-index:30}
+
+.sw-new-posts{position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:24;display:flex;align-items:center;gap:8px;padding:10px 18px;border:1px solid #ffffff50;border-radius:999px;background:#7446d9;color:#fff;box-shadow:0 4px 18px #24133d40;font-weight:700;white-space:nowrap}.sw-new-posts:hover{background:#6236b8}

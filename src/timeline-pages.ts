@@ -31,6 +31,7 @@ export function createTimeline<I extends Entry>(owner:string,scope:string,entrie
 export function timelinePage<I>(owner:string,scope:string,token:string,offset:number,limit=40){
  const d=tables(),snapshot=d.prepare('SELECT total,expires FROM timeline_snapshots WHERE token=? AND owner=? AND scope=?').get(token,owner,scope);
  if(!snapshot||Number(snapshot.expires)<=Date.now())return null;
+ d.prepare('UPDATE timeline_snapshots SET expires=? WHERE token=?').run(Date.now()+TTL,token);
  const total=Number(snapshot.total);
  const items=d.prepare('SELECT slug,data FROM timeline_rows WHERE token=? AND position>=? ORDER BY position LIMIT ?').all(token,offset,limit).map(r=>({feedSlug:String(r.slug),item:JSON.parse(String(r.data)) as I}));
  return {items,total,cursor:offset+items.length<total?token+':'+(offset+items.length):null,token};

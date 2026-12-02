@@ -764,10 +764,11 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const scope=JSON.stringify([slug,showFeeds,showAuctions,age,blacklistFor(id)]);
     const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuctions:showFeeds));
     const entries=selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item})));
-    const token=createTimeline(id,scope,entries,user.algorithm,user.read);
-    const page=timelinePage<Item>(id,scope,token,0)!;
+    const checking=url.searchParams.get('updates')==='1';
+    const token=checking?'':createTimeline(id,scope,entries,user.algorithm,user.read);
+    const page=checking?{items:[],cursor:null,token:'',total:entries.length}:timelinePage<Item>(id,scope,token,0)!;
     const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+    send(res,200,{updateKeys:entries.map(({feed,item})=>({key:feed.slug+':'+item.id,at:item.publishedAt})),notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
    }
    send(res,200,{notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
