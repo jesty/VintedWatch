@@ -117,3 +117,5 @@ export function revokeOtherSessions(userId:string,currentId:string){const record
 const confirmations=new Map<string,number>();
 export function confirmSensitiveAction(userId:string,id:string){if(!activeSession(userId,id))throw Error('Session expired');const now=Date.now();for(const [key,until] of confirmations)if(until<=now)confirmations.delete(key);if(confirmations.size>=1500)throw Error('Too many confirmations');confirmations.set(id,now+120000)}
 export function consumeSensitiveAction(userId:string,id?:string){if(!id||!activeSession(userId,id))return false;const until=confirmations.get(id)||0;confirmations.delete(id);return until>Date.now()}
+
+export function pushSessionValid(userId:string,id:string){const record=store().find(x=>x.id===id&&x.userId===userId);return !!record&&usable(record)}

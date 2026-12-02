@@ -1,3 +1,5 @@
+import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush} from './web-push.js';
+import {pushSourceFeeds,pushSourceKeys} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
 import {database,openStorage,hasSocial,socialIds} from './sqlite-store.js';
@@ -399,6 +401,15 @@ async function main(){ensureAuthConfig();
   if(url.pathname.startsWith('/api/social/')){
    if(!identity){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
+   if(url.pathname.startsWith('/api/social/push')){
+    if(GUEST||!principal||!principal.sessionId){json(res,403,{error:'Authenticated device required'});return}
+    const path=url.pathname;
+    if(path==='/api/social/push'&&req.method==='GET'){json(res,200,pushSettings(identity.id));return}
+    if(path==='/api/social/push/preferences'&&req.method==='PUT'){const account=await loadUser(identity.id);const allowed=new Set([...await pushSourceKeys(identity.id),...account.subscriptions.map(s=>'watch:'+s.id)]);json(res,200,setPushPreference(identity.id,await body(req,16384),allowed));return}
+    if(path==='/api/social/push/subscribe'&&req.method==='POST'){json(res,200,subscribePush(identity.id,principal,await body(req,16384)));return}
+    if(path==='/api/social/push/unsubscribe'&&req.method==='POST'){const input=await body(req,16384);json(res,200,unsubscribePush(principal,input.endpoint));return}
+    json(res,405,{error:'Invalid push request'});return
+   }
    if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
    let auctions:ReturnType<typeof auctionFeeds>=[];
    if(req.method==='GET'&&url.pathname==='/api/social/state'||req.method==='POST'&&url.pathname==='/api/social/bookmarks'){
@@ -502,7 +513,7 @@ async function main(){ensureAuthConfig();
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
  server.requestTimeout=30000;server.headersTimeout=10000;
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref()});
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref();if(!GUEST)setInterval(()=>void pollPush(async(owner,enabled)=>{const account=await loadUser(owner);const watches=userWatches(account,shared).filter(w=>enabled.has('watch:'+w.id)&&!urlBlocked(owner,w.url));return [...await pushSourceFeeds(owner,enabled),...watches.map(w=>({key:'watch:'+w.id,name:w.name,ids:w.latest.filter(i=>!urlBlocked(owner,i.url,i.imageUrl)).map(i=>i.id),error:!w.initialized?'Pending first scan':undefined}))]}).catch(console.error),60000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});

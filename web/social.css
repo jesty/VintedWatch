@@ -386,3 +386,5 @@
 .sw-globalbar .sw-camera-picker{z-index:30}
 
 .sw-new-posts{position:fixed;top:68px;left:50%;transform:translateX(-50%);z-index:24;display:flex;align-items:center;gap:8px;padding:10px 18px;border:1px solid #ffffff50;border-radius:999px;background:#7446d9;color:#fff;box-shadow:0 4px 18px #24133d40;font-weight:700;white-space:nowrap}.sw-new-posts:hover{background:#6236b8}
+
+.sw-push-settings{display:grid;gap:12px}.sw-push-settings label,.sw-push-switch{display:flex;align-items:center;gap:7px;color:var(--ink)}.sw-push-switch{font-size:12px;white-space:nowrap}.sw-push-settings input,.sw-push-switch input{accent-color:var(--purple)}
