@@ -639,7 +639,8 @@ function App(){
    </div>
   </header>
   <main className="sw-social-main">
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):section==='blacklist'?t('Blacklist'):section==='bookmarks'?t('Bookmarks'):t('Followed')}</h1></div>}
+  {section==='notifications'&&<Notifications api={api} t={t} onUnread={setNotificationUnread} openPost={post=>{const path=publicationDetailPath(post);if(path)nav(path)}}/>}
+   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&section!=='notifications'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):section==='blacklist'?t('Blacklist'):section==='bookmarks'?t('Bookmarks'):t('Followed')}</h1></div>}
    {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
    {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
@@ -758,7 +759,6 @@ function App(){
   {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onSecondWatch={()=>shareOnSecondWatch(sharePost)}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={(feed,item,onOpen)=><>{reactionButton(feed,item,onOpen)}{commentButton(feed,item)}</>} renderMenu={ownMenu}/>}
   {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
-  {section==='notifications'&&<Notifications api={api} t={t} onUnread={setNotificationUnread} openPost={post=>{const path=publicationDetailPath(post);if(path)nav(path)}}/>}
   <footer className="sw-footer">{t('ownsfera is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
  </div>;
 }
