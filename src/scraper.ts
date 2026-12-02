@@ -58,6 +58,18 @@ const EXTRACT_CARDS_SCRIPT = String.raw`(() => {
   return rows;
 })()`;
 
+const EMPTY_CATALOG_SCRIPT = String.raw`(() => {
+ const title = document.title || '';
+ const main = document.querySelector('main') || document.body;
+ if (!main || !/^\/catalog\/?$/.test(location.pathname)) return false;
+ const visible = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+ const text = (main.innerText || '').slice(0,60000);
+ if (/captcha|verify (?:that )?you are human|access denied|request blocked|too many requests|just a moment|verifica di essere umano|accesso negato|richiesta bloccata|vérifiez que vous êtes humain/i.test(title+' '+text)) return false;
+ const emptyMessage = /^(?:nessun (?:articolo|risultato)(?: trovato)?|non (?:abbiamo trovato|ci sono) (?:articoli|risultati)|non abbiamo trovato (?:nessun articolo|alcun articolo|nulla)|non è stato trovato alcun articolo|non ci sono articoli (?:che corrispondono|corrispondenti)|0 (?:articoli|risultati)|no (?:items|results)(?: found)?|we (?:couldn.t|could not|didn.t|did not) find any (?:items|results)|aucun (?:article|résultat)(?: trouvé)?|nous n.avons trouvé aucun (?:article|résultat)|keine (?:artikel|ergebnisse)(?: gefunden)?|no (?:hay|se encontraron) (?:artículos|resultados)|nenhum (?:artigo|resultado)(?: encontrado)?)(?:[.!…]|\s*$|\s+(?:per|che|corrispondenti|for|matching|pour|correspondant|para|que)\b)/i;
+ const nodes = main.querySelectorAll('h1,h2,h3,p,[role="status"],[data-testid*="empty-state"],[data-testid*="no-results"],[data-testid*="no-items"]');
+ return Array.from(nodes).some(el => visible(el) && emptyMessage.test((el.innerText || '').trim().replace(/\s+/g,' ')));
+})()`;
+
 // Restrict browser requests to marketplace and CDN hosts. This is defense in
 // depth, not a network namespace: an OS egress policy is still recommended.
 export function allowedBrowserURL(value:string):boolean{
@@ -94,7 +106,7 @@ export class VintedBrowser {
   try {
    const response = await page.goto(catalogUrlForScan(url),{waitUntil:'domcontentloaded',timeout:45_000});
    if (!response || !response.ok()) throw new Error(`HTTP ${response?.status() ?? '?'} from Vinted`);
-   await page.locator('a[href*="/items/"]').first().waitFor({state:'attached',timeout:18_000}).catch(()=>{});
+   await page.waitForFunction(`(() => Boolean(document.querySelector('[data-testid^="product-item-id-"] a[href*="/items/"]')) || ${EMPTY_CATALOG_SCRIPT})()`,undefined,{timeout:18_000}).catch(()=>{});
    // Le foto possono essere lazy-loaded e il tag img puo' avere un src placeholder.
    // Passiamo il sorgente come stringa: tsx/esbuild può introdurre helper Node
    // (__name) nelle callback annidate, non disponibili nella pagina Playwright.
@@ -114,7 +126,7 @@ export class VintedBrowser {
     // Anche gli articoli gia' noti vanno riletti per ricostruire immagini mancanti.
     items.push({id,title:a.title || `Listing #${id}`,url:linkUrl.toString(),firstSeen:new Date().toISOString(),imageUrl:a.imageUrl,price:a.price});
    }
-   if (anchors.length === 0) throw new Error(`No readable listings (${title}). Vinted may be blocking access or may have changed its layout.`);
+   if (items.length === 0 && (anchors.length > 0 || !await page.evaluate(EMPTY_CATALOG_SCRIPT))) throw new Error(`No readable listings (${title}). Vinted may be blocking access or may have changed its layout.`);
    // Il download deve usare la sessione del browser, per mantenere cookie e user agent.
    // Creiamo una request separata: il context della pagina verra' chiuso in finally.
    const request = await this.browser.newContext({locale:'it-IT', serviceWorkers:'block',acceptDownloads:false, userAgent:await page.evaluate('navigator.userAgent')});

@@ -40,3 +40,31 @@ test('extracts the image from the item container when image and link are sibling
  assert.equal(rows[0].price,price.textContent);
  assert.equal(rows[0].url,link.href);
 });
+
+test('empty catalog requires a visible explicit empty-state message on the catalog page',()=>{
+ const run=(message,{title='Vinted',path='/catalog',visible=true,body=message}={})=>{
+  const el={innerText:message,getClientRects:()=>visible?[{}]:[]};
+  const main={innerText:body,querySelectorAll:()=>[el]};
+  return vm.runInNewContext(extract('EMPTY_CATALOG_SCRIPT'),{document:{title,querySelector:()=>main},location:{pathname:path},getComputedStyle:()=>({visibility:'visible'})});
+ };
+ assert.equal(run('Nessun risultato trovato'),true);
+ assert.equal(run('Non abbiamo trovato nessun articolo'),true);
+ assert.equal(run('No items found'),true);
+ assert.equal(run('Aucun article trouvé'),true);
+ assert.equal(run('Loading…'),false);
+ assert.equal(run('Nessun risultato trovato',{title:'Access denied'}),false);
+ assert.equal(run('Nessun risultato trovato',{body:'Nessun risultato trovato CAPTCHA'}),false);
+ assert.equal(run('Nessun risultato trovato',{path:'/login'}),false);
+ assert.equal(run('Nessun risultato trovato',{visible:false}),false);
+});
+test('successful empty scan clears previous error and preserves listing history',async()=>{
+ const {integrate}=await import('./merge.ts');
+ const item={id:'123',title:'Previous listing',url:'https://www.vinted.it/items/123',firstSeen:'2026-11-30T00:00:00Z'};
+ const watch={id:'watch',url:'https://www.vinted.it/catalog',name:'Search',initialized:true,seenIds:['123'],latest:[item],error:'No readable listings'};
+ const checkedAt='2026-12-02T09:00:00Z';
+ const result=integrate(watch,[],checkedAt);
+ assert.equal(result.watch.error,undefined);
+ assert.equal(result.watch.lastChecked,checkedAt);
+ assert.deepEqual(result.watch.latest,[item]);
+ assert.deepEqual(result.newItems,[]);
+});
