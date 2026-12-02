@@ -25,7 +25,7 @@ import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.j
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,imageCacheStats,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
 import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt} from './social.js';
-import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount} from './family-store.js';
+import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount,profileAge,setProfileBirthDate} from './family-store.js';
 import {uploadMedia,serveMedia,pruneOrphanMedia} from './social-media.js';
 
 const actionLimits=new RateLimiter();
@@ -335,11 +335,12 @@ async function main(){ensureAuthConfig();
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(req.method==='GET'&&url.pathname==='/api/family'){json(res,200,familyView(principal.id,principal.profileScope));return}
    if(req.method==='POST'){
-    if(principal.profileScope){json(res,403,{error:'Restricted passkey cannot manage accounts'});return}
+    if(principal.profileScope||profileAge(principal.id)<18){json(res,403,{error:'Adult unrestricted account required to manage accounts'});return}
     const input=await body(req);
     if(url.pathname==='/api/family/create')makeFamily(principal.id,input.name);
-    else if(url.pathname==='/api/family/profile')addOwnProfile(principal.id,input.name);
-    else if(url.pathname==='/api/family/invite')inviteMember(principal.id,input.name,input.role);
+    else if(url.pathname==='/api/family/profile')addOwnProfile(principal.id,input.name,input.birthDate);
+    else if(url.pathname==='/api/family/invite')inviteMember(principal.id,input.name,input.role,input.birthDate);
+    else if(url.pathname==='/api/family/birth-date')setProfileBirthDate(principal.id,input.id,input.birthDate);
     else if(url.pathname==='/api/family/leave')departFamily(principal.id);
     else{json(res,404,{error:'Family endpoint not found'});return}
     json(res,200,familyView(principal.id));return;
@@ -350,7 +351,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(!identity){json(res,401,{error:'Sign in on your original device before approving the QR'});return}
    const input=await body(req);
-   if(identity.profileScope){json(res,403,{error:'Restricted passkey cannot approve devices'});return}
+   if(identity.profileScope||profileAge(identity.id)<18){json(res,403,{error:'Adult unrestricted account required to approve devices'});return}
    const target=pairingPrincipal(identity.id,input.target);
    const scope=allowedProfileScope(target.id,input.profiles);
    if(target.id!==identity.id&&scope)throw Error('New family members require an unrestricted personal credential');
