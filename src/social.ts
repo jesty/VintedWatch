@@ -1,3 +1,5 @@
+import {profileAge} from './family-store.js';
+import {ageAllowed} from './age-rating.js';
 import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
@@ -573,7 +575,7 @@ async function feedsFor(user:SocialUser):Promise<Feed[]>{
   const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
-async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
+async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {ageRating:publication.ageRating,owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
 export async function publicComments(req:IncomingMessage,res:ServerResponse,url:URL):Promise<boolean>{
  if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey});return true}
  const statsMatch=/^\/social\/u\/([a-f0-9]{40})\/stats$/.exec(url.pathname);
@@ -610,8 +612,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='PUT'&&/^posts\/[a-f0-9-]{36}\/comment-policy$/.test(path)){const pid=path.split('/')[1];const policy=commentPolicy(await body(req));await mutate(id,identity,user=>{const p=user.posts.find(p=>p.id===pid);if(!p)throw Error('Post not found');p.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='POST'&&path==='comments'){
    const input=await body(req);const operation=input.operation;rateLimit('local:'+id,40);
-   if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&rssCache.get(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed)throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
+   if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&rssCache.get(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed||!ageAllowed(profileAge(id),item))throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
    const post=canonicalPost(input.post);const endpoint=commentEndpoint(post);const local=new URL(post).origin===origin();
+   if(local&&!ageAllowed(profileAge(id),await existingPublication(post)))throw Error('Comments unavailable');
+   if(!local&&profileAge(id)<18){const user=await load(id,identity);const feeds=await feedsFor(user);if(!feeds.some(f=>f.items.some(i=>i.commentsUrl===endpoint&&ageAllowed(profileAge(id),i))))throw Error('Comments unavailable')}
    if(operation==='list'){const result=local?{comments:await listComments(post),policy:(await existingPublication(post)).policy}:await remoteJson(endpoint);if(input.limit!==undefined){const limit=Math.max(1,Math.min(100,Number(input.limit)||30));const offset=Math.max(0,Math.floor(Number(input.offset)||0));const total=result.comments.length;send(res,200,{...result,comments:result.comments.slice(offset,offset+limit),total,hasMore:offset+limit<total})}else send(res,200,result);return true}
    if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'SecondWatch user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=input.anonymous===true||!!token;
    if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...await changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token),policy:publication.policy})}else{const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
@@ -632,7 +636,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target);if(user.profileAdProviderId===target)user.profileAdProviderId=undefined},false);send(res,200,{ok:true});return true;
   }
   if(method==='GET'&&path==='timeline'){
-   const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0']);
+   const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0',profileAge(id)]);
    const cursor=parseCursor(url.searchParams.get('cursor')||'');
    const result=cursor&&timelinePage<Item>(id,scope,cursor.token,cursor.offset);
    if(!result){send(res,409,{error:'Timeline expired',reset:true});return true}send(res,200,result);return true;
@@ -646,18 +650,18 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const user=await load(id,identity);const feeds=await feedsFor(user);
    const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
-   const all=[personal,...feeds,...auctions];
+   const age=profileAge(id);const all=[personal,...feeds,...auctions].map(f=>({...f,items:f.items.filter(item=>ageAllowed(age,item))}));
    if(storageReady()&&url.searchParams.get('paged')==='1'){
     const slug=url.searchParams.get('feed')||'',showFeeds=url.searchParams.get('feeds')!=='0',showAuctions=url.searchParams.get('auctions')!=='0';
-    const scope=JSON.stringify([slug,showFeeds,showAuctions]);
+    const scope=JSON.stringify([slug,showFeeds,showAuctions,age]);
     const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuctions:showFeeds));
     const entries=selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item})));
     const token=createTimeline(id,scope,entries,user.algorithm,user.read);
     const page=timelinePage<Item>(id,scope,token,0)!;
     const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
    }
-   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts,sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
