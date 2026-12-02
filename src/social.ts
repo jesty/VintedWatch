@@ -1,3 +1,4 @@
+import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
 import {profileAge,urlBlocked,blacklistFor} from './family-store.js';
@@ -23,7 +24,7 @@ import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
 import {defaultAlgorithm,normalizeAlgorithm,type FeedAlgorithm} from './feed-algorithm.js';
 import {validateGallery,validateStoryDesign,type StoryDesign} from './publication-design.js';
-import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
+import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,authenticateReactionEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
 import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPolicy} from './comment-policy.js';
 type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
@@ -32,7 +33,7 @@ type AgeRating=13|16|18;
 type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
-type Item={embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Item={reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
@@ -151,11 +152,12 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   const embedUrl=peerTubeFeed(feedUrl)?peerTubeEmbed(val(arr(v['media:embed'])[0]?.['@_url']),link)||undefined:undefined;
   const date=val(v.pubDate)||val(v.published)||val(v.updated);
   const ts=Date.parse(date);
-  let commentsUrl:string|undefined,commentFeed:string|undefined,commentCount:number|undefined,type:Item['type'];
+  let reactionsUrl:string|undefined,commentsUrl:string|undefined,commentFeed:string|undefined,commentCount:number|undefined,type:Item['type'];
   try{const endpoint=commentEndpoint(link);if(val(v['secondwatch:comments'])===endpoint||new URL(feedUrl).origin===new URL(link).origin&&/^\/social\/u\/[a-f0-9]{40}\/(rss\.xml|atom\.xml)$/.test(new URL(feedUrl).pathname)){commentsUrl=endpoint;type=arr(v.category).some(c=>val(c)==='story'||c?.['@_term']==='story')?'story':'post'}}catch{}
+  try{if(commentsUrl&&val(v['secondwatch:reactions'])===reactionEndpoint(link)&&new URL(feedUrl).origin===new URL(link).origin)reactionsUrl=reactionEndpoint(link)}catch{}
   const rawCount=val(v['slash:comments']||v['thr:total']);if(/^\d+$/.test(rawCount)&&Number.isSafeInteger(Number(rawCount)))commentCount=Number(rawCount);
   try{const raw=val(v['wfw:commentRss'])||val(arr(v.link).find(x=>x?.['@_rel']==='replies'&&/xml/.test(x?.['@_type']||'')));if(raw)commentFeed=validMedia(new URL(raw,feedUrl||link).href)||undefined}catch{}
-  return {embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
+  return {reactionsUrl,embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
 async function externalItems(source:Source,background=true):Promise<FetchResult>{
@@ -198,7 +200,7 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
-function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({ageRating:p.ageRating,aiGenerated:p.aiGenerated===true,adProvider:user.adProviders?.find(a=>a.id===p.adProviderId),adv:p.adv===true||!!p.adProviderId,commentsUrl:commentEndpoint(postUrl(id,p)),commentPolicy:effectiveCommentPolicy(user.commentPolicy,p.commentPolicy),id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),externalUrl:p.link||undefined,publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind,images:p.images,storyDesign:p.storyDesign}))}
+function postItems(id:string,user:SocialUser):Item[]{return user.posts.map(p=>({ageRating:p.ageRating,aiGenerated:p.aiGenerated===true,adProvider:user.adProviders?.find(a=>a.id===p.adProviderId),adv:p.adv===true||!!p.adProviderId,commentsUrl:commentEndpoint(postUrl(id,p)),reactionsUrl:reactionEndpoint(postUrl(id,p)),commentPolicy:effectiveCommentPolicy(user.commentPolicy,p.commentPolicy),id:p.id,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,link:postUrl(id,p),externalUrl:p.link||undefined,publishedAt:p.createdAt,type:p.type,author:user.profile.nick,mediaKind:p.mediaKind,images:p.images,storyDesign:p.storyDesign}))}
 function publicationMedia(i:Item):string{
  const media=publicationMediaContent(i);
  if(!i.adv&&!i.aiGenerated&&!i.ageRating)return media;
@@ -222,10 +224,10 @@ export async function generatePublicFiles(id:string,user:SocialUser,previous?:So
  const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:secondwatch="https://secondwatch.app/ns/1"><channel>'+
  '<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'ownsfera microblog')+'</description><language>en</language>'+
  '<atom:link href="'+escapeXml(new URL('rss.xml',origin).href)+'" rel="self" type="application/rss+xml"/>'+
- items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category>'+(i.adv?'<category>ADV</category>':'')+(i.aiGenerated?'<category>AI Generated</category>':'')+(i.ageRating?'<category>'+i.ageRating+'+</category>':'')+'<secondwatch:comments>'+escapeXml(i.commentsUrl)+'</secondwatch:comments>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
- const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom"><id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
- items.map(i=>'<entry><id>'+escapeXml(id+':'+i.id)+'</id><title>'+escapeXml(i.title)+'</title><link href="'+escapeXml(i.link)+'"/><updated>'+escapeXml(i.publishedAt)+'</updated><published>'+escapeXml(i.publishedAt)+'</published><summary>'+escapeXml(i.description)+'</summary>'+(i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?'<link rel="enclosure" type="'+(i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4')+'" href="'+escapeXml(i.image)+'"/>':'')+(i.images||[]).map(url=>'<link rel="enclosure" type="image/webp" href="'+escapeXml(url)+'"/>').join('')+'<category term="'+escapeXml(i.type||'post')+'"/>'+(i.adv?'<category term="ADV"/>':'')+(i.aiGenerated?'<category term="AI Generated"/>':'')+(i.ageRating?'<category term="'+i.ageRating+'+"/>':'')+'</entry>').join('')+'</feed>';
- const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,tags:[i.type||'post',...(i.adv?['ADV']:[]),...(i.aiGenerated?['AI Generated']:[]),...(i.ageRating?[i.ageRating+'+']:[])]}))});
+ items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category>'+(i.adv?'<category>ADV</category>':'')+(i.aiGenerated?'<category>AI Generated</category>':'')+(i.ageRating?'<category>'+i.ageRating+'+</category>':'')+'<secondwatch:comments>'+escapeXml(i.commentsUrl)+'</secondwatch:comments><secondwatch:reactions>'+escapeXml(i.reactionsUrl)+'</secondwatch:reactions>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
+ const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom" xmlns:secondwatch="https://secondwatch.app/ns/1"><id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
+ items.map(i=>'<entry><id>'+escapeXml(id+':'+i.id)+'</id><title>'+escapeXml(i.title)+'</title><link href="'+escapeXml(i.link)+'"/><updated>'+escapeXml(i.publishedAt)+'</updated><published>'+escapeXml(i.publishedAt)+'</published><summary>'+escapeXml(i.description)+'</summary><secondwatch:reactions>'+escapeXml(i.reactionsUrl)+'</secondwatch:reactions>'+(i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?'<link rel="enclosure" type="'+(i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4')+'" href="'+escapeXml(i.image)+'"/>':'')+(i.images||[]).map(url=>'<link rel="enclosure" type="image/webp" href="'+escapeXml(url)+'"/>').join('')+'<category term="'+escapeXml(i.type||'post')+'"/>'+(i.adv?'<category term="ADV"/>':'')+(i.aiGenerated?'<category term="AI Generated"/>':'')+(i.ageRating?'<category term="'+i.ageRating+'+"/>':'')+'</entry>').join('')+'</feed>';
+ const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,_secondwatch_reactions:i.reactionsUrl,tags:[i.type||'post',...(i.adv?['ADV']:[]),...(i.aiGenerated?['AI Generated']:[]),...(i.ageRating?[i.ageRating+'+']:[])]}))});
  const cards=items.map(i=>'<article><p class="meta">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+' · '+escapeHtml(i.type)+'</p><h2><a href="'+escapeHtml(i.link)+'">'+escapeHtml(i.title)+'</a></h2>'+publicationMedia(i)+'<p>'+escapeHtml(i.description)+'</p>'+(i.externalUrl?'<p><a href="'+escapeHtml(i.externalUrl)+'" rel="noopener noreferrer">Shared link</a></p>':'')+'</article>').join('');
  const css='.adv-media .age-label{top:8px;bottom:auto;left:8px;right:auto;background:#a20d21;color:white}.ai-label{left:8px;right:auto}.adv-disclosures .adv-label{position:static;display:inline-block;margin:4px}.adv-media{position:relative;width:fit-content;max-width:100%;margin:auto;line-height:0}.adv-media:has(.story-art),.adv-media:has(.photo-gallery){width:100%}.adv-label,.adv-text{background:#161616e6;color:#fff;padding:4px 8px;border-radius:4px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.04em}.adv-label{position:absolute;bottom:8px;right:8px;z-index:2;pointer-events:none}.adv-text{display:inline-block}.adv-media:has(.story-art){max-width:400px}body{background:#f8f6fc;color:#38294c;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:680px;margin:32px auto;padding:24px}header{background:#7446d9;color:#fff;padding:22px;border-radius:20px}a{color:#7446d9}header a{color:white}article{padding:20px 4px;border-bottom:1px solid #dfd6ed}article img,article video{max-width:100%;border-radius:14px}.meta{color:#76688b;font-size:13px}.bio{color:#eee}h1{margin:0}.photo-gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.photo-gallery img{flex:0 0 100%;width:100%;object-fit:contain;scroll-snap-align:start}.story-art{position:relative;container-type:inline-size;aspect-ratio:9/16;max-width:400px;margin:auto;overflow:hidden;border-radius:14px}.story-art img,.story-art video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.story-art .story-image-overlay{position:absolute;width:100%;height:100%;transform-origin:center}.story-art .story-image-overlay img{border-radius:0}.story-art span{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%;text-align:center;font-weight:800;text-shadow:0 2px 6px #0008;pointer-events:none}.profile-avatar{width:90px;height:90px;border-radius:50%;object-fit:cover;display:block;margin:10px 0}';
  const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><style>'+css+'</style></head><body><main><header><h1>'+escapeHtml(user.profile.nick)+'</h1>'+(user.profile.avatar?'<img class="profile-avatar" src="'+escapeHtml(user.profile.avatar)+'" alt="Profile photo">':'')+'<p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">ownsfera Feed</a></p></header>'+cards+'</main></body></html>';
@@ -586,6 +588,23 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
  if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey});return true}
  const statsMatch=/^\/social\/u\/([a-f0-9]{40})\/stats$/.exec(url.pathname);
  if(statsMatch&&req.method==='GET'){send(res,200,socialStats('u_'+statsMatch[1]));return true}
+ if(/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/reactions$/.test(url.pathname)){
+  try{
+   const post=new URL(url.pathname.slice(0,-10),origin()).href;
+   rateLimit('reaction-public:'+String(req.socket.remoteAddress),120);
+   const publication=await existingPublication(post);
+   if(req.method==='GET'){send(res,200,{...reactionSummary(post),disabled:!!publication.policy.reactionsDisabled});return true}
+   if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Method not allowed'});return true}
+   const input=await body(req);
+   const intent=await authenticateReactionEnvelope(input.envelope,post);
+   rateLimit('reaction-author:'+intent.author.profile,40);
+   const raw=intent.text.slice('ownsfera-reaction:'.length);
+   if(raw!=='remove'&&!validReaction(raw))throw Error('Invalid reaction');
+   const current=await existingPublication(post);
+   send(res,200,{...setReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,intent.nonce,intent.issuer,intent.issued),disabled:!!current.policy.reactionsDisabled});
+  }catch(e){send(res,400,{error:e instanceof Error?e.message:'Reactions unavailable'})}
+  return true;
+ }
  if(!/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/comments$/.test(url.pathname))return false;
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return true}
@@ -647,6 +666,36 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    send(res,200,{profiles,total:ids?.size||0});return true;
   }
   if(method==='DELETE'&&/^follow\/u_[a-f0-9]{40}$/.test(path)){const target=path.slice(7);await mutate(id,identity,user=>{user.sources=user.sources.filter(source=>!(source.type==='user'&&source.url===baseUrl(target)))},false);send(res,200,{ok:true,stats:socialStats(id),targetStats:socialStats(target)});return true}
+  if(method==='GET'&&path==='notifications'){const result=notifications(id,Math.max(0,Math.min(10000,Number(url.searchParams.get('offset'))||0)));send(res,200,result);return true}
+  if(method==='POST'&&path==='notifications/read'){const input=await body(req);markNotifications(id,typeof input.id==='string'?input.id:undefined);send(res,200,{unread:unread(id)});return true}
+  if(method==='POST'&&path==='reactions'){
+   const input=await body(req);rateLimit('reaction-local:'+id,120);
+   const user=await load(id,identity),author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'ownsfera user'};
+   const posts=input.operation==='list'?Array.isArray(input.posts)?input.posts.slice(0,40):[input.post]:[input.post];
+   const result:Record<string,unknown>={};
+   if(input.operation!=='list'&&input.operation!=='set')throw Error('Invalid reaction operation');
+   if(input.operation==='set'&&input.value!==null&&!validReaction(input.value))throw Error('Invalid reaction');
+   for(const raw of [...new Set(posts)]){
+    try{
+     if(typeof raw!=='string')throw Error('Invalid publication');
+     const post=canonicalPost(raw),endpoint=reactionEndpoint(post),local=new URL(post).origin===origin();
+     if(urlBlocked(id,post,endpoint))throw Error('Reactions unavailable');
+     if(local){
+      const publication=await existingPublication(post);
+      if(!ageAllowed(profileAge(id),publication))throw Error('Reactions unavailable');
+      const disabled=!!publication.policy.reactionsDisabled;
+      result[post]={...(input.operation==='set'?setReaction(post,author,input.value,disabled):reactionSummary(post,author.profile)),disabled};
+     }else{
+      // Remote writes require an advertised source and the same age checks as comments.
+      const source=user.sources.find(source=>rssCache.get(source.url)?.items.some(i=>i.reactionsUrl===endpoint&&ageAllowed(profileAge(id),i)));
+      if(!source)throw Error('Reactions unavailable');
+      if(input.operation==='set')result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove')))});
+      else result[post]=await remoteJson(endpoint);
+     }
+    }catch(e){if(input.operation==='set')throw e}
+   }
+   send(res,200,{results:result});return true
+  }
   if(method==='PUT'&&path==='comment-policy'){const input=await body(req);const policy=commentPolicy(input);await mutate(id,identity,user=>{user.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='PUT'&&/^posts\/[a-f0-9-]{36}\/comment-policy$/.test(path)){const pid=path.split('/')[1];const policy=commentPolicy(await body(req));await mutate(id,identity,user=>{const p=user.posts.find(p=>p.id===pid);if(!p)throw Error('Post not found');p.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='POST'&&path==='comments'){
@@ -698,9 +747,9 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const token=createTimeline(id,scope,entries,user.algorithm,user.read);
     const page=timelinePage<Item>(id,scope,token,0)!;
     const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
+    send(res,200,{notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
    }
-   send(res,200,{adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
+   send(res,200,{notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
   }
   if(method==='PUT'&&path==='algorithm'){
    const input=await body(req);
@@ -751,6 +800,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   }
   if(method==='DELETE'&&path.startsWith('posts/')){
    const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
+   deletePostInteractions(baseUrl(id)+'post/'+pid);
    send(res,200,{ok:true});return true;
   }
   if(method==='POST'&&path==='preview'){

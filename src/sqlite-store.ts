@@ -13,6 +13,11 @@ export async function openStorage(root:string){
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
  CREATE TABLE IF NOT EXISTS rss_article_images(url TEXT PRIMARY KEY,image TEXT,expires INTEGER NOT NULL);
  CREATE INDEX IF NOT EXISTS rss_article_images_expiry ON rss_article_images(expires);
+ CREATE TABLE IF NOT EXISTS reactions(post TEXT NOT NULL,actor TEXT NOT NULL,id TEXT NOT NULL,reaction TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(post,actor));
+ CREATE TABLE IF NOT EXISTS reaction_nonces(id TEXT PRIMARY KEY,issued INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS interaction_notifications(owner TEXT NOT NULL,id TEXT NOT NULL,post TEXT NOT NULL,kind TEXT NOT NULL,actor TEXT NOT NULL,name TEXT NOT NULL,preview TEXT NOT NULL,created TEXT NOT NULL,seen INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(owner,id));
+ CREATE INDEX IF NOT EXISTS interaction_notification_order ON interaction_notifications(owner,created DESC);
+ CREATE INDEX IF NOT EXISTS interaction_notification_unread ON interaction_notifications(owner,seen);
  CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data)),PRIMARY KEY(kind,id));
  CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)));
