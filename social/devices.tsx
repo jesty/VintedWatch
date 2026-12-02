@@ -58,7 +58,7 @@ export default function Devices({t}:{t:T}){
   setScanner(false);setError('');setSuccess(false);
   try{
    const candidate=new URL(url);
-   if(candidate.origin!==window.location.origin||candidate.pathname!=='/social/devices')throw Error('This QR code is not a SecondWatch device pairing code.');
+   if(candidate.origin!==window.location.origin||candidate.pathname!=='/social/devices')throw Error('This QR code is not a ownsfera device pairing code.');
    const id=candidate.searchParams.get('approve');
    if(!id||!/^[a-zA-Z0-9_-]{32}$/.test(id))throw Error('Invalid pairing QR code.');
    setPendingId(id);
@@ -66,7 +66,7 @@ export default function Devices({t}:{t:T}){
  };
  const approve=async()=>{
   if(!pendingId||busy||(!pairTarget&&limited&&!selectedProfiles.length))return;
-  if(!window.confirm(t(pairTarget?'Authorize this device for the selected new family member?':'Allow this new device to access your existing SecondWatch account and all its Auction and Feed data? Only approve a QR shown on a device you control.')))return;
+  if(!window.confirm(t(pairTarget?'Authorize this device for the selected new family member?':'Allow this new device to access your existing ownsfera account and all its Auction and Feed data? Only approve a QR shown on a device you control.')))return;
   setBusy(true);setError('');
   try{
    await confirmSensitive();
@@ -85,7 +85,7 @@ export default function Devices({t}:{t:T}){
  return <div className="sw-devices-page">
   <section className="sw-card">
    <h2>{t('Devices')}</h2>
-   <p>{t('Your devices use the same SecondWatch account. The primary account keeps all Auction searches, Feed follows and posts.')}</p>
+   <p>{t('Your devices use the same ownsfera account. The primary account keeps all Auction searches, Feed follows and posts.')}</p>
    {sessions.some(s=>s.current&&(s.provider==='google'||s.provider==='facebook'))&&<p className="sw-device-approval" role="status">{t('Your current session uses a legacy sign-in method. Before signing out, register a passkey below. Your existing searches, posts and followed sources stay on this account. Next time, sign in with that passkey.')}</p>}
    {error&&<p role="alert" className="sw-error">{error}</p>}
    {success&&<p role="status" className="sw-device-success">{t('Device approved. On the new device, authenticate with its passkey or biometrics to finish.')}</p>}
@@ -108,7 +108,7 @@ export default function Devices({t}:{t:T}){
    {sessionError&&<p className="sw-error" role="alert">{sessionError}</p>}
    {sessions.some(s=>!s.current)&&<button className="sw-secondary" disabled={sessionBusy} onClick={()=>void endOthers()}>{t('Sign out all other devices')}</button>}
    <div className="sw-devices-list">
-    {sessions.length===0&&<p className="sw-hint">{t('No active sessions found yet. Older devices appear after they next open SecondWatch.')}</p>}
+    {sessions.length===0&&<p className="sw-hint">{t('No active sessions found yet. Older devices appear after they next open ownsfera.')}</p>}
     {sessions.map(item=><div className="sw-passkey-row" key={item.id}>
      <div className="sw-passkey-info">
       <strong>{item.name}{item.current&&<span className="sw-session-current"> · {t('This device')}</span>}</strong>

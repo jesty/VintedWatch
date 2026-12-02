@@ -1,6 +1,6 @@
-# SecondWatch
+# ownsfera
 
-SecondWatch is a personal feed for news, creators, podcasts, public profiles, your own posts and followed searches. A search is followed just like a website or creator. Vinted is currently the supported search provider. SecondWatch is independent and not affiliated with Vinted; external services can change or stop working. The software is provided as-is, without guarantees of accuracy or availability.
+ownsfera is a personal feed for news, creators, podcasts, public profiles, your own posts and followed searches. A search is followed just like a website or creator. Vinted is currently the supported search provider. ownsfera is independent and not affiliated with Vinted; external services can change or stop working. The software is provided as-is, without guarantees of accuracy or availability.
 
 ## Follow what matters
 
@@ -14,12 +14,12 @@ SecondWatch is a personal feed for news, creators, podcasts, public profiles, yo
 
 ## Official Docker image (GitHub Container Registry)
 
-SecondWatch can also be installed from the project's Docker image, built from the same GitHub source by [GitHub Actions](.github/workflows/publish-container.yml).
+ownsfera can also be installed from the project's Docker image, built from the same GitHub source by [GitHub Actions](.github/workflows/publish-container.yml).
 
-**Image:** `ghcr.io/jesty/secondwatch`
+**Image:** `ghcr.io/jesty/ownsfera`
 
 ```bash
-docker pull ghcr.io/jesty/secondwatch:main
+docker pull ghcr.io/jesty/ownsfera:main
 ```
 
 The `:main` tag follows the current `main` branch and is **not a stable release**. Every published build also has an immutable-by-convention `:sha-<commit>` tag. The `:latest` and semantic-version tags are reserved for tagged releases (`v1.2.3` etc.), not for daily development builds.
@@ -28,9 +28,9 @@ The `:main` tag follows the current `main` branch and is **not a stable release*
 
 To deploy the image with persistent user data, pass `PUBLIC_URL` (the final HTTPS origin), a stable random `SESSION_SECRET` (at least 32 characters), and mount a persistent volume at `/data` with `WATCH_DATA_DIR=/data`. See [Docker/GHCR self-hosting guide](docs/DEPLOY_DOCKER.md). Deploying a fresh image does not migrate accounts from any other instance.
 
-## Deploy your own SecondWatch on Railway (public GitHub source)
+## Deploy your own ownsfera on Railway (public GitHub source)
 
-SecondWatch is designed to be deployable as a **single Railway service** from this repository's root `Dockerfile`, with its **own HTTPS hostname**, **64-character generated session secret**, and **persistent volume** mounted at `/data`. This creates an independent installation of the unified feed, with passkey sign-in and data belonging to that installation.
+ownsfera is designed to be deployable as a **single Railway service** from this repository's root `Dockerfile`, with its **own HTTPS hostname**, **64-character generated session secret**, and **persistent volume** mounted at `/data`. This creates an independent installation of the unified feed, with passkey sign-in and data belonging to that installation.
 
 **[Railway self-hosting and template setup guide](docs/DEPLOY_RAILWAY.md)** — includes the exact variable values and first-run checklist.
 
@@ -38,7 +38,7 @@ The repository is public and the official one-click Railway template **has not b
 
 ## Other hosting providers
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2FVintedWatch)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fjesty%2Fownsfera)
 
 Render uses the included Blueprint with a paid persistent disk and generated secret. [Render setup guide](docs/DEPLOY_RENDER.md).
 
@@ -50,7 +50,7 @@ Render uses the included Blueprint with a paid persistent disk and generated sec
 
 ## Multiuser edition
 
-SecondWatch uses one personal feed with passkey (FIDO2/WebAuthn) sign-up and sign-in. Google/Facebook are no longer standard login options; legacy OAuth is available only for recovering an existing account before adding a passkey. Without a configured public URL and session secret, the app starts in a local, single-user mode. In authenticated mode, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
+ownsfera uses one personal feed with passkey (FIDO2/WebAuthn) sign-up and sign-in. Google/Facebook are no longer standard login options; legacy OAuth is available only for recovering an existing account before adding a passkey. Without a configured public URL and session secret, the app starts in a local, single-user mode. In authenticated mode, user-isolated searches share a sequential scanner. The interface supports English, Italian, French, Spanish, and Portuguese and is mobile responsive.
 
 ## Setup
 
@@ -131,7 +131,7 @@ The scheduler is strictly sequential and only scans unique canonical URLs. All o
 
 ## Installable PWA and following links
 
-Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install SecondWatch from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → SecondWatch**. The app receives the URL through `/share-target`, validates it on the server, and opens the same follow flow as manual input and uses the existing per-user `/api/watches` endpoint for searches. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are preserved across the sign-in flow in that tab.
+Android (Chrome): serve the app over **HTTPS** (localhost is only suitable for development). Install ownsfera from the browser menu. From a Vinted `/catalog?...` search or `/brand/<id>-<slug>` page, tap **Share → ownsfera**. The app receives the URL through `/share-target`, validates it on the server, and opens the same follow flow as manual input and uses the existing per-user `/api/watches` endpoint for searches. Duplicate canonical searches are still rejected for that user and shared scans are deduplicated across users. An authenticated user must sign in if prompted; shared links are preserved across the sign-in flow in that tab.
 
 iOS/iPadOS: Web Share Target is **not supported** by Safari home-screen web apps. Continue to use **+ → Follow a new feed or search**, the desktop bookmarklet, or a separately configured Apple Shortcut accepting URLs from the iOS share sheet and opening the hosted HTTPS app's `/share-target?url=<URL-encoded-Vinted-link>`. The shortcut is a workaround, not a native PWA share target.
 
@@ -156,7 +156,7 @@ The application is not deployed merely by publishing the source to GitHub.
 
 The repository includes a `Dockerfile` based on the official Playwright image matching the pinned `playwright@1.58.0` package. This includes Chromium and required OS libraries; **do not install Chromium at application startup**. Railway should use the Dockerfile builder.
 
-1. In Railway, add a **persistent volume** to the SecondWatch service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `WATCH_DATA_DIR` is absent. Alternatively set `WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
+1. In Railway, add a **persistent volume** to the ownsfera service with mount path **`/data`**. The app automatically uses `RAILWAY_VOLUME_MOUNT_PATH` when `WATCH_DATA_DIR` is absent. Alternatively set `WATCH_DATA_DIR=/data` explicitly. Make sure both paths match exactly.
 2. Set `PUBLIC_URL=https://YOUR-DOMAIN` and `SESSION_SECRET` for passkey authentication. Legacy OAuth credentials are only needed for existing-account recovery. Do not enable public guest access.
 3. Set public networking / target port to match the actual `PORT` environment variable. The app binds to `0.0.0.0` automatically on Railway.
 4. Deploy a **single replica**, because the scanner uses in-memory state and JSON files. Keep the data and the image cache on the mounted volume.
@@ -169,7 +169,7 @@ Do not create a new volume expecting Railway to migrate data from an old contain
 
 ## Branding and install icons
 
-`web/icon.svg` is the canonical SecondWatch logo (white magnifying glass with clock hands, no star). The header, favicon and sign-in page use it. `/secondwatch-192.png` and `/secondwatch-512.png` are rendered as PNG from the same SVG at server startup using `@resvg/resvg-js`. The PWA manifest and Apple touch icon point at the new endpoints. After updating the PWA, an already installed home-screen shortcut may need to be removed and reinstalled to refresh its OS-managed icon.
+`web/icon.svg` is the canonical ownsfera logo (white magnifying glass with clock hands, no star). The header, favicon and sign-in page use it. `/secondwatch-192.png` and `/secondwatch-512.png` are rendered as PNG from the same SVG at server startup using `@resvg/resvg-js`. The PWA manifest and Apple touch icon point at the new endpoints. After updating the PWA, an already installed home-screen shortcut may need to be removed and reinstalled to refresh its OS-managed icon.
 
 The repository and environment variable names remain unchanged intentionally, so existing saved searches, OAuth identities, volumes, localStorage and share targets continue to work after the rebrand.
 
@@ -198,3 +198,8 @@ One responsive ad placement is appended to the standalone public post/story page
 ### Backend performance controls
 
 Defaults for the 500 MB Railway volume and 1 GB RAM instance: `IMAGE_CACHE_MB=150` (evictable listing thumbnails only), `RSS_CACHE_MB=64` (estimated memory budget, max 1000 sources, 30 min idle eviction), `RSS_CONCURRENCY=4`, `SHARP_JOBS=1`, `SHARP_THREADS=1`, `MEDIA_UPLOAD_CONCURRENCY=2`. RSS freshness remains unchanged. Queues are bounded; overload can require retrying. Social image uploads now accept at most 40 megapixels. Existing social media is not evicted. The global volume may still fill with user media; monitor capacity separately. Runtime logs prefixed PERF include Node memory, Linux Chromium summed RSS (shared pages may be counted twice), cgroup memory where available, event loop delay and cache/queue counters every minute. RSS cache bytes are an estimate, not a heap measurement.
+
+
+## ownsfera rebranding (2026-12-01)
+
+The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.

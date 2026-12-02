@@ -103,7 +103,7 @@ export async function deletePasskey(userId:string,keyId:string,currentCredential
 export async function registrationOptions(identity:Identity,res:ServerResponse){
  const keys=await load();
  const options=await generateRegistrationOptions({
-  rpName:'SecondWatch',rpID:rpID(),timeout:120_000,
+  rpName:'ownsfera',rpID:rpID(),timeout:120_000,
   userID:new Uint8Array(Buffer.from(identity.id,'utf8')),
   userName:identity.name, userDisplayName:identity.name,
   attestationType:'none',
@@ -141,9 +141,9 @@ export async function verifyRegistration(identity:Identity,req:IncomingMessage,r
 export async function standaloneRegistrationOptions(res:ServerResponse){
  const userId='u_'+randomBytes(20).toString('hex');
  const options=await generateRegistrationOptions({
-  rpName:'SecondWatch',rpID:rpID(),
+  rpName:'ownsfera',rpID:rpID(),
   userID:new Uint8Array(Buffer.from(userId,'utf8')),
-  userName:userId,userDisplayName:'SecondWatch account',
+  userName:userId,userDisplayName:'ownsfera account',
   attestationType:'none',
   authenticatorSelection:{residentKey:'required',userVerification:'required'},
   supportedAlgorithmIDs:[-7,-257],
@@ -163,7 +163,7 @@ export async function finishStandaloneRegistration(req:IncomingMessage,res:Serve
  const credential=verified.registrationInfo.credential;
  const keys=await load();
  if(keys.some(k=>k.id===credential.id||k.userId===pending.userId))throw Error('This passkey is already registered');
- const userName='SecondWatch user';
+ const userName='ownsfera user';
  const record:Passkey={
   id:credential.id,userId:pending.userId,userName,
   publicKey:Buffer.from(credential.publicKey).toString('base64url'),

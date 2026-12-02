@@ -1,6 +1,6 @@
-# Deploy your own SecondWatch on Railway
+# Deploy your own ownsfera on Railway
 
-SecondWatch is a single-service, self-hostable web app with one personal feed for sources, followed Vinted searches and personal posts. Each Railway installation must have its **own persistent volume, public HTTPS domain, session secret and user data**. It does not share accounts or data with the hosted demonstration instance.
+ownsfera is a single-service, self-hostable web app with one personal feed for sources, followed Vinted searches and personal posts. Each Railway installation must have its **own persistent volume, public HTTPS domain, session secret and user data**. It does not share accounts or data with the hosted demonstration instance.
 
 > **Availability:** The GitHub repository is public. A working public **Deploy on Railway** button requires an official Railway template to be created and published. No template URL has been assigned yet.
 
@@ -14,9 +14,9 @@ Create a template through the [Railway template composer](https://docs.railway.c
 
 | Setting | Value |
 | --- | --- |
-| Template name | SecondWatch — Your personal feed |
+| Template name | ownsfera — Your personal feed |
 | Source type | **GitHub repository**, not a prebuilt image |
-| Source repository | `https://github.com/jesty/VintedWatch` |
+| Source repository | `https://github.com/jesty/ownsfera` |
 | Branch | **`main`** — the canonical branch for future public releases and deployment templates. |
 | Root directory | `/` |
 | Build | Detect the repository's root `Dockerfile` automatically (Playwright v1.58.0 browsers included) |
@@ -37,7 +37,7 @@ Configure **service variables** in the template editor:
 | `SCAN_INTERVAL_SECONDS` | `180` | Optional starting scan cadence. |
 | `SCAN_DELAY_SECONDS` | `5` | Optional delay between scans. |
 
-**What is `SESSION_SECRET`?** SecondWatch uses it to cryptographically sign and verify the browser's authenticated session cookie. It is not a passkey, not a password and not stored in a user's device; each deployment must generate its own random value. **Keep it unchanged across restarts/redeploys:** rotating it signs users out (previous cookies become invalid) but does not erase the stored profiles, watches or passkeys. Store it as a secret, never in the GitHub repository.
+**What is `SESSION_SECRET`?** ownsfera uses it to cryptographically sign and verify the browser's authenticated session cookie. It is not a passkey, not a password and not stored in a user's device; each deployment must generate its own random value. **Keep it unchanged across restarts/redeploys:** rotating it signs users out (previous cookies become invalid) but does not erase the stored profiles, watches or passkeys. Store it as a secret, never in the GitHub repository.
 
 **Do not copy** the production `SESSION_SECRET`, OAuth secrets, credentials, data volume or account files into the template. Do not set `VINTED_WATCH_ALLOW_GUEST_REMOTE=1`; production access should require passkeys. Do not configure Google or Facebook for new installs. Avoid adding `.env` files containing secrets to the repository.
 
@@ -68,7 +68,7 @@ With the current version on `main`:
 2. Set the volume, service variables, generated domain and service configuration.
 3. Test the template by deploying it into a **fresh separate Railway project**, creating a passkey and verifying persistence after redeploy.
 4. Publish the template. Railway will provide its **real template URL** and deployment button embed code.
-5. Only then add the official **Deploy on Railway** button to `README.md` and the SecondWatch public homepage. Do not invent a URL or point a deployment button at the production instance.
+5. Only then add the official **Deploy on Railway** button to `README.md` and the ownsfera public homepage. Do not invent a URL or point a deployment button at the production instance.
 
 ### Repository source
 

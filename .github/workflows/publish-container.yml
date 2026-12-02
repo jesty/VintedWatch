@@ -1,4 +1,4 @@
-name: Publish SecondWatch Docker image (GHCR)
+name: Publish ownsfera Docker image (GHCR)
 
 # Publish from the canonical main branch and from version tags.
 # Do not publish a mutable "latest" tag from unversioned main builds.
@@ -15,7 +15,7 @@ permissions:
   packages: write
 
 concurrency:
-  group: secondwatch-ghcr-${{ github.ref }}
+  group: ownsfera-ghcr-${{ github.ref }}
   cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
@@ -53,7 +53,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/jesty/secondwatch
+          images: ghcr.io/jesty/ownsfera
           tags: |
             type=raw,value=main,enable=${{ github.ref == 'refs/heads/main' }}
             type=sha,prefix=sha-,format=short
@@ -61,9 +61,9 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
           labels: |
-            org.opencontainers.image.title=SecondWatch
+            org.opencontainers.image.title=ownsfera
             org.opencontainers.image.description=Your Feed and Auction, self-hosted
-            org.opencontainers.image.source=https://github.com/jesty/VintedWatch
+            org.opencontainers.image.source=https://github.com/jesty/ownsfera
 
       - name: Build and publish image
         uses: docker/build-push-action@v6

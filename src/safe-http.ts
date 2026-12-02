@@ -34,7 +34,7 @@ export async function safeHttp(value:string,options:Options={}):Promise<{body:Bu
   const {url,address}=await Promise.race([resolvePublic(current),new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('DNS timeout')),remaining)})]).finally(()=>clearTimeout(timer));
   const result=await new Promise<{body:Buffer;contentType:string;location?:string}>((resolve,reject)=>{
    const transport=url.protocol==='https:'?httpsRequest:httpRequest;
-   const req=transport(url,{method:options.body===undefined?'GET':'POST',agent:false,family:4,autoSelectFamily:false,lookup:(_host,_opts,cb)=>cb(null,address,4),headers:{'Accept-Encoding':'identity',...options.headers,...(options.body===undefined?{}:{'Content-Length':String(Buffer.byteLength(options.body))})}},res=>{
+   const req=transport(url,{method:options.body===undefined?'GET':'POST',agent:false,family:4,...{autoSelectFamily:false},lookup:(_host,_opts,cb)=>cb(null,address,4),headers:{'Accept-Encoding':'identity',...options.headers,...(options.body===undefined?{}:{'Content-Length':String(Buffer.byteLength(options.body))})}},res=>{
     const status=res.statusCode||0;
     if([301,302,303,307,308].includes(status)){const location=res.headers.location;res.destroy();if(!location||options.body!==undefined){reject(Error('Remote redirect not allowed'));return}resolve({body:Buffer.alloc(0),contentType:'',location});return}
     if(status<200||status>=300){res.destroy();reject(Error('Remote HTTP '+status));return}

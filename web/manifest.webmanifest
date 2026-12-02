@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "SecondWatch",
-  "short_name": "SecondWatch",
+  "name": "ownsfera",
+  "short_name": "ownsfera",
   "description": "Follow news, creators, podcasts and Vinted searches in one personal feed. Publish posts and stories.",
   "start_url": "/",
   "scope": "/",

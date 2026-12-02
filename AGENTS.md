@@ -1,11 +1,11 @@
-# AGENTS.md — SecondWatch coding-agent instructions
+# AGENTS.md — ownsfera coding-agent instructions
 
 > Read this file **before touching code**. Then read [docs/PROJECT_HANDOFF.md](docs/PROJECT_HANDOFF.md) for user-facing decisions, work in progress, and pitfalls. Also read [README.md](README.md) for setup and current features.
 
 ## Project and repository
 
-- **App:** SecondWatch. One personal feed for followed sources, Vinted searches, posts and stories.
-- **GitHub:** `jesty/VintedWatch`, private.
+- **App:** ownsfera. One personal feed for followed sources, Vinted searches, posts and stories.
+- **GitHub:** `jesty/ownsfera`, private.
 - **Canonical development branch:** `main`. The previous integration branch was merged and retired. Editor PR #7 merged; user approved direct maintenance on `main`.
 - **Production:** Railway at https://secondwatch.up.railway.app, currently automatically deploying `feature/comments`. Preserve the production service's persistent `/data` volume, domains and secrets. Do not change deployment settings unless explicitly requested.
 - **User language:** Italian. Prefer concise, action-focused communication, then verify GitHub CI and Railway deployment. Never claim a deployment or test succeeded without checking.
@@ -70,3 +70,8 @@ node scripts/smoke-social.mjs
 5. Never include secret credentials, live user data, account IDs, cookies or tokens in documentation or chat.
 
 - Family design: read `docs/FAMILY_ACCOUNTS.md`. Do not activate new signup gates or profile switching until server ownership and authorization are integrated and tested.
+
+
+## ownsfera rebranding (2026-12-01)
+
+The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.

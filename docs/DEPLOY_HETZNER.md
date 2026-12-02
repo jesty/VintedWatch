@@ -1,4 +1,4 @@
-# Install SecondWatch on Hetzner Cloud
+# Install ownsfera on Hetzner Cloud
 
 ## Option 1 — Docker CE with automatic HTTPS (recommended)
 
@@ -6,12 +6,12 @@
 
 Choose an x86-64 server (start with 2 vCPU and 4 GB RAM), SSH key and firewall. Allow TCP 80/443 from the internet and SSH only from trusted addresses. Point your DNS A record (and AAAA only if configured) to the server. Keep one app instance. Server charges apply.
 
-**Automatic first boot:** paste [cloud-init.yaml](../deploy/hetzner/cloud-init.yaml) into the cloud-init field when creating the server, replacing the example HTTPS hostname. The script clones main, generates a unique secret, creates persistent volumes, builds SecondWatch and configures Caddy TLS. DNS must resolve to the server for certificate issuance.
+**Automatic first boot:** paste [cloud-init.yaml](../deploy/hetzner/cloud-init.yaml) into the cloud-init field when creating the server, replacing the example HTTPS hostname. The script clones main, generates a unique secret, creates persistent volumes, builds ownsfera and configures Caddy TLS. DNS must resolve to the server for certificate issuance.
 
 **Alternatively**, SSH into the Docker CE server as root and run:
 
 ```bash
-git clone --branch main https://github.com/jesty/VintedWatch.git /opt/secondwatch
+git clone --branch main https://github.com/jesty/ownsfera.git /opt/secondwatch
 cd /opt/secondwatch
 PUBLIC_URL=https://your-domain.example bash deploy/hetzner/install.sh
 ```
