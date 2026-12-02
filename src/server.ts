@@ -338,11 +338,12 @@ async function main(){ensureAuthConfig();
     if(familyControl){const minors=managedMinors(principal.id);json(res,200,{profiles:await Promise.all(minors.map(async p=>({...p,rules:blacklistFor(p.id),sources:[...await managedSources(p.id),...(users.get(p.id)||await loadUser(p.id)).subscriptions.map(s=>({...s,kind:'search'}))]})))});return}
     json(res,200,{rules:blacklistFor(identity.id),editable:!principal.profileScope&&canManageBlacklist(principal.id,identity.id)});return;
    }
-   if(req.method!=='PUT'&&req.method!=='DELETE'){json(res,405,{error:'Method not allowed'});return}
+   if(req.method!=='PUT'&&req.method!=='DELETE'&&!(req.method==='POST'&&!familyControl)){json(res,405,{error:'Method not allowed'});return}
    if(!correctOrigin(req)||principal.profileScope||(!GUEST&&!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
    const input=await body(req,128000);const target=familyControl?String(input.profileId||''):identity.id;
    if(!canManageBlacklist(principal.id,target)||familyControl&&!managedMinors(principal.id).some(p=>p.id===target)){json(res,403,{error:'Blacklist management not authorized'});return}
    if(req.method==='PUT'){json(res,200,{rules:setBlacklist(principal.id,target,input.rules)});return}
+   if(req.method==='POST'){if(typeof input.rule!=='string'){json(res,400,{error:'Invalid blacklist rule'});return}json(res,200,{rules:setBlacklist(principal.id,target,[...new Set([...blacklistFor(target),input.rule])])});return}
    if(!familyControl){json(res,405,{error:'Method not allowed'});return}
    if(input.kind==='feed')await removeManagedSource(target,String(input.id||''));
    else if(input.kind==='search'){const user=users.get(target)||await loadUser(target);users.set(target,user);user.subscriptions=user.subscriptions.filter(s=>s.id!==input.id);await saveUserOrdered(target)}
