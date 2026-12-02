@@ -24,8 +24,8 @@ import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,imageCacheStats,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
-import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt} from './social.js';
-import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount,profileAge,setProfileBirthDate} from './family-store.js';
+import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt,managedSources,removeManagedSource} from './social.js';
+import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount,profileAge,setProfileBirthDate,blacklistFor,urlBlocked,managedMinors,canManageBlacklist,setBlacklist} from './family-store.js';
 import {uploadMedia,serveMedia,pruneOrphanMedia} from './social-media.js';
 
 const actionLimits=new RateLimiter();
@@ -80,7 +80,7 @@ function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(1
  res.end(content);
 }
 function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
-function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared);return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:scanTiming().sameDomainSeconds*1000,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
+function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared).filter(w=>!urlBlocked(id,w.url));return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:scanTiming().sameDomainSeconds*1000,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const signin=[
@@ -330,6 +330,25 @@ async function main(){ensureAuthConfig();
    if(!profileAllowed(principal.id,active,principal.profileScope)){json(res,403,{error:'Profile access denied'});return}
    identity={...principal,id:active,name:profileName(principal.id,active,principal.name)};
   }
+  if(url.pathname==='/api/blacklist'||url.pathname==='/api/family/controls'){
+   if(!principal||!identity){json(res,401,{error:'Sign in required'});return}
+   const familyControl=url.pathname==='/api/family/controls';
+   if(familyControl&&(principal.profileScope||!instanceAdmin)){json(res,403,{error:'Instance administrator required'});return}
+   if(req.method==='GET'){
+    if(familyControl){const minors=managedMinors(principal.id);json(res,200,{profiles:await Promise.all(minors.map(async p=>({...p,rules:blacklistFor(p.id),sources:[...await managedSources(p.id),...(users.get(p.id)||await loadUser(p.id)).subscriptions.map(s=>({...s,kind:'search'}))]})))});return}
+    json(res,200,{rules:blacklistFor(identity.id),editable:!principal.profileScope&&canManageBlacklist(principal.id,identity.id)});return;
+   }
+   if(req.method!=='PUT'&&req.method!=='DELETE'){json(res,405,{error:'Method not allowed'});return}
+   if(!correctOrigin(req)||principal.profileScope||(!GUEST&&!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
+   const input=await body(req,128000);const target=familyControl?String(input.profileId||''):identity.id;
+   if(!canManageBlacklist(principal.id,target)||familyControl&&!managedMinors(principal.id).some(p=>p.id===target)){json(res,403,{error:'Blacklist management not authorized'});return}
+   if(req.method==='PUT'){json(res,200,{rules:setBlacklist(principal.id,target,input.rules)});return}
+   if(!familyControl){json(res,405,{error:'Method not allowed'});return}
+   if(input.kind==='feed')await removeManagedSource(target,String(input.id||''));
+   else if(input.kind==='search'){const user=users.get(target)||await loadUser(target);users.set(target,user);user.subscriptions=user.subscriptions.filter(s=>s.id!==input.id);await saveUserOrdered(target)}
+   else{json(res,400,{error:'Invalid source type'});return}
+   json(res,200,{ok:true});return;
+  }
   if(!GUEST&&url.pathname.startsWith('/api/family')){
    if(!principal){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
@@ -383,7 +402,7 @@ async function main(){ensureAuthConfig();
    let auctions:ReturnType<typeof auctionFeeds>=[];
    if(req.method==='GET'&&url.pathname==='/api/social/state'){
     let account=users.get(identity.id);if(!account){account=await loadUser(identity.id);users.set(identity.id,account)}
-    auctions=auctionFeeds(userWatches(account,shared));
+    auctions=auctionFeeds(userWatches(account,shared).filter(w=>!urlBlocked(identity!.id,w.url)));
    }
    if(await handleSocial(req,res,url,identity,auctions,!!principal&&!principal.profileScope&&(!GUEST&&familyView(principal.id).instanceAdmin)))return;
   }
@@ -463,6 +482,7 @@ async function main(){ensureAuthConfig();
   if(req.method==='POST'&&url.pathname==='/api/watches'){
    if(user.subscriptions.length>=100||!actionLimits.allow('new-search:'+id,10,3600000)){json(res,429,{error:'Search limit reached'});return}
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
+   if(urlBlocked(id,input.url,normalized,key)){json(res,403,{error:'URL blocked by blacklist'});return}
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
    const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
    const alreadyKnown=shared.watches.some(w=>w.url===key);
