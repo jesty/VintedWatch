@@ -1,3 +1,4 @@
+import {validateBlacklist,blockedUrl} from './url-blacklist.js';
 import {ageAt,validateBirthDate} from './age-rating.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {readFileSync,writeFileSync,mkdirSync,renameSync} from 'node:fs';
@@ -5,7 +6,7 @@ import {join,dirname} from 'node:path';
 import {ROOT} from './multi-store.js';
 import {emptyFamilyState,bootstrap,authorizePrincipal,createFamily,addMember,leaveFamily,createProfile,canAccessProfile,type FamilyState} from './family-model.js';
 const file=join(ROOT,'shared','families.json');
-type Registry=FamilyState & {names:Record<string,string>;pending:string[];birthDates?:Record<string,string>};
+type Registry=FamilyState & {names:Record<string,string>;pending:string[];birthDates?:Record<string,string>;blacklists?:Record<string,string[]>};
 let current:Registry|undefined;
 const id=()=> 'u_'+randomBytes(20).toString('hex');
 const name=(value:unknown)=>{if(typeof value!=='string'||!value.trim()||value.trim().length>80)throw Error('Invalid name');return value.trim()};
@@ -56,3 +57,9 @@ export function isPendingPrincipal(principal:string){return load().pending.inclu
 
 export function profileAge(id:string){const s=load(),dob=s.birthDates?.[id];if(dob){try{return ageAt(validateBirthDate(dob))}catch{return 0}}return s.profiles.some(p=>p.id===id)||s.families.some(f=>f.members.some(m=>m.principalId===id&&m.role==='minor'))?0:18}
 export function setProfileBirthDate(actor:string,target:unknown,value:unknown){const s=load();if(typeof target!=='string'||!(s.profiles.some(p=>p.id===target&&p.principalId===actor)&&profileAge(actor)>=18||actor===s.instanceAdmin&&s.families.some(f=>f.members.some(m=>m.principalId===actor&&m.role==='admin')&&f.members.some(m=>m.principalId===target&&m.role!=='admin'))))throw Error('Birth date change not authorized');const dob=validateBirthDate(value);const families=s.families.map(f=>({...f,members:f.members.map(m=>m.principalId===target&&m.role!=='admin'?{...m,role:(ageAt(dob)<18?'minor':'adult') as 'minor'|'adult'}:m)}));save({...s,families,birthDates:{...s.birthDates,[target]:dob}})}
+
+export function blacklistFor(id:string){return load().blacklists?.[id]||[]}
+export function urlBlocked(id:string,...urls:unknown[]){return blockedUrl(blacklistFor(id),...urls)}
+export function managedMinors(actor:string){const s=load();if(actor!==s.instanceAdmin||profileAge(actor)<18)return [];const family=s.families.find(f=>f.members.some(m=>m.principalId===actor&&m.role==='admin'));const members=family?.members.filter(m=>m.principalId!==actor&&profileAge(m.principalId)<18)||[];const owners=new Set([actor,...members.map(m=>m.principalId)]);return [...members.map(m=>({id:m.principalId,name:s.names[m.principalId]||'Family member'})),...s.profiles.filter(p=>owners.has(p.principalId)&&profileAge(p.id)<18).map(p=>({id:p.id,name:p.name}))]}
+export function canManageBlacklist(actor:string,target:string){return profileAge(target)>=18&&profileAllowed(actor,target)||managedMinors(actor).some(p=>p.id===target)}
+export function setBlacklist(actor:string,target:string,value:unknown){if(!canManageBlacklist(actor,target))throw Error('Blacklist management not authorized');const s=load(),rules=validateBlacklist(value);save({...s,blacklists:{...s.blacklists,[target]:rules}});return rules}
