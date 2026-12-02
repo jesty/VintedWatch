@@ -372,3 +372,5 @@
 .sw-globalmenu-main>*{min-height:max-content;flex-shrink:0}
 
 .sw-share-choices{display:grid;gap:8px;margin-top:12px}.sw-share-choices .sw-create-option{width:100%;text-align:left;color:var(--ink);background:var(--paper);border:1px solid var(--stroke);border-radius:12px}.sw-share-choices .sw-create-option:disabled{opacity:.6}
+
+.sw-preferences-list{display:grid;gap:8px}.sw-preferences-list .sw-preference-option{margin:0;background:var(--paper);border-color:var(--stroke);color:var(--ink)}.sw-preference-option strong{flex:1}.sw-preference-chevron{flex:none;color:var(--sub)}
