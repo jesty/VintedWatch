@@ -11,6 +11,8 @@ export async function openStorage(root:string){
  db=new DatabaseSync(path);
  await chmod(path,0o600);
  db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;
+ CREATE TABLE IF NOT EXISTS rss_article_images(url TEXT PRIMARY KEY,image TEXT,expires INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS rss_article_images_expiry ON rss_article_images(expires);
  CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS records(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL CHECK(json_valid(data)),PRIMARY KEY(kind,id));
  CREATE TABLE IF NOT EXISTS profiles(id TEXT PRIMARY KEY,data TEXT NOT NULL CHECK(json_valid(data)));

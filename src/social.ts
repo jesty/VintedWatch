@@ -5,6 +5,7 @@ import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
 import {ByteLru,boundedInt,rssGate} from './performance.js';
+import {withArticleImages,articleImage} from './rss-article-images.js';
 /**
  * ownsfera Social: multi-user microblogging + external RSS/Atom reader.
  * Personal feeds and public profile HTML are materialized on write, not generated per request.
@@ -573,7 +574,7 @@ async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
    const otherId='u_'+match[1];const other=await load(otherId);
    return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
-  const result=await externalItems(source);return {...source,...result,...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
+  const result=await externalItems(source);return {...source,...result,items:withArticleImages(result.items.filter(i=>!urlBlocked(id,i.link,i.externalUrl))),...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
 async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {ageRating:publication.ageRating,owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
@@ -767,9 +768,9 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
      const value=decodeHtmlEntities(attr(tag,'content')).trim();
      if(key==='og:title'&&!title)title=clean(value,180);
      if(key==='og:description'&&!description)description=clean(value,500);
-     if(key==='og:image'&&!image)image=value;
-     if(key==='twitter:image'&&!image)image=value;
+     
     }
+    image=articleImage(html,target)||'';
     if(!title)title=clean(decodeHtmlEntities(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1]||'').replace(/<[^>]+>/g,''),180);
    }catch{}
    if(image){

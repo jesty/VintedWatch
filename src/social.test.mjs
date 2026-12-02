@@ -152,3 +152,13 @@ test('a public profile QR encodes a readable, exact follower URL',async()=>{
  assert.equal(decoded?.data,url);
 });
 test.after(async()=>{await rm(tmp,{recursive:true,force:true})});
+
+const {articleImage}=await import('./rss-article-images.ts');
+test('article image fallback prefers Open Graph, resolves relative URLs and rejects private URLs',()=>{
+ assert.equal(articleImage('<meta name="twitter:image" content="/twitter.jpg"><meta content="/og.jpg?a=1&amp;b=2" property="og:image">','https://news.example/story'),'https://news.example/og.jpg?a=1&b=2');
+ assert.equal(articleImage('<meta property="og:image" content="http://127.0.0.1/x"><meta name="twitter:image" content="/ok.jpg">','https://news.example/story'),'https://news.example/ok.jpg');
+ assert.equal(articleImage('<meta property="og:image" content="javascript:alert(1)">','https://news.example/story'),null);
+});
+test('article image fallback reads NewsArticle JSON-LD',()=>{
+ assert.equal(articleImage('<script type="application/ld+json">{"@graph":[{"@type":"NewsArticle","image":[{"url":"/hero.jpg"}]}]}</script>','https://news.example/story'),'https://news.example/hero.jpg');
+});

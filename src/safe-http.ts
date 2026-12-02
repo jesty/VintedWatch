@@ -23,7 +23,7 @@ export async function resolvePublic(value:string){
  return {url,address:addresses[0].address};
 }
 export async function assertPublicUrl(value:string){await resolvePublic(value)}
-type Options={maxBytes?:number;timeoutMs?:number;headers?:Record<string,string>;body?:string;redirects?:number;allow?:(url:URL)=>boolean};
+type Options={prefixOnly?:boolean;maxBytes?:number;timeoutMs?:number;headers?:Record<string,string>;body?:string;redirects?:number;allow?:(url:URL)=>boolean};
 export async function safeHttp(value:string,options:Options={}):Promise<{body:Buffer;contentType:string;url:string}>{
  const max=options.maxBytes??1500000,deadline=Date.now()+(options.timeoutMs??12000);
  let current=value;
@@ -38,9 +38,9 @@ export async function safeHttp(value:string,options:Options={}):Promise<{body:Bu
     const status=res.statusCode||0;
     if([301,302,303,307,308].includes(status)){const location=res.headers.location;res.destroy();if(!location||options.body!==undefined){reject(Error('Remote redirect not allowed'));return}resolve({body:Buffer.alloc(0),contentType:'',location});return}
     if(status<200||status>=300){res.destroy();reject(Error('Remote HTTP '+status));return}
-    if(res.headers['content-encoding']&&res.headers['content-encoding']!=='identity'||Number(res.headers['content-length']||0)>max){res.destroy();reject(Error('Remote response exceeds limits'));return}
+    if(res.headers['content-encoding']&&res.headers['content-encoding']!=='identity'||(!options.prefixOnly&&Number(res.headers['content-length']||0)>max)){res.destroy();reject(Error('Remote response exceeds limits'));return}
     let size=0;const chunks:Buffer[]=[];
-    res.on('data',chunk=>{size+=chunk.length;if(size>max){req.destroy(Error('Remote response exceeds size limit'));return}chunks.push(Buffer.from(chunk))});
+    res.on('data',chunk=>{if(options.prefixOnly&&size+chunk.length>=max){chunks.push(Buffer.from(chunk).subarray(0,max-size));resolve({body:Buffer.concat(chunks),contentType:String(res.headers['content-type']||'')});res.destroy();return}size+=chunk.length;if(size>max){req.destroy(Error('Remote response exceeds size limit'));return}chunks.push(Buffer.from(chunk))});
     res.once('end',()=>resolve({body:Buffer.concat(chunks),contentType:String(res.headers['content-type']||'')}));
     res.once('error',reject);res.once('aborted',()=>reject(Error('Remote response interrupted')));
    });
