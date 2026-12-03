@@ -20,6 +20,10 @@ The React feed is integrated into the existing Node.js server and account system
 - The initial implementation uses atomic JSON writes plus per-user mutation serialization, matching ownsfera's current persistence strategy. SQLite is recommended before scaling to many concurrent users and a public social graph.
 - A minimal offline timeline snapshot is cached in account-scoped browser storage. The full offline publishing queue from Social Engine is **not yet migrated**.
 
+## Cross-server interactions
+
+Authenticated comments and reactions can cross instance boundaries through signed server-to-server requests. Following remote profiles is a local feed subscription, not a federated social-graph operation. See [Cross-server security and federation](FEDERATION.md) for the protocol and security boundaries.
+
 ## External RSS/Atom readers
 
 For an account with stable opaque ID `u_<40 hex>`:

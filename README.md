@@ -205,4 +205,7 @@ Defaults for the 500 MB Railway volume and 1 GB RAM instance: `IMAGE_CACHE_MB=15
 The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.
 
 ### Interactions
+
+See [Cross-server security and federation](docs/FEDERATION.md) for the signed interaction protocol, trust model, operational requirements and intentional absence of federated follows.
+
 Ownsfera publications (posts and stories) support one authenticated reaction per actor, including Like and five emoji. RSS and Atom advertise `secondwatch:reactions`, JSON Feed uses `_secondwatch_reactions`. Public reaction endpoints expose counts; writes require local authentication or a signed ownsfera instance envelope. The model exposes ActivityStreams Like/EmojiReact representations, not full ActivityPub. Interactions settings apply globally and per publication. Notifications are stored in SQLite and marked read per profile.
