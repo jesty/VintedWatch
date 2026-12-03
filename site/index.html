@@ -469,6 +469,16 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
 @media(max-width:800px){.sw-minimal-top .bar{justify-content:space-between;gap:8px;padding-block:15px}.sw-minimal-top .nav{gap:4px;flex-wrap:nowrap}.sw-minimal-top .sw-hero-brand{gap:6px;padding:5px 8px 5px 5px;font-size:clamp(23px,6.6vw,34px)}.sw-minimal-top .sw-hero-brand img{width:52px}.sw-main-claim{min-height:0;padding-top:22px}}
 @media(max-width:360px){.sw-minimal-top .nav .sw-lang-select{max-width:70px}.sw-minimal-top .nav .sw-language-label{display:none}.sw-minimal-top .sw-hero-brand{font-size:23px}}
 @media(max-width:360px){.sw-minimal-top .sw-hero-brand img{width:46px}.sw-minimal-top .sw-hero-brand{font-size:23px}}
+/* On mobile the brand occupies the right two thirds of the masthead. */
+@media(max-width:800px){
+ .sw-minimal-top .bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);align-items:center;gap:8px}
+ .sw-minimal-top .nav{min-width:0;justify-self:start;max-width:100%}
+ .sw-minimal-top .nav select{max-width:100%}
+ .sw-minimal-top .nav .sw-language-label{display:none}
+ .sw-minimal-top .sw-hero-brand{width:100%;justify-content:center;justify-self:end;align-items:center;gap:clamp(5px,1.8vw,12px);font-size:clamp(24px,8vw,58px);padding:8px 4px;box-sizing:border-box}
+ .sw-minimal-top .sw-hero-brand img{width:26%;max-width:88px;height:auto;flex-shrink:0}
+ .sw-minimal-top .sw-hero-brand span{min-width:0;white-space:nowrap}
+}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
