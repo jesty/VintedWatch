@@ -443,3 +443,5 @@
 
 /* Familiar story tap navigation: invisible side targets; keyboard focus remains visible. */
 .sw-story-view .sw-story-navigation button>span{display:none}
+
+.sw-story-view .sw-story-top{align-items:center;gap:6px}.sw-story-top .sw-story-author{margin-right:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sw-story-top .sw-story-sound{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:1px solid #fff6;background:#0008;color:#fff;pointer-events:auto}.sw-story-top .sw-story-close{flex:none}.sw-story-sound svg{pointer-events:none}
