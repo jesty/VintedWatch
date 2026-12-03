@@ -1,4 +1,4 @@
-import {Messages,MessageIcon,useMessageStatus} from './messages';
+import {Messages,MessageIcon,useMessageStatus,ShareToChat} from './messages';
 import StoryPlayer from './story-player';
 import {storyEmbed} from '../src/story-embed';
 import {PushControls,type PushSettings} from './push-settings';
@@ -216,7 +216,7 @@ function PublicStories({feed}:{feed:Feed}){
 function ShareButton({onClick}:{onClick:()=>void}){
  return <button type="button" className="sw-share-button" onClick={onClick} aria-label={t('Share')}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>{t('Share')}</button>
 }
-function ShareDialog({post,close,onCreate}:{post:SharePost;close:()=>void;onCreate:(kind:'post'|'story')=>void}){
+function ShareDialog({post,close,onCreate,onChat}:{post:SharePost;close:()=>void;onCreate:(kind:'post'|'story')=>void;onChat?:()=>void}){
  const [copied,setCopied]=useState(false),[showAll,setShowAll]=useState(false),[sharing,setSharing]=useState(false);
  const seeAll=async()=>{if(sharing)return;if(typeof navigator.share==='function'){setSharing(true);try{await navigator.share({title:post.title,text:post.title,url:post.url});close();return}catch(e){if((e as Error).name==='AbortError')return}finally{setSharing(false)}}setShowAll(true)};
  const textBox=useRef<HTMLTextAreaElement>(null);
@@ -228,6 +228,7 @@ function ShareDialog({post,close,onCreate}:{post:SharePost;close:()=>void;onCrea
    <div className="sw-row-between"><h2 id="sw-share-title">{t('Share post')}</h2><button className="sw-create-close" onClick={close} aria-label={t('Close')}>✕</button></div>
    <p className="sw-share-title">{post.title}</p>
    {!showAll?<div className="sw-share-choices">
+    {onChat&&<button type="button" className="sw-create-option" onClick={onChat}><span className="sw-create-option-icon"><MessageIcon/></span><strong>{t('Send in chat')}</strong></button>}
     <button type="button" className="sw-create-option" onClick={()=>onCreate('post')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 3l5 5M10 14l-1 1 1-5L18 2l4 4-8 8z"/></svg></span><strong>{t('Create a post')}</strong></button>
     <button type="button" className="sw-create-option" onClick={()=>onCreate('story')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M8 5h8M8 19h8"/><circle cx="12" cy="11" r="2"/></svg></span><strong>{t('Create a story')}</strong></button>
     <button type="button" className="sw-create-option" disabled={sharing} onClick={()=>void seeAll()}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg></span><strong>{t('See all')}</strong></button>
@@ -373,6 +374,7 @@ function App(){
  useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;scrollingPages.current=false;baseline.current=null;setNewPosts(0);setPageBusy(false)},[activeFeed,filter,page]);
  const [createPicker,setCreatePicker]=useState(false);
  const [sharePost,setSharePost]=useState<SharePost|null>(null);
+ const [chatShare,setChatShare]=useState<SharePost|null>(null);
  const [showProfileQr,setShowProfileQr]=useState(false);
  const [showScanner,setShowScanner]=useState(false);
  const quickCameraInput=useRef<HTMLInputElement|null>(null);
@@ -842,7 +844,8 @@ function App(){
      <button className="sw-create-option" onClick={()=>{setCreatePicker(false);setShowScanner(true)}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 11h3v3H8zM15 11h2v2h-2zM15 16h2"/></svg></span><span><strong>{t('Scan QR code')}</strong><small>{t('Follow a link using your camera')}</small></span></button>
     </div>
    </div>}
-  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onCreate={kind=>shareOnSecondWatch(sharePost,kind)}/>}
+  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onCreate={kind=>shareOnSecondWatch(sharePost,kind)} onChat={messageStatus?.available?()=>{setChatShare(sharePost);setSharePost(null)}:undefined}/>}
+  {chatShare&&<ShareToChat post={chatShare} api={api} t={t} familyOnly={!!messageStatus?.familyOnly} close={()=>setChatShare(null)} onSent={peer=>{setChatShare(null);openMessages(peer)}}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={(feed,item,onOpen)=><>{reactionButton(feed,item,onOpen)}{commentButton(feed,item)}</>} renderMenu={ownMenu}/>}
   {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
   <footer className="sw-footer">{t('ownsfera is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>

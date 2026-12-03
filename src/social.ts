@@ -880,6 +880,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const target=clean(input.url,2048);
    if(urlBlocked(id,target))throw Error('URL blocked by blacklist');
    const ref=publicationReference(target);
+   // A chat link from a family member must not bypass a minor's content policy.
+   if(input.chat===true&&profileAge(id)<18&&ref?.origin!==origin()){send(res,404,{error:'Preview unavailable'});return true}
    const preview=ref?.origin===origin()?await publicationPreview(target):await linkPreview(target);
    if(ref&&!preview.quote||preview.quote&&!ageAllowed(profileAge(id),preview.quote)||urlBlocked(id,preview.quote?.authorUrl,preview.image)){send(res,404,{error:'Preview unavailable'});return true}
    send(res,200,{...preview,quote:preview.quote?{...preview.quote,avatar:urlBlocked(id,preview.quote.avatar)?'':preview.quote.avatar}:undefined});return true;

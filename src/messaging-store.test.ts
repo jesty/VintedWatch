@@ -11,7 +11,7 @@ test('local and federated DM storage isolates profiles, persists queue, deduplic
  const {profileUrl}=await import('./profile-federation.js');
  const s=await import('./messaging-store.js');
  const alice='u_'+'a'.repeat(40),bob='u_'+'b'.repeat(40),other='u_'+'c'.repeat(40);
- try{await openStorage(root);initializeFamilies([alice,bob,other]);s.initMessaging();
+ try{await openStorage(root);initializeFamilies([alice]);initializeFamilies([alice,bob,other]);s.initMessaging();
  const a=profileUrl(alice,process.env.PUBLIC_URL!),b=profileUrl(bob,process.env.PUBLIC_URL!),r=profileUrl(other,'https://remote.example');
  const id=randomUUID();assert.equal(s.sendMessage(alice,b,'Hello','Alice',id).status,'delivered');assert.equal(s.sendMessage(alice,b,'Hello','Alice',id).id,id);
  assert.equal(s.history(other,a).length,0);assert.equal(s.history(bob,a).length,1);assert.equal(s.messageUnread(bob),1);assert.equal(s.thread(bob,a)?.state,'request');assert.throws(()=>s.sendMessage(bob,a,'Reply','Bob'));
