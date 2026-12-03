@@ -465,7 +465,7 @@ async function main(){ensureAuthConfig();
     let account=users.get(identity.id);if(!account){account=await loadUser(identity.id);users.set(identity.id,account)}
     auctions=auctionFeeds(userWatches(account,shared).filter(w=>!urlBlocked(identity!.id,w.url)));
    }
-   if(await handleSocial(req,res,url,identity,auctions,!!principal&&!principal.profileScope&&(!GUEST&&familyView(principal.id).instanceAdmin)))return;
+   if(await handleSocial(req,res,url,identity,auctions,instanceAdmin))return;
   }
   if(req.method==='GET'&&url.pathname==='/help'){
    const site=process.env.PUBLIC_SITE_URL||'https://ownsfera.com/';

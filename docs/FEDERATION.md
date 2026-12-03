@@ -242,7 +242,11 @@ For an independently hosted instance:
 
 The checklist is a recommended validation procedure, not a statement that all combinations have already been tested. There is no automatic delivery guarantee when a remote instance is unreachable.
 
-## 10. Implementation references
+## 10. Demo mode
+
+When `DEMO_MODE=true`, the instance accepts incoming signed comments and reactions on active demo publications, subject to the same signature, replay, policy and rate-limit checks as ordinary instances. Local demo authors must still have an active temporary account. Anonymous public comment writes and outgoing remote interaction writes are disabled. Demo accounts cannot use profile-key settings or bulk key rotation. Public feed reads remain available while the account is active; interaction data belonging to expired publications is removed during demo cleanup. These restrictions do not apply to ordinary installations with demo mode disabled.
+
+## 11. Implementation references
 
 - [Profile keys, certificates, fingerprints and rotation](../src/profile-federation.ts)
 - [Instance keys, signed envelopes, comment ledger and rate limits](../src/comment-federation.ts)

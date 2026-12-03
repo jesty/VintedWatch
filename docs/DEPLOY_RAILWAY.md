@@ -84,3 +84,6 @@ First administrator registration requires the installation-specific SETUP_TOKEN.
 ### Railway installation preflight
 
 For the public template, explicitly select `HOST=0.0.0.0`, one replica, a dedicated `/data` volume, a generated public HTTPS domain, independent generated secrets, and the Dockerfile entrypoint. Keep Chromium sandbox enabled when supported; if Railway rejects sandbox initialization, the administrator must explicitly accept `CHROMIUM_SANDBOX=false` before enabling Vinted scans. Never silently disable sandboxing. Check both the HTTP healthcheck and a successful Vinted scan, not just the image build. For testing the demo branch use a separate project and volume with `DEMO_MODE=true`; the normal public installation must leave demo mode off.
+
+
+Demo federation accepts authenticated incoming comments and reactions on active temporary publications, but blocks unsigned public writes and outgoing remote writes. See [FEDERATION.md](FEDERATION.md). Keep production's `DEMO_MODE` unset or false.

@@ -650,6 +650,7 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
    if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Method not allowed'});return true}
    const input=await body(req);
    const intent=await authenticateReactionEnvelope(input.envelope,post);
+   if(DEMO&&intent.issuer===origin())requireDemoActive('u_'+new URL(intent.author.profile).pathname.split('/')[3]);
    rateLimit('reaction-author:'+intent.author.profile,40);
    const raw=intent.text.slice('ownsfera-reaction:'.length);
    if(raw!=='remove'&&!validReaction(raw))throw Error('Invalid reaction');

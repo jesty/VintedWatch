@@ -38,6 +38,7 @@ export function intentValid(i:Intent,post:string,now=Date.now()){try{return !!i&
 export function signedIntent(intent:Intent,key?:string):Envelope{
  if(key!==undefined)return {intent,signature:signValue(intent,key)};
  if(intent.issuer!==origin())throw Error('Cannot sign for a remote instance');
+ if(DEMO)requireDemoActive(profileId(intent.author.profile,intent.issuer));
  const profile=ensureProfileKey(profileId(intent.author.profile,intent.issuer));
  const bound={...intent,profileKeyId:profile.keyId};
  return {intent:bound,signature:signValue(bound,instanceKeys().privateKey),profileSignature:signValue(bound,profile.privateKey)};
