@@ -1,15 +1,7 @@
 import React,{useEffect,useState} from 'react';
 
 type Preview={quote?:{author:string;authorUrl:string;avatar:string;publishedAt:string;kind:'post'|'story';ageRating?:number;adv?:boolean;aiGenerated?:boolean};url:string;title:string;description:string;image:string;host:string};
-const youtubeEmbed=(raw:string):string|null=>{
- try{
-  const url=new URL(raw);
-  if(!['youtube.com','www.youtube.com','m.youtube.com','youtu.be'].includes(url.hostname))return null;
-  let id=url.hostname==='youtu.be'?url.pathname.split('/')[1]:url.pathname==='/watch'?url.searchParams.get('v'):url.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{11})/)?.[1];
-  if(!id||!/^[a-zA-Z0-9_-]{11}$/.test(id))return null;
-  return 'https://www.youtube.com/embed/'+id;
- }catch{return null}
-};
+import {youtubeEmbed} from '../src/story-embed';
 export default function LinkPreview({url,t,compact=false,onOpen}:{url:string;t:(s:string)=>string;compact?:boolean;onOpen?:(path:string)=>void}){
  const [preview,setPreview]=useState<Preview|null>(null);
  const [failed,setFailed]=useState(false);

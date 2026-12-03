@@ -1,3 +1,5 @@
+import StoryPlayer from './story-player';
+import {storyEmbed} from '../src/story-embed';
 import {PushControls,type PushSettings} from './push-settings';
 import {ReactionButton,Notifications} from './interactions';
 import {peerTubeEmbed} from '../src/peertube';
@@ -108,6 +110,9 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
  const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
  const feed=feeds[f],story=feed?.items[i];
  const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
+ const candidate=story&&!hasVideo?storyEmbed(story.link,story.externalUrl,story.embedUrl):null;
+ const embedded=candidate&&new URL(candidate.url).origin!==location.origin?candidate:null;
+ const moving=hasVideo||Boolean(embedded);
  const [menuOpen,setMenuOpen]=useState(false);const paused=menuOpen||commentsOpen;const stage=useRef<HTMLDivElement>(null);
  const advancing=useRef(false);
  const swipeStart=useRef<{x:number;y:number;id:number;locked:boolean}|null>(null);
@@ -161,19 +166,19 @@ function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,co
  },[feed,story,i,f,feeds,close,markSeen,paused]);
  const prev=()=>{if(paused)return;setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
  useEffect(()=>{setProgress(0)},[f,i]);
- useEffect(()=>{if(hasVideo||paused||gesturePaused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,hasVideo,paused,gesturePaused]);
+ useEffect(()=>{if(moving||paused||gesturePaused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,moving,paused,gesturePaused]);
  useEffect(()=>{const video=stage.current?.querySelector('video');if(video){if(paused||gesturePaused)video.pause();else void video.play().catch(()=>{})}},[f,i,paused,gesturePaused]);
- useEffect(()=>{if(!hasVideo&&!paused&&!gesturePaused&&progress>=1)next()},[progress,next,hasVideo,paused,gesturePaused]);
+ useEffect(()=>{if(!moving&&!paused&&!gesturePaused&&progress>=1)next()},[progress,next,moving,paused,gesturePaused]);
  const onVideoTime=(video:HTMLVideoElement)=>setProgress(storyVideoProgress(video.currentTime,video.duration));
  useEffect(()=>{const key=(e:KeyboardEvent)=>{if(paused)return;if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next,paused]);
  if(!feed||!story)return null;
  return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
-  <div className="sw-story-view" ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={cancelSwipe} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
-   {story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
+  <div className={"sw-story-view"+(embedded?" sw-story-embedded":"")} ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={cancelSwipe} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
+   {embedded?<StoryPlayer key={feed.slug+':'+story.id} embed={embedded} paused={paused||gesturePaused} onEnded={next} onProgress={setProgress} t={t}/>:story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
    <div className="sw-story-shade"/>{story.adv&&<span className="sw-story-adv"><AdvBadge/></span>}{story.aiGenerated&&<span className="sw-story-ai"><AiBadge/></span>}{story.ageRating&&<span className="sw-story-age"><AgeBadge age={story.ageRating}/></span>}
    <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
    <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button>{feed.slug==='me'&&renderMenu(story.id,setMenuOpen)}<button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
-   <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={publicationDetailPath(story.link)||story.link} rel="noreferrer" target={publicationDetailPath(story.link)?undefined:'_blank'} onClick={e=>{const path=publicationDetailPath(story.link);if(path){e.preventDefault();openPublication(path)}}}>{t('Open article')} ↗</a>}{story.externalUrl&&<LinkPreview key={story.externalUrl} url={story.externalUrl} t={t} compact onOpen={openPublication}/>}{renderComments(feed,story,setMenuOpen)}</div>
+   <div className="sw-story-content"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.link&&<a href={publicationDetailPath(story.link)||story.link} rel="noreferrer" target={publicationDetailPath(story.link)?undefined:'_blank'} onClick={e=>{const path=publicationDetailPath(story.link);if(path){e.preventDefault();openPublication(path)}}}>{t('Open article')} ↗</a>}{story.externalUrl&&!embedded&&<LinkPreview key={story.externalUrl} url={story.externalUrl} t={t} compact onOpen={openPublication}/>}{renderComments(feed,story,setMenuOpen)}</div>
    {swipe>0&&<div className={'sw-story-skip-feedback'+(swipe>=1?' ready':'')} role="status"><div className="sw-story-skip-icon"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 5 10 7-10 7V5ZM19 5v14"/></svg></div><strong>{t('Skip all stories from this source')}</strong><span>{feed.name}</span><small>{t(swipe>=1?'Release to skip':'Keep swiping right')}</small><div className="sw-story-skip-track"><b style={{width:swipe*100+'%'}}/></div></div>}
    <div className="sw-story-navigation"><button className="sw-story-left" aria-label={t('Previous')} onClick={prev}>‹</button><button className="sw-story-right" aria-label={t('Next')} onClick={next}>›</button></div>
   </div>
