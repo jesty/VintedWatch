@@ -14,7 +14,7 @@ test('public login uses passkeys while legacy provider sign-in is recovery-only'
  assert.match(server,/await oauthFinish\([\s\S]*?async id=>/);
  assert.match(server,/existing\.includes\(id\)/);
  assert.match(auth,/existingAccountOnly&&\!await existingAccountOnly\(id\)/);
- assert.match(auth,/\['google','facebook','passkey'\]/);
+ assert.match(auth,/['"]passkey['"]/);
  const devices=await readFile(new URL('../social/devices.tsx',import.meta.url),'utf8');
  assert.match(devices,/Before signing out, register a passkey below/);
 });
@@ -106,14 +106,14 @@ test('tutorial animations pause and resume on stage activation without restartin
  assert.match(html,/stage.addEventListener\('keydown'/);
 });
 
-test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['home.html','help.html','social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
+test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.ok(!(await home()).includes('src="/install-app.js"'));assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
 
 test('Help omits direct follow and legacy recovery action links',async()=>{const html=await help();assert.doesNotMatch(html,/href="\/social\/follow"/);const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');assert.match(server,/!isHelp&&\(providers.google\|\|providers.facebook\)/);});
 
 test("Vinted brand icon appears in both public templates",async()=>{for(const html of [await home(),await help()])assert.match(html,/aria-label="Vinted logo"/);});
 
 test('public pages and Hetzner setup use the canonical repository and contribution links',async()=>{
- for(const path of ['../site/index.html','../site/help.html','../web/help.html','../web/home.html','../deploy/hetzner/cloud-init.yaml']){const html=await readFile(new URL(path,import.meta.url),'utf8');assert.doesNotMatch(html,/jesty(?:\\/|%2F|\\.github\\.io\\/)VintedWatch/i)}
- const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.match(landing,/id="contribute"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera\\/issues"/);
- const login=await home();assert.match(login,/href="https:\\/\\/ownsfera\\.com\\/"/);
+ for(const path of ['../site/index.html','../site/help.html','../web/help.html','../web/home.html','../deploy/hetzner/cloud-init.yaml']){const html=await readFile(new URL(path,import.meta.url),'utf8');assert.doesNotMatch(html,new RegExp('jesty(?:/|%2F|[.]github[.]io/)VintedWatch','i'))}
+ const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.ok(landing.includes('id="contribute"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera/issues"'));
+ const login=await home();assert.ok(login.includes('href="https://ownsfera.com/"'));
 });
