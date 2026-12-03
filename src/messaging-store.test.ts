@@ -7,7 +7,7 @@ import {randomUUID} from 'node:crypto';
 test('local and federated DM storage isolates profiles, persists queue, deduplicates and requires request acceptance',async()=>{
  const root=await mkdtemp(join(tmpdir(),'ownsfera-dm-'));process.env.WATCH_DATA_DIR=root;process.env.PUBLIC_URL='https://local.example';
  const {openStorage,closeStorage}=await import('./sqlite-store.js');
- const {initializeFamilies}=await import('./family-store.js');
+ const {initializeFamilies,makeFamily,addOwnProfile,inviteMember,finishFamilyPairing}=await import('./family-store.js');
  const {profileUrl}=await import('./profile-federation.js');
  const s=await import('./messaging-store.js');
  const alice='u_'+'a'.repeat(40),bob='u_'+'b'.repeat(40),other='u_'+'c'.repeat(40);
@@ -21,6 +21,8 @@ test('local and federated DM storage isolates profiles, persists queue, deduplic
  s.receiveMessage(bob,remote,'https://remote.example',randomUUID(),Date.now());assert.equal(s.history(bob,r).length,1);
  assert.throws(()=>s.receiveMessage(bob,{...remote,text:'Changed'},'https://remote.example',randomUUID(),Date.now()));
  s.threadAction(bob,r,'block');assert.throws(()=>s.receiveMessage(bob,{...remote,id:randomUUID()},'https://remote.example',randomUUID(),Date.now()));
+ makeFamily(alice,'Family');const minor=addOwnProfile(alice,'Child','2015-01-01'),teen=inviteMember(alice,'Teen','minor','2013-01-01');finishFamilyPairing(teen);const child=profileUrl(minor,process.env.PUBLIC_URL!),teenUrl=profileUrl(teen,process.env.PUBLIC_URL!);
+ assert.equal(s.eligible(minor),true);assert.equal(s.sendMessage(minor,a,'Family hello','Child').status,'delivered');assert.equal(s.thread(alice,child)?.state,'accepted');assert.equal(s.sendMessage(alice,child,'Reply','Alice').status,'delivered');assert.equal(s.sendMessage(minor,teenUrl,'Hi cousin','Child').status,'delivered');assert.throws(()=>s.sendMessage(minor,b,'Outside','Child'));assert.throws(()=>s.sendMessage(b,child,'Outside','Bob'));assert.throws(()=>s.sendMessage(minor,r,'Remote','Child'));assert.throws(()=>s.receiveMessage(minor,{...remote,id:randomUUID(),recipient:child},'https://remote.example',randomUUID(),Date.now()));assert.throws(()=>s.history(minor,b));assert.equal(s.familyPeerAllowed(minor,teenUrl),true);
  const outgoing=s.sendMessage(alice,r,'Remote message','Alice');assert.equal(outgoing.status,'queued');closeStorage();await openStorage(root);assert.equal(s.dueMessages().find(j=>j.id===outgoing.id)?.payload.text,'Remote message');assert.equal(s.history(alice,r).length,1);
  }finally{closeStorage();await rm(root,{recursive:true,force:true})}
 });

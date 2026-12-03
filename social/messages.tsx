@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 type Api=<T=any>(path:string,method?:string,body?:unknown)=>Promise<T>;
 type Translate=(s:string)=>string;
-export type MessageStatus={available:boolean;revision:number;unread:number;interactions:number};
+export type MessageStatus={available:boolean;familyOnly?:boolean;revision:number;unread:number;interactions:number};
 type Thread={peer:string;name:string;state:string;muted:number;updated:number;preview?:string;unread:number};
 type Message={id:string;sender:string;recipient:string;name:string;text:string;created:number;status:string;seen:number};
 export function useMessageStatus(api:Api,profile:string,enabled:boolean){

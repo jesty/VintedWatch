@@ -68,3 +68,7 @@ export function canManageBlacklist(actor:string,target:string){const s=load();re
 export function setBlacklist(actor:string,target:string,value:unknown){requireDemoActive(target);if(!canManageBlacklist(actor,target))throw Error('Blacklist management not authorized');const s=load(),rules=validateBlacklist(value);save({...s,blacklists:{...s.blacklists,[target]:rules}});return rules}
 
 export function purgeDemoBlacklist(id:string){const s=load();if(s.blacklists&&Object.hasOwn(s.blacklists,id)){const blacklists={...s.blacklists};delete blacklists[id];save({...s,blacklists})}}
+
+// Family membership is derived only from the authoritative local registry. Owned
+// profiles inherit their principal's family; a standalone household is its own family.
+export function sameMessagingFamily(a:string,b:string){const s=load();const principal=(id:string)=>s.profiles.find(p=>p.id===id)?.principalId||id;const x=principal(a),y=principal(b);if(!s.principals.includes(x)||!s.principals.includes(y)||s.pending.includes(x)||s.pending.includes(y))return false;if(x===y)return true;return s.families.some(f=>f.members.some(m=>m.principalId===x)&&f.members.some(m=>m.principalId===y))}
