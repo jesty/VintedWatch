@@ -33,6 +33,7 @@ Configure **service variables** in the template editor:
 | `SESSION_SECRET` | `${{secret(64)}}` | Railway template secret generator; every installation needs an independent strong secret. |
 | `SETUP_TOKEN` | `${{secret(64)}}` | Required for first administrator registration only; retrieve privately from service variables. |
 | `WATCH_DATA_DIR` | `/data` | Must exactly match the persistent volume mount point. |
+| `HOST` | `0.0.0.0` | Listen on the container network; omit to use the automatic Railway default. Bracketed IPv6 is normalized by the application. |
 | `OPEN_BROWSER` | `0` | No interactive browser launch on a server. |
 | `SCAN_INTERVAL_SECONDS` | `180` | Optional starting scan cadence. |
 | `SCAN_DELAY_SECONDS` | `5` | Optional delay between scans. |
@@ -79,3 +80,7 @@ Documentation: [Create Railway template](https://docs.railway.com/templates/crea
 First administrator registration requires the installation-specific SETUP_TOKEN. Never share it or include it in URLs or logs. Existing initialized installations do not require it. Generate it with `openssl rand -hex 32` for manual installations.
 
 **Chromium compatibility:** `CHROMIUM_SANDBOX=true` is the secure default. On Railway the sandbox launch test failed with a Linux permissions error; set `CHROMIUM_SANDBOX=false` explicitly if you accept reduced isolation. On other providers keep it enabled unless testing demonstrates incompatibility. No automatic fallback occurs. Non-root execution and application-level browser network restrictions remain in either mode, but do not replace the Chromium sandbox or OS-level isolation.
+
+### Railway installation preflight
+
+For the public template, explicitly select `HOST=0.0.0.0`, one replica, a dedicated `/data` volume, a generated public HTTPS domain, independent generated secrets, and the Dockerfile entrypoint. Keep Chromium sandbox enabled when supported; if Railway rejects sandbox initialization, the administrator must explicitly accept `CHROMIUM_SANDBOX=false` before enabling Vinted scans. Never silently disable sandboxing. Check both the HTTP healthcheck and a successful Vinted scan, not just the image build. For testing the demo branch use a separate project and volume with `DEMO_MODE=true`; the normal public installation must leave demo mode off.

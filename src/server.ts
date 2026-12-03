@@ -1,3 +1,4 @@
+import {normalizeListenHost,listenOrigin} from './listen-host.js';
 import {refreshDemoSystemFeeds} from './social.js';
 import {DEMO_MAX_SEARCHES,allowDemoRegistration,requireDemoActive} from './demo.js';
 import {purgeDemoSocial} from './social.js';
@@ -49,7 +50,7 @@ const actionLimits=new RateLimiter();
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
 const ON_RAILWAY=Boolean(process.env.RAILWAY_ENVIRONMENT||process.env.RAILWAY_SERVICE_ID);
 const PORT=Number(process.env.PORT||3000);
-const HOST=process.env.HOST||process.env.VINTED_WATCH_HOST||(ON_RAILWAY?'0.0.0.0':'127.0.0.1');
+const HOST=normalizeListenHost(process.env.HOST||process.env.VINTED_WATCH_HOST||(ON_RAILWAY?'0.0.0.0':'127.0.0.1'));
 const GUEST=guestMode();
 let signupInProgress=false;
 const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
@@ -554,7 +555,7 @@ async function main(){ensureAuthConfig();
  let demoCleaning=false;
  const cleanupDemo=async()=>{if(!DEMO||demoCleaning)return;demoCleaning=true;try{for(const id of expiredDemoIds()){await pendingUserSave.catch(()=>{});users.delete(id);notices.delete(id);purgeDemoShares(id);await purgeDemoSocial(id);await purgeDemoMedia(id);purgeDemoTimeline(id);purgeDemoBlacklist(id);deleteDemoRecords(id);await deleteDemoPasskeys(id);deleteDemoSessions(id);await removeDemoFolder(userFolder(id),{recursive:true,force:true});finishDemoCleanup(id)}}finally{demoCleaning=false}};
  if(DEMO){await cleanupDemo();for(const key of demoSystemSearchUrls()){ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]})}shared=await loadShared();void refreshDemoSystemFeeds().catch(console.error);setInterval(()=>void refreshDemoSystemFeeds().catch(console.error),60000).unref();setInterval(()=>void cleanupDemo().catch(console.error),15000).unref()}
- server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref();if(!GUEST)setInterval(()=>void pollPush(async(owner,enabled)=>{const account=await loadUser(owner);const watches=userWatches(account,shared).filter(w=>enabled.has('watch:'+w.id)&&!urlBlocked(owner,w.url));return [...await pushSourceFeeds(owner,enabled),...watches.map(w=>({key:'watch:'+w.id,name:w.name,ids:w.latest.filter(i=>!urlBlocked(owner,i.url,i.imageUrl)).map(i=>i.id),error:!w.initialized?'Pending first scan':undefined}))]}).catch(console.error),60000).unref()});
+ server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||listenOrigin(HOST,PORT);console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref();if(!GUEST)setInterval(()=>void pollPush(async(owner,enabled)=>{const account=await loadUser(owner);const watches=userWatches(account,shared).filter(w=>enabled.has('watch:'+w.id)&&!urlBlocked(owner,w.url));return [...await pushSourceFeeds(owner,enabled),...watches.map(w=>({key:'watch:'+w.id,name:w.name,ids:w.latest.filter(i=>!urlBlocked(owner,i.url,i.imageUrl)).map(i=>i.id),error:!w.initialized?'Pending first scan':undefined}))]}).catch(console.error),60000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }
 main().catch(e=>{console.error('Cannot start:',e);process.exitCode=1});
