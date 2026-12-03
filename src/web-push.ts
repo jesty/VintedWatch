@@ -19,7 +19,7 @@ const pending=(key:string)=>getRecord<PushBatch>('push-batch',key);
 const clearBatch=(key:string)=>database().prepare("DELETE FROM records WHERE kind='push-batch' AND id=?").run(key);
 const enqueue=(key:string,event:PushEvent)=>putRecord('push-batch',key,appendPush(pending(key),event));
 const sameDevice=(key:string,d:Device)=>{const latest=device(key);return !!latest&&latest.owner===d.owner&&latest.principal===d.principal&&latest.session===d.session&&latest.since===d.since};
-function keys(){let k=getRecord<{publicKey:string;privateKey:string}>('settings','web-push-vapid');if(!k){k=webpush.generateVAPIDKeys();putRecord('settings','web-push-vapid',k)}return k}
+function keys(){const old=getRecord<{publicKey:string;privateKey:string}>('settings','web-push-vapid');if(old)return old;return transaction(()=>{let k=getRecord<{publicKey:string;privateKey:string}>('settings','web-push-vapid');if(!k){k=webpush.generateVAPIDKeys();putRecord('settings','web-push-vapid',k)}return k})}
 export function enableNewPushSource(owner:string,key:string){if(!storageReady())return;const p=pref(owner);p.sources[key]=[];putRecord('push-preferences',owner,p)}
 export function pushSettings(owner:string){const p=pref(owner);return {publicKey:keys().publicKey,sources:Object.keys(p.sources),comments:p.comments,reactions:p.reactions,interval:p.interval??5}}
 export function setPushPreference(owner:string,input:{key?:unknown;enabled?:unknown;comments?:unknown;reactions?:unknown;interval?:unknown},allowed:Set<string>){
@@ -84,3 +84,6 @@ export async function pollPush(loadFeeds:(owner:string,enabled:Set<string>)=>Pro
   }
  }finally{busy=false}
 }
+
+// Direct-message push uses a separate durable queue and never joins feed batches.
+export async function deliverMessagePush(owner:string,previous:string[],allowed:()=>boolean){const done=new Set(previous);let retry=false;for(const key of recordIds('push-device')){if(!allowed())break;const d=device(key);if(!d||d.owner!==owner||!valid(d)||done.has(key))continue;const result=await deliver(d,key,'New private message','/social/messages');if(result.ok||result.reason!=='delivery')done.add(key);else retry=true}return {done:[...done],retry}}

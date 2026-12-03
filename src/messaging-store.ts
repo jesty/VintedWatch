@@ -1,0 +1,71 @@
+import {database,transaction,hasSocial,readSocial} from './sqlite-store.js';
+import {federationProfileIds,profileAge,urlBlocked} from './family-store.js';
+import {DEMO} from './demo.js';
+import {origin,blocked} from './comment-federation.js';
+import {profileId,profileUrl} from './profile-federation.js';
+import {randomUUID} from 'node:crypto';
+export type MessagePayload={id:string;sender:string;recipient:string;name:string;text:string;created:number;operation:'message'|'read'};
+export type MessageRow={id:string;owner:string;peer:string;sender:string;recipient:string;name:string;text:string;created:number;status:string;seen:number};
+export function initMessaging(){database().exec(`
+CREATE TABLE IF NOT EXISTS dm_threads(owner TEXT NOT NULL,peer TEXT NOT NULL,name TEXT NOT NULL,state TEXT NOT NULL,muted INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL,PRIMARY KEY(owner,peer));
+CREATE TABLE IF NOT EXISTS dm_messages(owner TEXT NOT NULL,id TEXT NOT NULL,peer TEXT NOT NULL,sender TEXT NOT NULL,recipient TEXT NOT NULL,name TEXT NOT NULL,text TEXT NOT NULL,created INTEGER NOT NULL,status TEXT NOT NULL,seen INTEGER NOT NULL,PRIMARY KEY(owner,id));
+CREATE INDEX IF NOT EXISTS dm_history ON dm_messages(owner,peer,created DESC,id DESC);
+CREATE INDEX IF NOT EXISTS dm_unread ON dm_messages(owner,seen);
+CREATE TABLE IF NOT EXISTS dm_outbox(owner TEXT NOT NULL,id TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,attempt INTEGER NOT NULL DEFAULT 0,due INTEGER NOT NULL,PRIMARY KEY(owner,id,operation));
+CREATE INDEX IF NOT EXISTS dm_outbox_due ON dm_outbox(due);
+CREATE TABLE IF NOT EXISTS dm_nonces(issuer TEXT NOT NULL,nonce TEXT NOT NULL,issued INTEGER NOT NULL,PRIMARY KEY(issuer,nonce));
+CREATE TABLE IF NOT EXISTS dm_versions(owner TEXT PRIMARY KEY,revision INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS dm_settings(owner TEXT PRIMARY KEY,push INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS dm_push(owner TEXT NOT NULL,id TEXT NOT NULL,due INTEGER NOT NULL,attempt INTEGER NOT NULL DEFAULT 0,done TEXT NOT NULL DEFAULT '[]',PRIMARY KEY(owner,id));
+CREATE TABLE IF NOT EXISTS dm_worker_lease(id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,expires INTEGER NOT NULL);
+`)}
+const db=database;
+export function eligible(id:string){return !DEMO&&/^u_[a-f0-9]{40}$/.test(id)&&federationProfileIds().includes(id)&&profileAge(id)>=18}
+export function assertEligible(id:string){if(!eligible(id))throw Error('Messaging unavailable for this profile')}
+export function canonicalPeer(value:unknown){if(typeof value!=='string'||value.length>512)throw Error('Invalid profile URL');const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||!/^\/social\/u\/[a-f0-9]{40}\/$/.test(u.pathname)||u.origin!==origin()&&(u.protocol!=='https:'||u.port))throw Error('Invalid profile URL');return u.href}
+export function checkPeer(owner:string,peer:string){if(peer===profileUrl(owner,origin())||blocked(new URL(peer).origin)||urlBlocked(owner,peer)||thread(owner,peer)?.state==='blocked')throw Error('Messaging unavailable for this profile')}
+export function localName(id:string,fallback='ownsfera user'){return (readSocial<{profile:{nick:string}}>(id)?.profile.nick||fallback).slice(0,100)}
+export function thread(owner:string,peer:string){return db().prepare('SELECT * FROM dm_threads WHERE owner=? AND peer=?').get(owner,peer) as {owner:string;peer:string;name:string;state:string;muted:number;updated:number}|undefined}
+function bump(owner:string){db().prepare('INSERT INTO dm_versions VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET revision=revision+1').run(owner)}
+export function revision(owner:string){return Number(db().prepare('SELECT revision FROM dm_versions WHERE owner=?').get(owner)?.revision||0)}
+export function messageUnread(owner:string){return Number(db().prepare("SELECT count(*) AS n FROM dm_messages m JOIN dm_threads t ON t.owner=m.owner AND t.peer=m.peer WHERE m.owner=? AND m.seen=0 AND t.state!='blocked'").get(owner)?.n||0)}
+export function messageSettings(owner:string){return {push:db().prepare('SELECT push FROM dm_settings WHERE owner=?').get(owner)?.push!==0}}
+export function setMessageSettings(owner:string,value:unknown){if(typeof value!=='boolean')throw Error('Invalid settings');db().prepare('INSERT INTO dm_settings VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET push=excluded.push').run(owner,value?1:0);return messageSettings(owner)}
+export function listThreads(owner:string){return db().prepare(`SELECT t.*, (SELECT text FROM dm_messages m WHERE m.owner=t.owner AND m.peer=t.peer ORDER BY created DESC,id DESC LIMIT 1) AS preview,(SELECT count(*) FROM dm_messages m WHERE m.owner=t.owner AND m.peer=t.peer AND seen=0) AS unread FROM dm_threads t WHERE owner=? ORDER BY updated DESC LIMIT 200`).all(owner)}
+export function history(owner:string,peer:string,before?:number,beforeId=''){return db().prepare('SELECT id,sender,recipient,name,text,created,status,seen FROM dm_messages WHERE owner=? AND peer=? AND (created<? OR (created=? AND id<?)) ORDER BY created DESC,id DESC LIMIT 50').all(owner,peer,before??Number.MAX_SAFE_INTEGER,before??Number.MAX_SAFE_INTEGER,beforeId).reverse()}
+export function localDirectory(owner:string,query:string){if(query.trim().length<2)return [];return federationProfileIds().filter(id=>id!==owner&&eligible(id)&&hasSocial(id)).map(id=>({profile:profileUrl(id,origin()),name:localName(id)})).filter(p=>p.name.toLowerCase().includes(query.toLowerCase())&&!urlBlocked(owner,p.profile)).slice(0,20)}
+function upsertThread(owner:string,peer:string,name:string,state:string,now:number){db().prepare('INSERT INTO dm_threads(owner,peer,name,state,updated) VALUES(?,?,?,?,?) ON CONFLICT(owner,peer) DO UPDATE SET name=excluded.name,updated=max(dm_threads.updated,excluded.updated)').run(owner,peer,name,state,now)}
+function queue(owner:string,p:MessagePayload){db().prepare('INSERT OR IGNORE INTO dm_outbox(owner,id,operation,payload,due) VALUES(?,?,?,?,?)').run(owner,p.id,p.operation,JSON.stringify(p),Date.now())}
+function insert(owner:string,peer:string,p:MessagePayload,status:string,seen:number){db().prepare('INSERT INTO dm_messages VALUES(?,?,?,?,?,?,?,?,?,?)').run(owner,p.id,peer,p.sender,p.recipient,p.name,p.text,p.created,status,seen)}
+function existing(owner:string,id:string){return db().prepare('SELECT * FROM dm_messages WHERE owner=? AND id=?').get(owner,id) as MessageRow|undefined}
+function match(old:MessageRow,p:MessagePayload){return old.sender===p.sender&&old.recipient===p.recipient&&old.text===p.text&&old.created===p.created}
+function receiveInner(owner:string,p:MessagePayload){
+ assertEligible(owner);checkPeer(owner,p.sender);const old=existing(owner,p.id);
+ if(old){if(!match(old,p))throw Error('Message id conflict');return}
+ if(!thread(owner,p.sender)&&Number(db().prepare("SELECT count(*) AS n FROM dm_threads WHERE owner=? AND state='request'").get(owner)?.n)>=100)throw Error('Message request limit reached');
+ if(thread(owner,p.sender)?.state==='request'&&Number(db().prepare('SELECT count(*) AS n FROM dm_messages WHERE owner=? AND peer=?').get(owner,p.sender)?.n)>=20)throw Error('Message request limit reached');
+ upsertThread(owner,p.sender,p.name,'request',p.created);insert(owner,p.sender,p,'delivered',0);
+ db().prepare('INSERT OR IGNORE INTO dm_push(owner,id,due) VALUES(?,?,?)').run(owner,p.id,Date.now());bump(owner)
+}
+export function sendMessage(owner:string,peerInput:unknown,textInput:unknown,fallback:string,idInput?:unknown){
+ assertEligible(owner);const peer=canonicalPeer(peerInput);checkPeer(owner,peer);if(typeof textInput!=='string'||!textInput.trim()||textInput.length>4000)throw Error('Invalid message');
+ if(thread(owner,peer)?.state==='request')throw Error('Accept message request first');
+ const local=new URL(peer).origin===origin(),recipient=local?profileId(peer,origin()):null;if(recipient)assertEligible(recipient);
+ const id=typeof idInput==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(idInput)?idInput:randomUUID(),sender=profileUrl(owner,origin());
+ return transaction(()=>{const old=existing(owner,id);if(old){if(old.sender!==sender||old.recipient!==peer||old.text!==textInput.trim())throw Error('Message id conflict');return {id,status:old.status}}
+ if(Number(db().prepare('SELECT count(*) AS n FROM dm_outbox WHERE owner=?').get(owner)?.n)>=500)throw Error('Message queue full');
+ const p:MessagePayload={id,sender,recipient:peer,name:localName(owner,fallback),text:textInput.trim(),created:Date.now(),operation:'message'};
+ upsertThread(owner,peer,recipient?localName(recipient):thread(owner,peer)?.name||new URL(peer).hostname,'accepted',p.created);insert(owner,peer,p,local?'delivered':'queued',1);if(recipient)receiveInner(recipient,p);else queue(owner,p);bump(owner);return {id,status:local?'delivered':'queued'}});
+}
+export function receiveMessage(owner:string,p:MessagePayload,issuer:string,nonce:string,issued:number){
+ return transaction(()=>{db().prepare('DELETE FROM dm_nonces WHERE issued<?').run(Date.now()-240000);const n=db().prepare('INSERT OR IGNORE INTO dm_nonces VALUES(?,?,?)').run(issuer,nonce,issued);if(!n.changes)throw Error('Repeated message request');assertEligible(owner);checkPeer(owner,p.sender);
+ if(p.operation==='message')receiveInner(owner,p);else{const old=existing(owner,p.id);if(!old||old.sender!==p.recipient||old.recipient!==p.sender)throw Error('Invalid read receipt');db().prepare("UPDATE dm_messages SET status='read' WHERE owner=? AND id=?").run(owner,p.id);bump(owner)}return {ok:true}});
+}
+export function threadAction(owner:string,peer:string,action:unknown){assertEligible(owner);const t=thread(owner,peer);if(!t)throw Error('Conversation not found');if(!['accept','block','unblock','mute','unmute'].includes(String(action)))throw Error('Invalid action');transaction(()=>{if(action==='mute'||action==='unmute')db().prepare('UPDATE dm_threads SET muted=? WHERE owner=? AND peer=?').run(action==='mute'?1:0,owner,peer);else{const state=action==='block'?'blocked':action==='unblock'?'request':'accepted';if(action==='accept'&&t.state!=='request'||action==='unblock'&&t.state!=='blocked')throw Error('Invalid conversation state');db().prepare('UPDATE dm_threads SET state=? WHERE owner=? AND peer=?').run(state,owner,peer);if(state==='blocked'){db().prepare('DELETE FROM dm_outbox WHERE owner=? AND id IN (SELECT id FROM dm_messages WHERE owner=? AND peer=?)').run(owner,owner,peer);db().prepare("UPDATE dm_messages SET status='failed' WHERE owner=? AND peer=? AND status='queued'").run(owner,peer)}}bump(owner)});return {ok:true}}
+export function markThreadRead(owner:string,peer:string,ids:unknown){assertEligible(owner);if(!Array.isArray(ids)||ids.length>50||ids.some(id=>typeof id!=='string'))throw Error('Invalid message ids');const t=thread(owner,peer);if(!t||t.state!=='accepted')return {ok:true};transaction(()=>{for(const id of ids){const m=existing(owner,id);if(!m||m.peer!==peer||m.seen||m.recipient!==profileUrl(owner,origin()))continue;db().prepare('UPDATE dm_messages SET seen=1 WHERE owner=? AND id=?').run(owner,id);db().prepare('DELETE FROM dm_push WHERE owner=? AND id=?').run(owner,id);if(new URL(peer).origin===origin()){const remote=profileId(peer,origin());if(eligible(remote)){db().prepare("UPDATE dm_messages SET status='read' WHERE owner=? AND id=? AND recipient=?").run(remote,id,m.recipient);bump(remote)}}else queue(owner,{id,sender:m.recipient,recipient:m.sender,name:localName(owner),text:'',created:m.created,operation:'read'});bump(owner)}});return {ok:true}}
+export function workerLease(owner:string){return !!db().prepare('INSERT INTO dm_worker_lease VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE owner=excluded.owner OR expires<=?').run(owner,Date.now()+60000,Date.now()).changes}
+export function dueMessages(){return db().prepare('SELECT * FROM dm_outbox WHERE due<=? ORDER BY due LIMIT 10').all(Date.now()).map(r=>({owner:String(r.owner),id:String(r.id),operation:String(r.operation),attempt:Number(r.attempt),payload:JSON.parse(String(r.payload)) as MessagePayload}))}
+export function finishMessage(job:ReturnType<typeof dueMessages>[number],ok:boolean,permanent=false){transaction(()=>{const d=db();if(!d.prepare('SELECT 1 FROM dm_outbox WHERE owner=? AND id=? AND operation=?').get(job.owner,job.id,job.operation))return;const failed=permanent||job.attempt>=15;if(ok||failed){d.prepare('DELETE FROM dm_outbox WHERE owner=? AND id=? AND operation=?').run(job.owner,job.id,job.operation);if(job.operation==='message')d.prepare("UPDATE dm_messages SET status=? WHERE owner=? AND id=? AND status='queued'").run(ok?'delivered':'failed',job.owner,job.id);bump(job.owner)}else d.prepare('UPDATE dm_outbox SET attempt=attempt+1,due=? WHERE owner=? AND id=? AND operation=?').run(Date.now()+Math.min(3600000,2000*2**job.attempt),job.owner,job.id,job.operation)})}
+export function dueMessagePush(){return db().prepare('SELECT * FROM dm_push WHERE due<=? ORDER BY due LIMIT 20').all(Date.now()).map(r=>({owner:String(r.owner),id:String(r.id),attempt:Number(r.attempt),done:JSON.parse(String(r.done)) as string[]}))}
+export function pushAllowed(owner:string,id:string){const m=existing(owner,id);return !!m&&!m.seen&&eligible(owner)&&messageSettings(owner).push&&!urlBlocked(owner,m.peer)&&!blocked(new URL(m.peer).origin)&&thread(owner,m.peer)?.state!=='blocked'&&!thread(owner,m.peer)?.muted}
+export function finishMessagePush(job:ReturnType<typeof dueMessagePush>[number],done:string[],retry:boolean){if(!retry||job.attempt>=8)db().prepare('DELETE FROM dm_push WHERE owner=? AND id=?').run(job.owner,job.id);else db().prepare('UPDATE dm_push SET done=?,attempt=attempt+1,due=? WHERE owner=? AND id=?').run(JSON.stringify(done),Date.now()+Math.min(300000,2000*2**job.attempt),job.owner,job.id)}
