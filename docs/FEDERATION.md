@@ -12,6 +12,7 @@ ownsfera separates public content distribution from authenticated interactions. 
 | Following a remote profile | Local feed subscription; no remote follow message |
 | Authenticated comments | Signed server-to-server add and delete |
 | Reactions | Signed server-to-server set, change and remove |
+| Private messages | Double-signed direct messages and receipts; persistent retry queue; see [MESSAGING.md](MESSAGING.md) |
 | Interaction notifications | Recorded on the publication's home server |
 | Followers and following statistics | Local ownsfera account relationships only |
 
@@ -183,7 +184,7 @@ A valid signature is necessary for an authenticated remote write, but not suffic
 
 Rate limits in the current implementation include 60 signed verification attempts per issuer per minute (shared by comments and reactions), 12 comment requests per author per minute, 40 reaction writes per author per minute and 120 public requests per socket address per minute for each interaction endpoint category. Anonymous comment requests have a separate address limit. Comments are limited to 500 stored entries per publication. These are application-level limits, not comprehensive DDoS protection; socket-address limits may aggregate clients behind a reverse proxy.
 
-Nonce records prevent ordinary replay of accepted signed writes within the freshness window. They are not a durable delivery receipt or a general exactly-once protocol. The sender currently performs synchronous remote calls and does not provide a persistent federation retry queue.
+Nonce records prevent ordinary replay of accepted signed writes within the freshness window. They are not a durable delivery receipt or a general exactly-once protocol. For comments and reactions, the sender performs synchronous remote calls without a persistent retry queue. Direct messages use a separate durable outbox and worker, described in [MESSAGING.md](MESSAGING.md).
 
 ## 6. Outbound network protections
 
