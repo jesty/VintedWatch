@@ -488,6 +488,8 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
  .sw-hero-copy{isolation:isolate}
  .sw-hero-icon-pattern{display:block;position:absolute;z-index:-1;pointer-events:none;right:-3px;top:-5px;width:48%;height:auto;max-height:calc(clamp(30px,8.5vw,52px)*3.7);color:#754ac8;opacity:.17;mask-image:linear-gradient(to right,transparent,#000 26%,#000 85%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 26%,#000 85%,transparent)}
 }
+/* Desktop only: align the original brand to the left, language control to the right. */
+@media(min-width:801px){.sw-minimal-top .sw-hero-brand{order:-1}.sw-minimal-top .nav{margin-left:auto;justify-content:flex-end}}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
