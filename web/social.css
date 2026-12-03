@@ -401,3 +401,6 @@
 .sw-story-content{bottom:12px;display:flex;flex-direction:column;gap:8px;max-height:45%;overflow:visible;min-height:0}
 .sw-story-copy{min-height:0;overflow:auto;overscroll-behavior:contain}.sw-story-copy p{margin:0 0 6px}.sw-story-actions{display:flex;flex:none;flex-wrap:wrap;gap:8px;align-items:center}.sw-story-actions>a{min-height:42px;display:inline-flex;align-items:center}.sw-story-embedded .sw-story-content{max-height:38%}
 @media(max-height:500px){.sw-story-content h2{font-size:18px}.sw-story-content{bottom:8px;max-height:42%}.sw-story-embed iframe{min-height:0;max-height:100%}.sw-story-actions>a{padding:7px 10px;min-height:36px}}
+
+/* External video stories fill the same canvas as uploaded video stories. The iframe is noninteractive so story gestures remain available. */
+.sw-story-embedded .sw-story-embed{inset:0;z-index:0;display:block;background:#000;overflow:hidden;pointer-events:none}.sw-story-embedded .sw-story-embed iframe{position:absolute;inset:0;width:100%;height:100%;max-height:none;min-height:0;aspect-ratio:auto;border:0;pointer-events:none}.sw-story-video-error{position:absolute;top:40%;left:18px;right:18px;text-align:center}.sw-story-embedded .sw-story-navigation{inset:0;padding:0 10px 24%;align-items:center;z-index:3}.sw-story-embedded .sw-story-shade{z-index:1}.sw-story-embedded .sw-story-bars{z-index:5}
