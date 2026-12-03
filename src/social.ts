@@ -590,7 +590,7 @@ async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
    const otherId='u_'+match[1];const other=await load(otherId);
    return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
-  const result=await externalItems(source);return {...source,...result,items:withArticleImages(result.items.filter(i=>!urlBlocked(id,i.link,i.externalUrl))),...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
+  const result=await externalItems(source);return {...source,...result,items:withArticleImages(result.items.filter(i=>!id||!urlBlocked(id,i.link,i.externalUrl))),...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
 async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {ageRating:publication.ageRating,owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}

@@ -12,7 +12,6 @@ import {seedDemoSocial} from './social.js';
 import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoCapacity,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
 import {deleteDemoPasskeys} from './passkeys.js';
 import {deleteDemoSessions} from './device-sessions.js';
-import {userFolder} from './multi-store.js';
 import {rm as removeDemoFolder} from 'node:fs/promises';
 import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush} from './web-push.js';
 import {pushSourceFeeds,pushSourceKeys} from './social.js';
