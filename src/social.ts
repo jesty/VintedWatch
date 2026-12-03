@@ -1,3 +1,4 @@
+import {enableNewPushSource} from './web-push.js';
 import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
@@ -858,14 +859,14 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(['ownsfera author','SecondWatch author'].includes(requestedName)||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    Object.assign(source,normalizeRssSource(source));
    await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>100)throw Error('Too many followed sources')},false);
-   send(res,201,{source});return true;
+   enableNewPushSource(id,'source:'+source.slug);send(res,201,{source});return true;
   }
   if(method==='POST'&&path==='follow'){
    const input=await body(req);const target=clean(input.userId,42);
    if(!validId(target)||target===id||urlBlocked(id,baseUrl(target)))throw Error('Invalid profile');
    const other=await load(target);if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=100)throw Error('Too many followed sources');user.sources.push(source)},false);
+   let added=false;await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=100)throw Error('Too many followed sources');user.sources.push(source);added=true},false);if(added)enableNewPushSource(id,'source:'+source.slug);
    send(res,201,{source,stats:socialStats(id),targetStats:socialStats(target)});return true;
   }
   if(method==='PATCH'&&/^sources\/[^/]+$/.test(path)){

@@ -14,6 +14,7 @@ const pref=(owner:string)=>getRecord<Preference>('push-preferences',owner)||defa
 const device=(key:string)=>getRecord<Device>('push-device',key);
 const remove=(key:string)=>database().prepare("DELETE FROM records WHERE kind='push-device' AND id=?").run(key);
 function keys(){let k=getRecord<{publicKey:string;privateKey:string}>('settings','web-push-vapid');if(!k){k=webpush.generateVAPIDKeys();putRecord('settings','web-push-vapid',k)}return k}
+export function enableNewPushSource(owner:string,key:string){if(!storageReady())return;const p=pref(owner);p.sources[key]=[];putRecord('push-preferences',owner,p)}
 export function pushSettings(owner:string){const p=pref(owner);return {publicKey:keys().publicKey,sources:Object.keys(p.sources),comments:p.comments,reactions:p.reactions}}
 export function setPushPreference(owner:string,input:{key?:unknown;enabled?:unknown;comments?:unknown;reactions?:unknown},allowed:Set<string>){
  const p=pref(owner);
