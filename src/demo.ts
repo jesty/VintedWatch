@@ -6,7 +6,13 @@ export const DEMO_TTL=int('DEMO_ACCOUNT_TTL_MINUTES',60,1,1440)*60000;
 export const DEMO_MAX=int('DEMO_MAX_ACCOUNTS',50,1,500);
 export function demoExpiry(id:string){return storageReady()?getRecord<{expires:number}>('demo-account',id)?.expires||0:0}
 export function demoActive(id:string){return !DEMO||demoExpiry(id)>Date.now()}
-export function demoCapacity(){return recordIds('demo-account').filter(id=>demoActive(id)).length<DEMO_MAX}
+export function demoCapacityWaitSeconds(expiries:readonly number[],max:number,now=Date.now()):number {
+ const active=expiries.filter(expiry=>expiry>now).sort((a,b)=>a-b);
+ // If the operator lowered capacity, enough accounts must expire to open a slot.
+ return active.length<max?0:Math.max(1,Math.ceil((active[active.length-max]-now)/1000));
+}
+export function demoRetryAfterSeconds(now=Date.now()){return DEMO?demoCapacityWaitSeconds(recordIds('demo-account').map(demoExpiry),DEMO_MAX,now):0}
+export function demoCapacity(){return demoRetryAfterSeconds()===0}
 export function registerDemo(id='u_'+randomBytes(20).toString('hex')){if(!DEMO||!demoCapacity()||demoExpiry(id))throw Error('Demo account limit or invalid account');putRecord('demo-account',id,{expires:Date.now()+DEMO_TTL});return id}
 export function expiredDemoIds(){return DEMO?recordIds('demo-account').filter(id=>!demoActive(id)):[]}
 export function deleteDemoRecords(id:string){if(!DEMO||!demoExpiry(id)||demoActive(id))throw Error('Invalid demo cleanup');const db=database();const prefix=(process.env.PUBLIC_URL||'http://localhost:3000').replace(/\/$/,'')+'/social/u/'+id.slice(2)+'/';transaction(()=>{

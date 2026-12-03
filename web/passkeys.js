@@ -6,7 +6,10 @@
  const api=async(path,payload,method='POST')=>{
   const res=await fetch(path,{method,headers:{'Content-Type':'application/json'},body:payload===undefined?undefined:JSON.stringify(payload)});
   const data=await res.json();
-  if(!res.ok)throw Error(t(data.error||'Passkey request failed'));
+  if(!res.ok){
+   if(data.code==='DEMO_CAPACITY'&&Number.isFinite(data.retryAfterMinutes)&&data.retryAfterMinutes>0)throw Error(t('Demo is full. Try again in about {minutes} min.').replace('{minutes}',String(data.retryAfterMinutes)));
+   throw Error(t(data.error||'Passkey request failed'));
+  }
   return data;
  };
  const decode=value=>{

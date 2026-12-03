@@ -9,7 +9,7 @@ import {purgeDemoTimeline} from './timeline-pages.js';
 import {isIP as demoIsIP} from 'node:net';
 import {DEMO_SEARCHES,demoSystemSearchUrls} from './demo-presets.js';
 import {seedDemoSocial} from './social.js';
-import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoCapacity,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
+import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoRetryAfterSeconds,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
 import {deleteDemoPasskeys} from './passkeys.js';
 import {deleteDemoSessions} from './device-sessions.js';
 import {rm as removeDemoFolder} from 'node:fs/promises';
@@ -52,6 +52,12 @@ const PORT=Number(process.env.PORT||3000);
 const HOST=normalizeListenHost(process.env.HOST||process.env.VINTED_WATCH_HOST||(ON_RAILWAY?'0.0.0.0':'127.0.0.1'));
 const GUEST=guestMode();
 let signupInProgress=false;
+function rejectFullDemo(res:ServerResponse):boolean{
+ const seconds=demoRetryAfterSeconds();if(!seconds)return false;
+ res.setHeader('Retry-After',String(seconds));
+ const minutes=Math.ceil(seconds/60);
+ json(res,429,{code:'DEMO_CAPACITY',error:'Demo is full. Try again in about '+minutes+' min.',retryAfterSeconds:seconds,retryAfterMinutes:minutes});return true;
+}
 const SCAN_PAUSED=process.env.SCAN_PAUSED==='true';
 const ENV_POLL_MS=Number(process.env.SCAN_INTERVAL_SECONDS??180)*1000;
 const ENV_BETWEEN_MS=Number(process.env.SCAN_DELAY_SECONDS??5)*1000;
@@ -165,12 +171,13 @@ async function main(){ensureAuthConfig();
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
   if(DEMO){
-   if(req.method==='POST'&&(url.pathname==='/api/demo/anonymous'||url.pathname==='/api/passkeys/signup/verify')){const forwarded=String(req.headers['x-forwarded-for']||'').split(',').at(-1)?.trim()||'';const ip=process.env.TRUST_SINGLE_PROXY==='1'&&demoIsIP(forwarded)?forwarded:req.socket.remoteAddress||'unknown';if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed. Check PUBLIC_URL matches this HTTPS domain.'});return}if(!allowDemoRegistration(ip)){json(res,429,{error:'Demo registration limit per IP reached. Try again after one hour.'});return}}
+   if(req.method==='POST'&&(url.pathname==='/api/demo/anonymous'||url.pathname==='/api/passkeys/signup/verify')){const forwarded=String(req.headers['x-forwarded-for']||'').split(',').at(-1)?.trim()||'';const ip=process.env.TRUST_SINGLE_PROXY==='1'&&demoIsIP(forwarded)?forwarded:req.socket.remoteAddress||'unknown';if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed. Check PUBLIC_URL matches this HTTPS domain.'});return}if(rejectFullDemo(res))return;if(!allowDemoRegistration(ip)){json(res,429,{error:'Demo registration limit per IP reached. Try again after one hour.'});return}}
    if(req.method!=='GET'&&/^\/social\/u\//.test(url.pathname)){json(res,403,{error:'Public interaction unavailable in demo mode'});return}
    if(/^\/(api\/(family|devices|admin)(?:\/|$)|devices\/add|social\/(family|devices|settings\/(advertising|system|health)))(?:\/|$)/.test(url.pathname)||url.pathname==='/api/social/adsense-settings'||/^\/api\/passkeys\/(register|confirm)(?:\/|$)/.test(url.pathname)){json(res,403,{error:'Unavailable in demo mode'});return}
    if(req.method==='POST'&&url.pathname==='/api/demo/anonymous'){
     if(!correctOrigin(req)||!authRequestAllowed(req,url.pathname)){json(res,403,{error:'Demo registration not allowed'});return}
-    if(!demoCapacity()){json(res,429,{error:'Demo account limit reached'});return}
+    if(rejectFullDemo(res))return;
+    if(signupInProgress){res.setHeader('Retry-After','5');json(res,429,{error:'Another registration is in progress. Try again shortly.'});return}
     const id=registerDemo();const demoIdentity:Identity={id,name:'Demo user',provider:'anonymous'};await seedDemoAccount(demoIdentity);passkeySignIn(res,demoIdentity,req);json(res,201,{ok:true});return
    }
    if(/^\/social\/(u|media)\//.test(url.pathname)){const owner='u_'+url.pathname.split('/')[3];if(!demoActive(owner)){json(res,404,{error:'Demo account expired'});return}}
@@ -290,7 +297,8 @@ async function main(){ensureAuthConfig();
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   if(!signupAllowed()||DEMO&&!demoCapacity()){json(res,403,{error:'Registration requires administrator approval'});return}
+   if(DEMO&&rejectFullDemo(res))return;
+   if(!signupAllowed()){json(res,403,{error:'Registration requires administrator approval'});return}
    const input=await body(req);
    if(!DEMO&&!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    json(res,200,await standaloneRegistrationOptions(res));return;
@@ -300,7 +308,9 @@ async function main(){ensureAuthConfig();
    const input=await body(req,256*1024);
    if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    const credential=input.credential as RegistrationResponseJSON;
-   if(!signupAllowed()||signupInProgress||DEMO&&!demoCapacity()){json(res,403,{error:'Registration requires administrator approval'});return}
+   if(DEMO&&rejectFullDemo(res))return;
+   if(DEMO&&signupInProgress){res.setHeader('Retry-After','5');json(res,429,{error:'Another registration is in progress. Try again shortly.'});return}
+   if(!signupAllowed()||signupInProgress){json(res,403,{error:'Registration requires administrator approval'});return}
    signupInProgress=true;
    let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);if(DEMO){registerDemo(verified.id);await seedDemoAccount(verified)}else claimFirstAccount(verified.id)}finally{signupInProgress=false}
    passkeySignIn(res,verified,req);
