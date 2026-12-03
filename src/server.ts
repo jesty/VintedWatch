@@ -1,3 +1,5 @@
+import {DEMO_SEARCHES} from './demo-presets.js';
+import {seedDemoSocial} from './social.js';
 import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoCapacity,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
 import {deleteDemoPasskeys} from './passkeys.js';
 import {deleteDemoSessions} from './device-sessions.js';
@@ -60,6 +62,16 @@ let averageFetchMs=30_000;
 const knownUsers=async()=>{for(const id of await listUserIds())if(!users.has(id))users.set(id,await loadUser(id))};
 function saveSharedOrdered(){const snap=structuredClone(shared);persistQueue=persistQueue.catch(()=>{}).then(()=>saveShared(snap));return persistQueue}
 async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>saveUser(id,snap));await pendingUserSave}
+async function seedDemoAccount(identity:Identity){
+ await seedDemoSocial(identity);
+ const user=await loadUser(identity.id);
+ if(!user.subscriptions.length){
+  user.subscriptions=DEMO_SEARCHES.map(s=>({id:randomUUID(),name:s.name,url:normalizeSearchUrl(s.url)}));
+  users.set(identity.id,user);await saveUserOrdered(identity.id);
+  for(const s of user.subscriptions){const key=canonicalSearchUrl(s.url);if(!shared.watches.some(w=>w.url===key)){ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});priorityScans.add(key)}}
+  shared=await loadShared();queueNewSearch()
+ }
+}
 function watchedUrls(){const set=new Set<string>();for(const user of users.values())for(const sub of user.subscriptions)set.add(canonicalSearchUrl(sub.url));return set}
 function schedule(){/* worker owns scheduling */}
 function estimatedFetchMinutes(url:string):number|null{
@@ -149,7 +161,7 @@ async function main(){ensureAuthConfig();
    if(req.method==='POST'&&url.pathname==='/api/demo/anonymous'){
     if(!correctOrigin(req)||!authRequestAllowed(req,url.pathname)){json(res,403,{error:'Demo registration not allowed'});return}
     if(!demoCapacity()){json(res,429,{error:'Demo account limit reached'});return}
-    const id=registerDemo();passkeySignIn(res,{id,name:'Demo user',provider:'anonymous'},req);json(res,201,{ok:true});return
+    const id=registerDemo();const demoIdentity:Identity={id,name:'Demo user',provider:'anonymous'};await seedDemoAccount(demoIdentity);passkeySignIn(res,demoIdentity,req);json(res,201,{ok:true});return
    }
    if(/^\/social\/(u|media)\//.test(url.pathname)){const owner='u_'+url.pathname.split('/')[3];if(!demoActive(owner)){json(res,404,{error:'Demo account expired'});return}}
   }
@@ -280,7 +292,7 @@ async function main(){ensureAuthConfig();
    const credential=input.credential as RegistrationResponseJSON;
    if(!signupAllowed()||signupInProgress||DEMO&&!demoCapacity()){json(res,403,{error:'Registration requires administrator approval'});return}
    signupInProgress=true;
-   let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);if(DEMO)registerDemo(verified.id);else claimFirstAccount(verified.id)}finally{signupInProgress=false}
+   let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);if(DEMO){registerDemo(verified.id);await seedDemoAccount(verified)}else claimFirstAccount(verified.id)}finally{signupInProgress=false}
    passkeySignIn(res,verified,req);
    json(res,201,{ok:true});return;
   }

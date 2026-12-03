@@ -1,3 +1,4 @@
+import {DEMO_FEEDS} from './demo-presets.js';
 import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
@@ -893,3 +894,5 @@ export async function removeManagedSource(id:string,slug:string){await mutate(id
 
 export async function pushSourceFeeds(owner:string,enabled:Set<string>){const user=await load(owner);const sources=user.sources.filter(s=>enabled.has('source:'+s.slug));const feeds=await feedsFor({...user,sources},owner);return feeds.map(f=>({key:'source:'+f.slug,name:f.name,error:f.error,ids:f.items.filter(i=>ageAllowed(profileAge(owner),i)&&!urlBlocked(owner,i.link,i.externalUrl,i.image,...(i.images||[]))).map(i=>i.id)}))}
 export async function pushSourceKeys(owner:string){return (await load(owner)).sources.map(s=>'source:'+s.slug)}
+
+export async function seedDemoSocial(identity:Identity){if(hasSocial(identity.id))return;const user=blank(identity);user.sources=DEMO_FEEDS.map(f=>({...f,customName:true,bio:'',handle:'',type:'rss'}));await save(identity.id,user,false)}
