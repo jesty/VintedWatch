@@ -24,6 +24,7 @@ export function initializeFamilies(existing:string[]){
  if(!state.instanceAdmin&&principals.length===1&&!state.pending.includes(principals[0]))save({...next,...bootstrap(next,principals[0])});
  else if(principals.length!==state.principals.length)save(next);
 }
+export function federationProfileIds(){const s=load();return [...new Set([...s.principals.filter(id=>!s.pending.includes(id)),...s.profiles.map(p=>p.id)])]}
 export function isPrimaryAccount(principal:string){return !load().profiles.some(p=>p.id===principal)}
 export function signupAllowed(){const s=load();return !s.instanceAdmin&&!s.principals.length}
 export function claimFirstAccount(principal:string){const s=load();if(!signupAllowed())throw Error('Registration requires administrator approval');save({...s,...bootstrap(s,principal)})}

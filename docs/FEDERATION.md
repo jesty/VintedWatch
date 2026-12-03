@@ -1,6 +1,6 @@
 # Cross-server security and federation
 
-This document describes the **implemented ownsfera interaction protocol (version 1)**, its trust boundaries, and operational requirements. It is not a security certification or a promise of compatibility with other federation protocols.
+This document describes the **implemented ownsfera interaction protocol (version 1 with hybrid profile-key extension)**, its trust boundaries, and operational requirements. It is not a security certification or a promise of compatibility with other federation protocols.
 
 ## 1. Scope and design
 
@@ -30,13 +30,15 @@ sequenceDiagram
     participant B as Bob's publication server B
     Alice->>A: Local session + comment or reaction
     A->>A: Derive author from authenticated account
-    A->>A: Sign interaction intent with instance private key
+    A->>A: Sign intent with instance and profile private keys
     A->>B: HTTPS POST (intent + signature)
     opt Public key not cached
         B->>A: GET /.well-known/secondwatch.json
         A-->>B: Origin, protocol version, public key
     end
-    B->>B: Validate intent, signature, nonce and policy
+    B->>A: GET current certified profile key
+    A-->>B: Instance-signed profile certificate
+    B->>B: Validate both signatures, nonce and policy
     B->>B: Store interaction and notify publication owner
     B-->>A: Interaction result or error
     A-->>Alice: Display result
@@ -67,6 +69,7 @@ Illustrative response (placeholder key, not usable cryptographic material):
 ```json
 {
   "version": 1,
+  "profileKeys": true,
   "origin": "https://a.example",
   "publicKey": "-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----\n"
 }
@@ -75,6 +78,23 @@ Illustrative response (placeholder key, not usable cryptographic material):
 The receiving server fetches the key from the issuer's HTTPS origin. It checks the declared origin, version and bounded key length, and requires an Ed25519 key when verifying a signature. Successfully retrieved discovery keys are cached in a bounded in-memory cache with a five-minute TTL. For its own origin, the server uses its local public key.
 
 The legacy `secondwatch` discovery path and protocol identifiers are intentional compatibility contracts. Do not rename them merely to match the ownsfera brand.
+
+### Per-profile keys (hybrid extension)
+
+Each active profile has an independent Ed25519 key pair, initialized on first authenticated key-settings access or first signed remote interaction. The instance key remains the trust anchor. Profile keys are stored in the private SQLite database (record kind `federation-profile-key`); the private key is never returned by settings APIs or public discovery. The key ID is the lowercase SHA-256 digest of the DER-encoded SPKI public key.
+
+The current profile certificate is available at `GET /social/u/<40-hex-id>/federation-key.json`. It returns `{certificate, signature}`, where the certificate contains `version: 1`, `issuer`, `profile`, `keyId`, `publicKey` (SPKI PEM) and `createdAt` (Unix milliseconds). The certificate is signed by the instance private key over UTF-8 JSON.stringify(certificate). The endpoint only serves existing keys; it never creates keys for arbitrary requested profile IDs.
+
+New senders sign the same intent twice: the existing instance signature and a profile signature. The signed intent additionally contains `profileKeyId`; the envelope additionally contains `profileSignature`. The receiver verifies the instance signature, retrieves the current certificate directly from the author's origin, validates its signature, issuer, profile and fingerprint, and verifies the profile signature. Profile certificates are not cached by the receiver, so rotating a key invalidates old-key writes on upgraded peers immediately once the new key is served (a request already being verified can finish). Previously stored comments and reactions are not deleted.
+
+Compatibility: the discovery document retains version 1 and advertises `profileKeys: true`. Old receivers can verify the existing instance signature and ignore extra fields. Upgraded receivers accept instance-only envelopes from legacy issuers that do not advertise profile keys; if either profile field is present or the issuer advertises profile keys, both signatures are required. No fallback is attempted after a failed profile verification. Cached legacy capability information can remain stale for up to five minutes. Legacy receivers cannot enforce per-profile rotation. This is a staged compatibility mechanism, not a way to remove trust in the issuer.
+
+### Key rotation
+
+- **Settings → Federation security:** view the current profile's fingerprint and creation date; confirm rotation to replace that profile's key pair.
+- **System:** an unrestricted instance administrator can confirm rotation of all known profile signing keys. The server checks authorization independently of the UI; the operation updates keys atomically in SQLite.
+- APIs: authenticated `GET /api/social/federation/key` returns the active profile fingerprint and timestamp, `POST /api/social/federation/key` rotates that profile, and administrator-only `POST /api/social/federation/rotate-all` returns a count. State-changing requests use the existing session and origin checks and are rate-limited.
+- Rotation does not change the instance key, user passkeys, profile URL, existing content or social interactions. A new signed request must use the current profile key. Previously signed but undelivered requests may need to be recreated.
 
 ## 4. Wire protocol
 
@@ -108,9 +128,11 @@ Example comment request (illustrative identifiers, timestamp and signature; gene
     "text": "Great post!",
     "comment": "",
     "issued": 1780000000000,
-    "nonce": "d0cfc6d7-3568-4a43-92a1-9c303fe58f42"
+    "nonce": "d0cfc6d7-3568-4a43-92a1-9c303fe58f42",
+    "profileKeyId": "<64 lowercase hex characters>"
   },
-  "signature": "<base64url Ed25519 signature>"
+  "signature": "<base64url instance Ed25519 signature>",
+  "profileSignature": "<base64url profile Ed25519 signature>"
 }
 ```
 
@@ -127,7 +149,9 @@ The current implementation signs the UTF-8 bytes of JavaScript `JSON.stringify(i
 | comment | Empty for add; target comment ID for delete |
 | issued | Integer Unix timestamp in milliseconds, within ±120 seconds of receiver time |
 | nonce | Fresh UUID generated for each intent; receiver validates a 36-character hex/hyphen format |
+| profileKeyId | SHA-256 fingerprint of the current profile key (hybrid extension) |
 | signature | Base64url-encoded Ed25519 signature, verified with issuer public key |
+| profileSignature | Base64url Ed25519 signature over the same intent, verified against the current certified profile key |
 
 For a comment deletion use `operation: "delete"`, empty text and the stored comment ID. The publication owner or the original authenticated author may delete a comment; anonymous comments can be deleted using their deletion token.
 
@@ -146,7 +170,7 @@ A valid signature is necessary for an authenticated remote write, but not suffic
 | --- | --- |
 | Target binding | Signed audience and post must match the receiving publication |
 | Author binding | Profile URL must belong to issuer origin |
-| Signature | Ed25519 verification with discovered instance key |
+| Signature | Ed25519 instance signature, plus current certified profile signature for hybrid issuers |
 | Freshness | Absolute clock difference no greater than 120 seconds |
 | Replay protection | Issuer + nonce hashed and recorded; old entries pruned after 240 seconds |
 | Comment replay scope | Per-publication ledger, with serialized mutations |
@@ -192,12 +216,12 @@ Public comments may be disabled entirely or restricted to authenticated authors 
 
 ## 8. Trust model and limitations
 
-This is **instance-level authentication**, not end-to-end user signing. The receiving instance trusts the sending instance to correctly authenticate its users and assert their identity.
+This is **hybrid instance and profile authentication**, not end-to-end user signing. The receiving instance trusts the sending instance to correctly authenticate its users, certify the profile keys and protect both levels of private keys. Per-profile keys improve isolation and rotation granularity, but the instance can still impersonate its own users.
 
 - A valid signature proves control of the private key corresponding to the issuer's discovered key. It does not independently prove possession of a particular user's passkey or that the asserted user really exists.
 - A dishonest or compromised server can create identities and sign requests for profiles under its own origin. It cannot normally sign as an unrelated honest origin without control of that origin's key or its trusted discovery infrastructure.
 - Public keys are discovered through HTTPS and normal TLS trust; there is no central certificate authority specific to ownsfera, permanent key pinning, user-key verification, or protocol-level trust registry.
-- Automatic key rotation, key IDs, revocation lists and signed key transition are not implemented. Replacing a key may cause verification failures while peers cache the previous key.
+- Profile key IDs and manual individual/bulk rotation are implemented. Automatic instance key rotation, instance key IDs, revocation lists and signed instance-key transition are not implemented. Replacing the instance key may cause verification failures while peers cache the previous key.
 - Feed metadata and display names are not cryptographic proof of identity. The full profile URL, including origin, is the actor identifier.
 - HTTPS protects data in transit; comments, public profile metadata and reactions are not end-to-end encrypted and may be stored or displayed by the receiving server.
 - This is not a complete abuse-prevention system or a formally audited protocol. Rate limits and policies reduce risk but do not prevent all spam, impersonation within a malicious instance, or denial of service.
@@ -212,13 +236,15 @@ For an independently hosted instance:
 4. Verify that each instance's discovery document returns its own canonical origin and public key.
 5. Sign into A, subscribe to a public profile on B, and send a comment and reaction from A. Verify B displays the correct remote author and records an interaction notification where supported.
 6. Verify comment deletion, reaction replacement/removal, disabled interaction policies and rejection of anonymous comments when blocked.
-7. In a controlled test environment, check rejection of a modified signed payload, wrong audience, mismatched author origin, expired timestamp, repeated nonce, blocked issuer and disallowed outbound network target.
-8. Verify that following/unfollowing the remote profile does not create a remote social-graph entry.
+7. Rotate a profile key; verify the fingerprint changes, other profiles remain unchanged, old profile certificates fail on upgraded receivers and the new signature works. Check that non-administrators cannot rotate all keys.
+8. In a controlled test environment, check rejection of a modified signed payload, wrong audience, mismatched author origin, expired timestamp, repeated nonce, blocked issuer and disallowed outbound network target.
+9. Verify that following/unfollowing the remote profile does not create a remote social-graph entry.
 
 The checklist is a recommended validation procedure, not a statement that all combinations have already been tested. There is no automatic delivery guarantee when a remote instance is unreachable.
 
 ## 10. Implementation references
 
+- [Profile keys, certificates, fingerprints and rotation](../src/profile-federation.ts)
 - [Instance keys, signed envelopes, comment ledger and rate limits](../src/comment-federation.ts)
 - [Public endpoints, home-server API, feed subscriptions and profile relationships](../src/social.ts)
 - [Reactions, replay protection and notifications](../src/interactions.ts)

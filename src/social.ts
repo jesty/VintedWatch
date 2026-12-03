@@ -2,7 +2,7 @@ import {enableNewPushSource} from './web-push.js';
 import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
-import {profileAge,urlBlocked,blacklistFor} from './family-store.js';
+import {profileAge,urlBlocked,blacklistFor,federationProfileIds} from './family-store.js';
 import {ageAllowed} from './age-rating.js';
 import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
@@ -28,6 +28,7 @@ import {defaultAlgorithm,normalizeAlgorithm,type FeedAlgorithm} from './feed-alg
 import {validateGallery,validateStoryDesign,type StoryDesign} from './publication-design.js';
 import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,authenticateReactionEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
+import {ensureProfileKey,readProfileKey,rotateProfileKey,rotateAllProfileKeys,publicKeyStatus,certifyProfileKey} from './profile-federation.js';
 import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPolicy} from './comment-policy.js';
 type Source={ownsfera?:boolean;customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
@@ -627,7 +628,11 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
   }catch{send(res,404,{error:'Post not found'})}return true
  }
 
- if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey});return true}
+ if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey,profileKeys:true});return true}
+ const keyMatch=/^\/social\/u\/([a-f0-9]{40})\/federation-key\.json$/.exec(url.pathname);
+ if(keyMatch&&req.method==='GET'){
+  try{rateLimit('profile-key:'+String(req.socket.remoteAddress),120);const id='u_'+keyMatch[1],key=readProfileKey(id);if(!key){send(res,404,{error:'Profile key not found'});return true}send(res,200,certifyProfileKey(baseUrl(id),origin(),key,instanceKeys().privateKey))}catch{send(res,400,{error:'Profile key unavailable'})}return true
+ }
  const statsMatch=/^\/social\/u\/([a-f0-9]{40})\/stats$/.exec(url.pathname);
  if(statsMatch&&req.method==='GET'){send(res,200,socialStats('u_'+statsMatch[1]));return true}
  if(/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/reactions$/.test(url.pathname)){
@@ -656,6 +661,17 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  try{
+  if(path==='federation/key'){
+   if(identity.provider==='local'){send(res,403,{error:'Authenticated account required'});return true}
+   if(method==='GET'){send(res,200,publicKeyStatus(ensureProfileKey(id)));return true}
+   if(method==='POST'){rateLimit('key-rotation:'+id,3);send(res,200,publicKeyStatus(rotateProfileKey(id)));return true}
+   send(res,405,{error:'Method not allowed'});return true
+  }
+  if(path==='federation/rotate-all'){
+   if(!canManageAds){send(res,403,{error:'Instance administrator required'});return true}
+   if(method!=='POST'){send(res,405,{error:'Method not allowed'});return true}
+   rateLimit('key-rotation-all',2);send(res,200,{rotated:rotateAllProfileKeys([...federationProfileIds(),...socialIds()])});return true
+  }
   if(path==='bookmarks'||path.startsWith('bookmarks/')){
    const allowed=(b:Bookmark)=>ageAllowed(profileAge(id),b)&&!urlBlocked(id,b.url,b.sourceUrl,b.externalUrl,b.image);
    if(method==='GET'&&path==='bookmarks'){
