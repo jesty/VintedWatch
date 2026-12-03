@@ -440,3 +440,6 @@
 .sw-story-navigation button>span{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #ffffff65;border-radius:50%;background:#0007;color:#fff;font-size:30px;line-height:1;transform:translateY(-12dvh);pointer-events:none}
 .sw-story-view .sw-story-navigation button:focus-visible{outline:2px solid #fff}.sw-story-view .sw-story-navigation button:active>span{background:#000b}
 .sw-story-view .sw-story-content{z-index:4;pointer-events:none}.sw-story-view .sw-story-copy,.sw-story-view .sw-story-actions>a,.sw-story-view .sw-story-actions button,.sw-story-view .sw-story-actions [role=button],.sw-story-view .sw-story-actions .sw-reactions{pointer-events:auto}.sw-story-view .sw-story-top{z-index:5;pointer-events:none}.sw-story-view .sw-story-top>button,.sw-story-view .sw-story-top .sw-publication-menu{pointer-events:auto}
+
+/* Familiar story tap navigation: invisible side targets; keyboard focus remains visible. */
+.sw-story-view .sw-story-navigation button>span{display:none}
