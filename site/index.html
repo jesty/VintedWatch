@@ -509,6 +509,11 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
  .sw-hero-showcase{align-self:center;padding-top:52px;padding-bottom:12px}
  .sw-hero-phone{width:min(78%,320px);width:min(78%,320px,calc((100svh - 92px)*.4546))}
 }
+/* Desktop: echo the mobile feature texture beside the claim. */
+@media(min-width:801px){
+ .sw-hero-copy{isolation:isolate}
+ .sw-hero-icon-pattern{display:block;position:absolute;z-index:-1;pointer-events:none;right:-2%;top:clamp(100px,14vw,144px);width:38%;height:auto;max-height:calc(clamp(35px,5vw,72px)*3.35);color:#754ac8;opacity:.17;mask-image:linear-gradient(to right,transparent,#000 26%,#000 85%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 26%,#000 85%,transparent)}
+}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
