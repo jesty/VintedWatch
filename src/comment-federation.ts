@@ -1,3 +1,4 @@
+import {DEMO,requireDemoActive} from './demo.js';
 import {WorkGate,ByteLru} from './performance.js';
 import {RateLimiter} from './security.js';
 const federationGate=new WorkGate(4,24);
@@ -78,6 +79,7 @@ export async function listComments(post:string){return (await load(post)).commen
 const limits=new Map<string,{count:number;until:number}>();
 export function rateLimit(key:string,max=12){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);const v=limits.get(key)||{count:0,until:now+60000};if(v.count>=max||limits.size>=10000&&!limits.has(key))throw Error('Too many comment requests');v.count++;limits.set(key,v)}
 async function changeCommentsInternal(post:string,owner:string,operation:'add'|'delete',text:string,comment:string,author:Author|null,token?:string,intent?:Intent){
+ if(DEMO){requireDemoActive('u_'+new URL(owner).pathname.split('/')[3]);if(!author)throw Error('Anonymous public comments unavailable in demo mode');if(new URL(author.profile).origin===origin())requireDemoActive('u_'+new URL(author.profile).pathname.split('/')[3]);else if(!intent||intent.author.profile!==author.profile)throw Error('Signed remote interaction required')}
  const data=await load(post);const now=Date.now();
  for(const [k,v] of Object.entries(data.nonces))if(v<now-240000)delete data.nonces[k];
  if(intent){const k=digest(intent.issuer+':'+intent.nonce);if(data.nonces[k])throw Error('Repeated comment request');data.nonces[k]=now}
