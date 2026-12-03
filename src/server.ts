@@ -1,4 +1,4 @@
-import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush} from './web-push.js';
+import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush,testPush} from './web-push.js';
 import {pushSourceFeeds,pushSourceKeys} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
@@ -407,6 +407,7 @@ async function main(){ensureAuthConfig();
     if(path==='/api/social/push'&&req.method==='GET'){json(res,200,pushSettings(identity.id));return}
     if(path==='/api/social/push/preferences'&&req.method==='PUT'){const account=await loadUser(identity.id);const allowed=new Set([...await pushSourceKeys(identity.id),...account.subscriptions.map(s=>'watch:'+s.id)]);json(res,200,setPushPreference(identity.id,await body(req,16384),allowed));return}
     if(path==='/api/social/push/subscribe'&&req.method==='POST'){json(res,200,subscribePush(identity.id,principal,await body(req,16384)));return}
+    if(path==='/api/social/push/test'&&req.method==='POST'){const input=await body(req,16384);const result=await testPush(identity.id,principal,input.endpoint);json(res,result.ok?200:409,result);return}
     if(path==='/api/social/push/unsubscribe'&&req.method==='POST'){const input=await body(req,16384);json(res,200,unsubscribePush(principal,input.endpoint));return}
     json(res,405,{error:'Invalid push request'});return
    }

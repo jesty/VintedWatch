@@ -32,9 +32,19 @@ export function subscribePush(owner:string,principal:Identity,value:unknown){if(
 export function unsubscribePush(principal:Identity,endpoint:unknown){if(typeof endpoint!=='string')throw Error('Invalid endpoint');const key=hash(endpoint),old=device(key);if(old&&old.principal===principal.id&&old.session===principal.sessionId)remove(key);return {ok:true}}
 function valid(d:Device){return pushSessionValid(d.principal,d.session)&&profileAllowed(d.principal,d.owner,d.scope)}
 async function deliver(d:Device,key:string,body:string,path='/social'){
- if(!valid(d)){remove(key);return}
+ if(!valid(d)){remove(key);return {ok:false,reason:'inactive'} as const}
  const u=new URL(path,'https://local.invalid');if(d.owner!==d.principal)u.searchParams.set('profile',d.owner);
- const k=keys();try{await webpush.sendNotification(d.sub,JSON.stringify({title:'ownsfera',body,path:u.pathname+u.search}),{TTL:300,timeout:10000,vapidDetails:{subject:'https://ownsfera.com',publicKey:k.publicKey,privateKey:k.privateKey}})}catch(e){const code=(e as {statusCode?:number}).statusCode;if(code===404||code===410)remove(key);else console.warn('Web Push delivery failed',code||'network')}
+ const k=keys();try{await webpush.sendNotification(d.sub,JSON.stringify({title:'ownsfera',body,path:u.pathname+u.search}),{TTL:300,timeout:10000,vapidDetails:{subject:'https://ownsfera.com',publicKey:k.publicKey,privateKey:k.privateKey}});return {ok:true} as const}catch(e){const code=(e as {statusCode?:number}).statusCode;if(code===404||code===410)remove(key);else console.warn('Web Push delivery failed',code||'network');return {ok:false,reason:code===404||code===410?'expired':'delivery',statusCode:code} as const}
+}
+const testTimes=new Map<string,number>();
+export async function testPush(owner:string,principal:Identity,endpoint:unknown){
+ if(typeof endpoint!=='string'||!principal.sessionId)return {ok:false,error:'Enable push notifications on this device first.'};
+ const key=hash(endpoint),d=device(key);
+ if(!d||d.owner!==owner||d.principal!==principal.id||d.session!==principal.sessionId||!valid(d))return {ok:false,error:'Enable push notifications on this device first.'};
+ const now=Date.now();for(const [k,at] of testTimes)if(now-at>=30000)testTimes.delete(k);
+ if(testTimes.has(key))return {ok:false,error:'Wait 30 seconds before sending another test.'};testTimes.set(key,now);
+ const result=await deliver(d,key,'ownsfera · Test notification');
+ return result.ok?{ok:true}: {ok:false,error:result.reason==='expired'||result.reason==='inactive'?'Subscription expired. Enable notifications again.':'Push provider rejected the notification. Try again.',statusCode:'statusCode' in result?result.statusCode:undefined};
 }
 let busy=false;
 export async function pollPush(loadFeeds:(owner:string,enabled:Set<string>)=>Promise<PushFeed[]>){
