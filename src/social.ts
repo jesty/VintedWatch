@@ -29,14 +29,14 @@ import {validateGallery,validateStoryDesign,type StoryDesign} from './publicatio
 import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,authenticateReactionEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
 import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPolicy} from './comment-policy.js';
-type Source={customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
+type Source={ownsfera?:boolean;customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
 type AgeRating=13|16|18;
 type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
 type Item={reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
-type Feed={authorProfile?:{nick:string;displayName:string;link:string;avatar?:string;followers:number;following:number};slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
+type Feed={ownsfera?:boolean;authorProfile?:{nick:string;displayName:string;link:string;avatar?:string;followers:number;following:number};slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
@@ -90,7 +90,7 @@ export function initializeSocialStats(){
 export function recordFeedRead(id:string){advanceReads();addRead(id,lastMinute,1);dirty=true}
 function socialStats(id:string):SocialStats{advanceReads();return {followers:followers.get(id)?.size||0,following:following.get(id)?.size||0,reads24h:reads.get(id)?.total||0}}
 
-type FetchResult={expires:number;checkedAt:string;items:Item[];error?:string};
+type FetchResult={ownsfera?:boolean;expires:number;checkedAt:string;items:Item[];error?:string};
 const rssCache=new ByteLru<FetchResult>(boundedInt('RSS_CACHE_MB',64,4,256)*1_000_000,1000,30*60_000);
 setInterval(()=>rssCache.prune(),60000).unref();
 export const rssCacheStats=()=>rssCache.stats();
@@ -143,8 +143,20 @@ function feedImage(entry:any,articleUrl:string,feedUrl:string):string|null{
   return validMedia(new URL(candidate.replaceAll('&amp;','&'),articleUrl||feedUrl).href);
  }catch{return null}
 }
-export function parseFeed(xml:string,feedUrl=''):Item[]{
- const doc=feedParser.parse(xml);
+export function isOwnsferaFeedDocument(doc:any):boolean{
+ const root=doc?.rss||doc?.feed;const channel=doc?.rss?.channel||doc?.feed;if(!root||!channel)return false;
+ const namespaces=new Set(['https://ownsfera.com/ns/1','https://secondwatch.app/ns/1']);
+ for(const [key,value] of Object.entries({...root,...channel})){
+  if(!key.startsWith('@_xmlns:')||!namespaces.has(String(value)))continue;
+  const prefix=key.slice('@_xmlns:'.length);
+  const marker=channel[prefix+':profile'];
+  if(marker&&typeof marker==='object'&&val(marker['@_version'])==='1'&&/^u_[a-f0-9]{40}$/.test(val(marker[prefix+':id'])))return true;
+  if(String(value)==='https://secondwatch.app/ns/1')return true;
+ }
+ return false;
+}
+export function parseFeed(xml:string,feedUrl=''):Item[]{return parseFeedDocument(feedParser.parse(xml),feedUrl)}
+function parseFeedDocument(doc:any,feedUrl:string):Item[]{
  const entries=[...arr(doc?.rss?.channel?.item),...arr(doc?.feed?.entry),...arr(doc?.['rdf:RDF']?.item)];
  if(!entries.length&&!doc?.rss&&!doc?.feed&&!doc?.['rdf:RDF'])throw Error('URL is not an RSS or Atom feed');
  return entries.slice(0,40).map((v:any,i)=>{
@@ -168,10 +180,10 @@ async function externalItems(source:Source,background=true):Promise<FetchResult>
  const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
  const work=(async()=>{
   try{
-   const xml=await readHttp(source.url);const items=parseFeed(xml,source.url);
-   const data={checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
+   const xml=await readHttp(source.url);const doc=feedParser.parse(xml);const items=parseFeedDocument(doc,source.url);
+   const data={ownsfera:isOwnsferaFeedDocument(doc),checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
   }catch(error){
-   const data={checkedAt:new Date().toISOString(),expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
+   const data={checkedAt:new Date().toISOString(),expires:Date.now()+60_000,items:cached?.items||[],ownsfera:cached?.ownsfera,error:error instanceof Error?error.message:'RSS unavailable'};
    rssCache.set(source.url,data);return data;
   }
  })();
@@ -230,13 +242,14 @@ export async function generatePublicFiles(id:string,user:SocialUser,previous?:So
  const root=join(PUBLIC,id.slice(2));const origin=baseUrl(id);const title=user.profile.nick+' · ownsfera';
  const items=postItems(id,user).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt)).slice(0,100);
  const xml='<'+ '?xml version="1.0" encoding="UTF-8"?' +'>';
- const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:secondwatch="https://secondwatch.app/ns/1"><channel>'+
- '<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'ownsfera microblog')+'</description><language>en</language>'+
+ const profileMarker='<ownsfera:profile version="1"><ownsfera:id>'+escapeXml(id)+'</ownsfera:id><ownsfera:name>'+escapeXml(user.profile.nick)+'</ownsfera:name>'+(user.profile.avatar?'<ownsfera:avatar>'+escapeXml(user.profile.avatar)+'</ownsfera:avatar>':'')+'</ownsfera:profile>';
+ const rss=xml+'<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xmlns:secondwatch="https://secondwatch.app/ns/1" xmlns:ownsfera="https://ownsfera.com/ns/1"><channel>'+
+ profileMarker+'<title>'+escapeXml(title)+'</title><link>'+escapeXml(origin)+'</link><description>'+escapeXml(user.profile.bio||'ownsfera microblog')+'</description><language>en</language>'+
  '<atom:link href="'+escapeXml(new URL('rss.xml',origin).href)+'" rel="self" type="application/rss+xml"/>'+
  items.map(i=>'<item><guid isPermaLink="false">'+escapeXml(id+':'+i.id)+'</guid><title>'+escapeXml(i.title)+'</title><link>'+escapeXml(i.link)+'</link><pubDate>'+atomDate(i.publishedAt)+'</pubDate><description>'+escapeXml(i.description)+'</description><category>'+escapeXml(i.type||'post')+'</category>'+(i.adv?'<category>ADV</category>':'')+(i.aiGenerated?'<category>AI Generated</category>':'')+(i.ageRating?'<category>'+i.ageRating+'+</category>':'')+(i.externalUrl?'<secondwatch:sharedLink>'+escapeXml(i.externalUrl)+'</secondwatch:sharedLink>':'')+'<secondwatch:comments>'+escapeXml(i.commentsUrl)+'</secondwatch:comments><secondwatch:reactions>'+escapeXml(i.reactionsUrl)+'</secondwatch:reactions>'+(i.image?(i.mediaKind==='file'?'<enclosure url="'+escapeXml(i.image)+'" type="application/octet-stream"/>':i.mediaKind==='video'?'<enclosure url="'+escapeXml(i.image)+'" type="'+(i.image.endsWith('.webm')?'video/webm':'video/mp4')+'"/><media:content url="'+escapeXml(i.image)+'" medium="video"/>':'<media:content url="'+escapeXml(i.image)+'" medium="image"/>'):'')+(i.images||[]).slice(1).map(url=>'<media:content url="'+escapeXml(url)+'" medium="image"/>').join('')+'</item>').join('')+'</channel></rss>';
- const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom" xmlns:secondwatch="https://secondwatch.app/ns/1"><id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
+ const atom=xml+'<feed xmlns="http://www.w3.org/2005/Atom" xmlns:secondwatch="https://secondwatch.app/ns/1" xmlns:ownsfera="https://ownsfera.com/ns/1">'+profileMarker+'<id>'+escapeXml(origin)+'</id><title>'+escapeXml(title)+'</title><link href="'+escapeXml(origin)+'"/><link rel="self" type="application/atom+xml" href="'+escapeXml(new URL('atom.xml',origin).href)+'"/><updated>'+escapeXml(items[0]?.publishedAt||'1970-01-01T00:00:00.000Z')+'</updated>'+
  items.map(i=>'<entry><id>'+escapeXml(id+':'+i.id)+'</id><title>'+escapeXml(i.title)+'</title><link href="'+escapeXml(i.link)+'"/><updated>'+escapeXml(i.publishedAt)+'</updated><published>'+escapeXml(i.publishedAt)+'</published><summary>'+escapeXml(i.description)+'</summary>'+(i.externalUrl?'<secondwatch:sharedLink>'+escapeXml(i.externalUrl)+'</secondwatch:sharedLink>':'')+'<secondwatch:reactions>'+escapeXml(i.reactionsUrl)+'</secondwatch:reactions>'+(i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?'<link rel="enclosure" type="'+(i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4')+'" href="'+escapeXml(i.image)+'"/>':'')+(i.images||[]).map(url=>'<link rel="enclosure" type="image/webp" href="'+escapeXml(url)+'"/>').join('')+'<category term="'+escapeXml(i.type||'post')+'"/>'+(i.adv?'<category term="ADV"/>':'')+(i.aiGenerated?'<category term="AI Generated"/>':'')+(i.ageRating?'<category term="'+i.ageRating+'+"/>':'')+'</entry>').join('')+'</feed>';
- const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,_secondwatch_shared_link:i.externalUrl,_secondwatch_reactions:i.reactionsUrl,tags:[i.type||'post',...(i.adv?['ADV']:[]),...(i.aiGenerated?['AI Generated']:[]),...(i.ageRating?[i.ageRating+'+']:[])]}))});
+ const feedJson=JSON.stringify({version:'https://jsonfeed.org/version/1.1',title,home_page_url:origin,_ownsfera:{version:1,id,name:user.profile.nick,avatar:user.profile.avatar},feed_url:new URL('feed.json',origin).href,description:user.profile.bio,items:items.map(i=>({id:id+':'+i.id,url:i.link,title:i.title,content_text:i.description,date_published:i.publishedAt,image:i.mediaKind==='image'||!i.mediaKind?i.image||undefined:undefined,attachments:i.images?.length?i.images.map(url=>({url,mime_type:'image/webp'})):i.image&&(i.mediaKind==='video'||i.mediaKind==='file')?[{url:i.image,mime_type:i.mediaKind==='file'?'application/octet-stream':i.image.endsWith('.webm')?'video/webm':'video/mp4'}]:undefined,_secondwatch_story:i.storyDesign,_secondwatch_shared_link:i.externalUrl,_secondwatch_reactions:i.reactionsUrl,tags:[i.type||'post',...(i.adv?['ADV']:[]),...(i.aiGenerated?['AI Generated']:[]),...(i.ageRating?[i.ageRating+'+']:[])]}))});
  const cards=timelineItems('user',items).map(i=>'<article class="sw-card sw-public-post"><div class="sw-entry-head"><span class="sw-avatar">'+(user.profile.avatar?'<img class="sw-feed-avatar-image" src="'+escapeHtml(user.profile.avatar)+'" alt="">':escapeHtml(user.profile.nick.slice(0,2).toUpperCase()))+'</span><div class="sw-entry-identity"><strong>'+escapeHtml(user.profile.nick)+'</strong><time class="sw-entry-date" datetime="'+escapeHtml(i.publishedAt)+'">'+escapeHtml(new Date(i.publishedAt).toLocaleDateString('en-GB'))+'</time></div></div>'+publicationMedia(i)+'<div class="sw-entry-body"><h2><a href="'+escapeHtml(i.link)+'">'+escapeHtml(i.title)+'</a></h2><p>'+escapeHtml(i.description)+'</p>'+(i.externalUrl?'<p><a href="'+escapeHtml(i.externalUrl)+'" rel="noopener noreferrer">Shared link</a></p>':'')+'<a href="'+escapeHtml(i.link)+'">Open article ↗</a></div></article>').join('');
  const css='.adv-media .age-label{top:8px;bottom:auto;left:8px;right:auto;background:#a20d21;color:white}.ai-label{left:8px;right:auto}.adv-disclosures .adv-label{position:static;display:inline-block;margin:4px}.adv-media{position:relative;width:fit-content;max-width:100%;margin:auto;line-height:0}.adv-media:has(.story-art),.adv-media:has(.photo-gallery){width:100%}.adv-label,.adv-text{background:#161616e6;color:#fff;padding:4px 8px;border-radius:4px;font:700 12px/1.3 system-ui,sans-serif;letter-spacing:.04em}.adv-label{position:absolute;bottom:8px;right:8px;z-index:2;pointer-events:none}.adv-text{display:inline-block}.adv-media:has(.story-art){max-width:400px}body{background:#f8f6fc;color:#38294c;margin:0;font:16px/1.55 system-ui,sans-serif}main{max-width:680px;margin:32px auto;padding:24px}header{background:#7446d9;color:#fff;padding:22px;border-radius:20px}a{color:#7446d9}header a{color:white}article{padding:20px 4px;border-bottom:1px solid #dfd6ed}article img,article video{max-width:100%;border-radius:14px}.meta{color:#76688b;font-size:13px}.bio{color:#eee}h1{margin:0}.photo-gallery{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}.photo-gallery img{flex:0 0 100%;width:100%;object-fit:contain;scroll-snap-align:start}.story-art{position:relative;container-type:inline-size;aspect-ratio:9/16;max-width:400px;margin:auto;overflow:hidden;border-radius:14px}.story-art img,.story-art video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.story-art .story-image-overlay{position:absolute;width:100%;height:100%;transform-origin:center}.story-art .story-image-overlay img{border-radius:0}.story-art span{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;overflow-wrap:anywhere;max-width:90%;text-align:center;font-weight:800;text-shadow:0 2px 6px #0008;pointer-events:none}.profile-avatar{width:90px;height:90px;border-radius:50%;object-fit:cover;display:block;margin:10px 0}';
  const page='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>'+escapeHtml(title)+'</title><link rel="alternate" type="application/rss+xml" href="rss.xml" title="RSS"><link rel="alternate" type="application/atom+xml" href="atom.xml" title="Atom"><link rel="stylesheet" href="/social.css"><style>'+css.split('body{')[0]+css.slice(css.indexOf('.photo-gallery{'))+'</style><script defer src="/i18n.js"></script><script defer src="/social-app.js"></script></head><body>'+publicProfileVersion+'<main class="sw-social-main sw-public-profile"><header class="sw-card sw-feed-profile-header"><a id="public-profile-back" href="/social">← Back to ownsfera</a><h1>'+escapeHtml(user.profile.nick)+'</h1>'+(user.profile.avatar?'<img class="profile-avatar" src="'+escapeHtml(user.profile.avatar)+'" alt="Profile photo">':'')+'<p class="bio">'+escapeHtml(user.profile.bio)+'</p><p><a href="rss.xml">RSS</a> · <a href="atom.xml">Atom</a> · <a href="feed.json">JSON Feed</a> · <a href="/social">ownsfera Feed</a></p></header>'+publicProfileStories(items,user.profile.nick,origin)+'<div class="sw-timeline">'+cards+'</div></main><script>(function(){const back=document.getElementById("public-profile-back");const query=new URLSearchParams(location.search);const profile=query.get("profile");if(profile&&/^u_[a-f0-9]{40}$/.test(profile))back.href="/social?profile="+encodeURIComponent(profile);back.addEventListener("click",function(e){if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;try{const previous=new URL(document.referrer);if(previous.origin===location.origin&&/^\\/social(?:\\/|$)/.test(previous.pathname)&&history.length>1){e.preventDefault();history.back()}}catch{}})})();</script></body></html>';
@@ -591,7 +604,7 @@ async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
    const otherId='u_'+match[1];const other=await load(otherId);
    return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,authorProfile:{nick:other.profile.nick,displayName:other.profile.displayName,link:other.profile.link,avatar:other.profile.avatar,followers:followers.get(otherId)?.size||0,following:following.get(otherId)?.size||0},items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
   }
-  const result=await externalItems(source);return {...source,...result,items:withArticleImages(result.items.filter(i=>!urlBlocked(id,i.link,i.externalUrl))),...(result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
+  const result=await externalItems(source);const ownsfera=result.ownsfera??source.ownsfera??false;return {...source,...result,ownsfera,items:withArticleImages(result.items.filter(i=>!urlBlocked(id,i.link,i.externalUrl))),...(ownsfera||result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
 async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {ageRating:publication.ageRating,owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
@@ -765,7 +778,9 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     else throw error;
    }
    const user=await load(id,identity);const feeds=await feedsFor(user,id);
-   const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return source.type==='user'&&feed&&!feed.error?{...source,name:feed.name,handle:feed.handle,bio:feed.bio}:source});
+   const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return {...source,ownsfera:source.type==='user'||(feed?.ownsfera??source.ownsfera??false),...(source.type==='user'&&feed&&!feed.error?{name:feed.name,handle:feed.handle,bio:feed.bio}:{})}});
+   const classified=resolvedSources.filter(source=>source.type==='rss'&&source.ownsfera!==user.sources.find(old=>old.slug===source.slug)?.ownsfera&&feeds.some(feed=>feed.slug===source.slug&&!feed.error&&feed.ownsfera!==undefined));
+   if(classified.length)await mutate(id,identity,current=>{for(const source of classified){const saved=current.sources.find(old=>old.slug===source.slug&&old.url===source.url);if(saved)saved.ownsfera=source.ownsfera}},false);
    const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
    const age=profileAge(id);const all=[personal,...feeds,...auctions].filter(f=>!urlBlocked(id,f.url)).map(f=>({...f,items:f.items.filter(raw=>{const item:Item=raw;return ageAllowed(age,item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))})}));
    if(storageReady()&&url.searchParams.get('paged')==='1'){
@@ -862,7 +877,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
     const feed=await blueskyItems(source,false);if(feed.error)throw Error(feed.error);
    }else{
     await assertPublicUrl(source.url);
-    const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);
+    const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);source.ownsfera=!!fetchResult.ownsfera;
    }
    const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(['ownsfera author','SecondWatch author'].includes(requestedName)||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    Object.assign(source,normalizeRssSource(source));
