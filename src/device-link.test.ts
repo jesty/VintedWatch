@@ -10,7 +10,7 @@ import {
 const alice={id:'u_'+ 'a'.repeat(40),name:'Main account',provider:'passkey' as const};
 const bob={id:'u_'+ 'b'.repeat(40),name:'Previous account',provider:'passkey' as const};
 
-test('device linking uses separate secret, 120s QR and 2m approved enrollment window',()=>{
+test('device linking uses separate secret, 120s QR and 5m approved enrollment window',()=>{
  const pending=startDeviceLink();
  assert.match(pending.id,/^[a-zA-Z0-9_-]{32}$/);
  assert.ok(pending.secret.length>=32);
@@ -18,10 +18,13 @@ test('device linking uses separate secret, 120s QR and 2m approved enrollment wi
  assert.equal(deviceLinkStatus(pending.id,pending.secret).status,'pending');
  assert.throws(()=>deviceLinkStatus(pending.id,'wrong'),/expired or invalid/);
  assert.throws(()=>linkRegistrationOwner(pending.id,pending.secret,true),/not approved/);
- approveDeviceLink(pending.id,alice);
+ const approved=approveDeviceLink(pending.id,alice);
+ assert.ok(approved.expiresAt>Date.now()+295000&&approved.expiresAt<=Date.now()+300000);
  assert.equal(deviceLinkStatus(pending.id,pending.secret).status,'approved');
  assert.equal(linkRegistrationOwner(pending.id,pending.secret,true).id,alice.id);
- assert.throws(()=>linkRegistrationOwner(pending.id,pending.secret,true),/already in progress/);
+ // Retrying options is allowed for the same approved account and private proof.
+ assert.equal(linkRegistrationOwner(pending.id,pending.secret,true).id,alice.id);
+ assert.throws(()=>linkRegistrationOwner(pending.id,'wrong',true),/expired or invalid/);
  resetDeviceLink(pending.id,pending.secret);
  assert.equal(linkRegistrationOwner(pending.id,pending.secret,true).id,alice.id);
  assert.equal(linkRegistrationOwner(pending.id,pending.secret,false).id,alice.id);
