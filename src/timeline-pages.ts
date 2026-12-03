@@ -1,3 +1,4 @@
+import {requireDemoActive} from './demo.js';
 import {randomUUID} from 'node:crypto';
 import {database,transaction} from './sqlite-store.js';
 import {rankFeed,type FeedAlgorithm} from './feed-algorithm.js';
@@ -23,7 +24,7 @@ function prune(owner:string){
  for(const r of [...expired,...excess,...global])remove(String(r.token));
 }
 export function createTimeline<I extends Entry>(owner:string,scope:string,entries:RankedEntry<I>[],algorithm:FeedAlgorithm,read:Iterable<string>){
- const d=tables(),ranked=rankFeed(entries.slice(0,10000),algorithm,read),token=randomUUID();
+ requireDemoActive(owner);const d=tables(),ranked=rankFeed(entries.slice(0,10000),algorithm,read),token=randomUUID();
  let bytes=0;const rows:Array<{slug:string;data:string}>=[];for(const {feed,item} of ranked){const data=JSON.stringify(item);bytes+=Buffer.byteLength(data);if(bytes>4_000_000)break;rows.push({slug:feed.slug,data})}
  transaction(()=>{prune(owner);d.prepare('INSERT INTO timeline_snapshots VALUES(?,?,?,?,?)').run(token,owner,scope,Date.now()+TTL,rows.length);const put=d.prepare('INSERT INTO timeline_rows VALUES(?,?,?,?)');rows.forEach(({slug,data},i)=>put.run(token,i,slug,data))});
  return token;
@@ -37,3 +38,5 @@ export function timelinePage<I>(owner:string,scope:string,token:string,offset:nu
  return {items,total,cursor:offset+items.length<total?token+':'+(offset+items.length):null,token};
 }
 export function parseCursor(value:string){const m=/^([a-f0-9-]{36}):(\d{1,7})$/.exec(value);return m?{token:m[1],offset:Number(m[2])}:null}
+
+export function purgeDemoTimeline(owner:string){const d=tables();for(const row of d.prepare('SELECT token FROM timeline_snapshots WHERE owner=?').all(owner))remove(String(row.token))}

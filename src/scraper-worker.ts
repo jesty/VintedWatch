@@ -1,3 +1,5 @@
+import {demoSystemSearchUrls} from './demo-presets.js';
+import {demoActive} from './demo.js';
 import {scanTiming,delayBetween} from './scan-settings.js';
 import {randomUUID} from 'node:crypto';
 import {VintedBrowser} from './scraper.js';
@@ -5,7 +7,7 @@ import {integrate} from './merge.js';
 import {loadShared,loadUser,listUserIds,ROOT} from './multi-store.js';
 import {canonicalSearchUrl,queryLabel} from './urls.js';
 import {cacheImage,cacheScreenshotImage,readCachedImage,enforceImageCacheLimit} from './images.js';
-import {openStorage,metadata} from './sqlite-store.js';
+import {openStorage,metadata,waitForWebStorage} from './sqlite-store.js';
 import {acquireLease,releaseLease,takeRequests,acknowledgeRequest,commitScan,setStatus} from './scan-queue.js';
 import {startPerformanceMonitor} from './performance.js';
 import type {Watch} from './model.js';
@@ -14,14 +16,18 @@ let stopped=false,scanning=false,currentUrl:string|null=null,nextCheck:string|nu
 const sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 async function fileExists(path:string){const m=/^\/api\/images\/([a-f0-9]{64})$/.exec(path);return !!m&&!!await readCachedImage(m[1])}
 function publish(){if(held)setStatus({scanning,message,nextCheck,currentUrl})}
-async function subscriptions(){const urls=new Set<string>();for(const id of await listUserIds())for(const s of (await loadUser(id)).subscriptions)urls.add(canonicalSearchUrl(s.url));return urls}
+async function subscriptions(){const urls=new Set<string>(demoSystemSearchUrls());for(const id of await listUserIds())if(demoActive(id))for(const s of (await loadUser(id)).subscriptions)urls.add(canonicalSearchUrl(s.url));return urls}
 async function main(){
+ const startup=new AbortController();
+ const stop=()=>{stopped=true;startup.abort();void browser.close().catch(()=>{})};process.once('SIGINT',stop);process.once('SIGTERM',stop);
+ if(!await waitForWebStorage(ROOT,{signal:startup.signal})||stopped)return;
  await openStorage(ROOT);
- if(metadata('json_import_v1')!=='complete')throw Error('Web storage migration must finish before scraper starts');
+ if(metadata('json_import_v1')!=='complete')throw Error('Web storage migration marker missing');
+ if(stopped)return;
  await enforceImageCacheLimit();
  startPerformanceMonitor(()=>({role:'scraper',scanning,currentUrl}));
  const heartbeat=setInterval(()=>{try{if(held&&!acquireLease(owner)){console.error('Scanner lease lost');process.exit(1)}if(held&&started&&Date.now()-started>60*60_000){console.error('Scanner watchdog timeout');process.exit(1)}publish()}catch(e){console.error('Scanner heartbeat failed',e);process.exit(1)}},5000);
- const stop=()=>{stopped=true;void browser.close().catch(()=>{})};process.once('SIGINT',stop);process.once('SIGTERM',stop);
+ console.info('Scraper worker ready pid='+process.pid);
  let completed=0,lastUrl='',lastFinished=0;
  const pace=async(url:string)=>{while(!stopped&&lastUrl){const remaining=lastFinished+delayBetween(lastUrl,url,scanTiming())-Date.now();if(remaining<=0)break;await sleep(Math.min(remaining,1000))}};
  const finished=(url:string)=>{lastUrl=url;lastFinished=Date.now()};

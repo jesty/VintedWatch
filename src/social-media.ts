@@ -1,3 +1,5 @@
+import {DEMO,DEMO_MAX_MEDIA_BYTES,requireDemoActive} from './demo.js';
+import {rm as removeDemoMediaFolder} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {pipeline} from 'node:stream/promises';
 import {imageGate,uploadGate} from './performance.js';
@@ -11,7 +13,7 @@ import {database} from './sqlite-store.js';
 import {ROOT} from './multi-store.js';
 const DIR=join(ROOT,'social','media');
 const MAX_UPLOAD=15_000_000;
-const MAX_ACCOUNT=200_000_000;
+const MAX_ACCOUNT=DEMO?DEMO_MAX_MEDIA_BYTES:200_000_000;
 const RESERVE=64_000_000;
 const GLOBAL_LIMIT=Number(process.env.MEDIA_GLOBAL_LIMIT_BYTES)||250_000_000;
 let writeQueue=Promise.resolve();
@@ -73,12 +75,13 @@ async function uploadMediaInternal(req:IncomingMessage,res:ServerResponse,id:str
    extension=kind;bytes=raw;
   }
   await serialized(async()=>{
+  requireDemoActive(id);
   const folder=directory(id);
   await mkdir(folder,{recursive:true,mode:0o700});
   const entries=await readdir(folder,{withFileTypes:true});
   const stats=await Promise.all(entries.filter(e=>e.isFile()).map(e=>stat(join(folder,e.name))));
   const occupied=stats.reduce((n,st)=>n+st.size,0);
-  if(occupied+bytes.length>MAX_ACCOUNT)throw Error('Media storage limit reached (200 MB)');
+  if(occupied+bytes.length>MAX_ACCOUNT)throw Error('Media storage limit reached ('+MAX_ACCOUNT/1000000+' MB)');
   const key=createHash('sha256').update(bytes).digest('hex');
   const target=join(folder,key+'.'+extension);
   try{await stat(target)}catch{
@@ -99,7 +102,7 @@ export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:str
  let size:number;
  try{const info=await stat(file);if(!info.isFile())throw Error('Not a file');size=info.size}catch{res.writeHead(404,{'Cache-Control':'no-store'});res.end();return true}
  const mime=types[match[3]];const etag='"'+match[2]+'"';
- const common={'Content-Type':mime,...(!['webp','mp4','webm'].includes(match[3])?{'Content-Disposition':'attachment; filename="secondwatch-attachment.'+match[3]+'"'}:{}),'Cache-Control':published?'public, max-age=60, must-revalidate':'private, no-store','X-Content-Type-Options':'nosniff','ETag':etag,'Accept-Ranges':'bytes'};
+ const common={'Content-Type':mime,...(!['webp','mp4','webm'].includes(match[3])?{'Content-Disposition':'attachment; filename="secondwatch-attachment.'+match[3]+'"'}:{}),'Cache-Control':published&&!DEMO?'public, max-age=60, must-revalidate':'private, no-store','X-Content-Type-Options':'nosniff','ETag':etag,'Accept-Ranges':'bytes'};
  if(req.headers['if-none-match']===etag){res.writeHead(304,common);res.end();return true}
  const range=req.headers.range;
  if(range){
@@ -116,3 +119,5 @@ export async function serveMedia(req:IncomingMessage,res:ServerResponse,path:str
  }
  res.writeHead(200,{...common,'Content-Length':size});await pipeline(createReadStream(file),res).catch(()=>res.destroy());return true;
 }
+
+export async function purgeDemoMedia(id:string){await serialized(()=>removeDemoMediaFolder(directory(id),{recursive:true,force:true}))}

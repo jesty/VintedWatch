@@ -1,7 +1,7 @@
 name: TypeScript validation
 on:
   push:
-    branches: [main]
+    branches: [main, feature/demo-mode, feature/demo-mode-v2]
   pull_request:
 
 jobs:

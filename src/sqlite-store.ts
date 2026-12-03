@@ -31,6 +31,28 @@ export async function openStorage(root:string){
  CREATE TABLE IF NOT EXISTS nonces(ledger TEXT NOT NULL,id TEXT NOT NULL,issued INTEGER NOT NULL,PRIMARY KEY(ledger,id));
  `);
 }
+/** Wait for the web process to publish its completed migration, without creating or changing the database. */
+export async function waitForWebStorage(root:string,{timeoutMs=60000,pollMs=250,signal}:{timeoutMs?:number;pollMs?:number;signal?:AbortSignal}={}):Promise<boolean>{
+ const deadline=Date.now()+timeoutMs;
+ while(!signal?.aborted){
+  let probe:DatabaseSync|undefined;
+  try{
+   probe=new DatabaseSync(join(root,'secondwatch.db'),{readOnly:true});
+   const row=probe.prepare("SELECT value FROM metadata WHERE key='json_import_v1'").get();
+   if(row?.value==='complete')return true;
+  }catch(e){
+   // A missing file/table or a transient lock is normal during first startup.
+   const code=(e as {errcode?:number}).errcode;
+   if(code!==1&&code!==5&&code!==6&&code!==14)throw e;
+  }finally{probe?.close()}
+  const remaining=deadline-Date.now();if(remaining<=0)throw Error('Timed out waiting for web storage migration');
+  await new Promise<void>(resolve=>{
+   const done=()=>{clearTimeout(timer);signal?.removeEventListener('abort',done);resolve()};
+   const timer=setTimeout(done,Math.min(pollMs,remaining));signal?.addEventListener('abort',done,{once:true});if(signal?.aborted)done();
+  });
+ }
+ return false;
+}
 export function closeStorage(){db?.close();db=undefined}
 export function transaction<T>(fn:()=>T):T{const d=database();d.exec('BEGIN IMMEDIATE');try{const result=fn();d.exec('COMMIT');return result}catch(e){d.exec('ROLLBACK');throw e}}
 export function metadata(key:string){return database().prepare('SELECT value FROM metadata WHERE key=?').get(key)?.value as string|undefined}

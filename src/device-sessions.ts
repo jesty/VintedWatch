@@ -119,3 +119,5 @@ export function confirmSensitiveAction(userId:string,id:string){if(!activeSessio
 export function consumeSensitiveAction(userId:string,id?:string){if(!id||!activeSession(userId,id))return false;const until=confirmations.get(id)||0;confirmations.delete(id);return until>Date.now()}
 
 export function pushSessionValid(userId:string,id:string){const record=store().find(x=>x.id===id&&x.userId===userId);return !!record&&usable(record)}
+
+export function deleteDemoSessions(id:string){const records=store();for(let i=records.length-1;i>=0;i--)if(records[i].userId===id)records.splice(i,1);persist()}

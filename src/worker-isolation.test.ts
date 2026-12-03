@@ -5,7 +5,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:net';
-import {openStorage,closeStorage,putRecord,getRecord} from './sqlite-store.js';
+import {openStorage,closeStorage,putRecord,getRecord,setMetadata,waitForWebStorage} from './sqlite-store.js';
 import {enqueueScan,takeRequests,acknowledgeRequest,acquireLease,releaseLease,ensureWatch,commitScan} from './scan-queue.js';
 import type {Shared} from './multi-store.js';
 import type {Watch} from './model.js';
@@ -27,20 +27,35 @@ test('durable scan commands and fenced commits',async()=>{
  releaseLease('one');assert.equal(acquireLease('two'),true);releaseLease('two');
  }finally{closeStorage();await rm(root,{recursive:true,force:true})}
 });
+test('worker waits for migration marker and can stop or time out before it exists',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'sw-ready-'));
+ try{
+  const controller=new AbortController();
+  const aborted=waitForWebStorage(root,{timeoutMs:1000,pollMs:10,signal:controller.signal});
+  controller.abort();assert.equal(await aborted,false);
+  await assert.rejects(waitForWebStorage(root,{timeoutMs:30,pollMs:10}),/Timed out/);
+  let ready=false;
+  const waiting=waitForWebStorage(root,{timeoutMs:5000,pollMs:10}).then(value=>{ready=value;return value});
+  await openStorage(root);
+  await sleep(30);assert.equal(ready,false);
+  setMetadata('json_import_v1','complete');assert.equal(await waiting,true);
+ }finally{closeStorage();await rm(root,{recursive:true,force:true})}
+});
 test('scraper SIGKILL does not interrupt HTTP and supervisor restarts worker',{timeout:90000,skip:process.platform==='win32'},async()=>{
  const root=await mkdtemp(join(tmpdir(),'sw-process-'));
  const listener=createServer();await new Promise<void>(r=>listener.listen(0,'127.0.0.1',r));const port=(listener.address() as {port:number}).port;await new Promise<void>(r=>listener.close(()=>r()));
  const child=spawn(process.execPath,['--import','tsx','src/supervisor.ts'],{env:{...process.env,SERVICE_ROLE:'all',SCAN_PAUSED:'false',WATCH_DATA_DIR:root,PORT:String(port),HOST:'127.0.0.1',PUBLIC_URL:'http://127.0.0.1:'+port,SESSION_SECRET:'test-only-'+ 'a'.repeat(40),OPEN_BROWSER:'0'},stdio:['ignore','pipe','pipe']});
  let output='';child.stdout.on('data',x=>output+=x);child.stderr.on('data',x=>output+=x);
  const workerPids=()=>[...output.matchAll(/Supervisor started scraper pid=(\d+)/g)].map(m=>Number(m[1]));
+ const readyPids=()=>[...output.matchAll(/Scraper worker ready pid=(\d+)/g)].map(m=>Number(m[1]));
  const webPids=()=>[...output.matchAll(/Supervisor started web pid=(\d+)/g)].map(m=>Number(m[1]));
  const get=async()=>{try{return await fetch('http://127.0.0.1:'+port+'/')}catch{return undefined}};
  try{
  await until(async()=>{const r=await get();return r&&r.status<500?true:undefined});
- const pid=await until(()=>workerPids().at(-1));const web=webPids()[0];
+ const pid=await until(()=>readyPids().at(-1));const web=webPids()[0];assert.ok(workerPids().includes(pid));
  process.kill(pid,'SIGKILL');
  const response=await get();assert.ok(response&&response.status<500,'HTTP remains available after scraper crash');
- const replacement=await until(()=>workerPids().find(p=>p!==pid));assert.notEqual(replacement,pid);
+ const replacement=await until(()=>readyPids().find(p=>p!==pid));assert.notEqual(replacement,pid);
  assert.deepEqual(webPids(),[web]);assert.ok((await get())!.status<500);
  }catch(e){throw Error(String(e)+'\n'+output.slice(-8000))}finally{
  child.kill('SIGTERM');await Promise.race([new Promise<void>(r=>child.once('exit',()=>r())),sleep(12000)]);if(child.exitCode===null&&child.signalCode===null)child.kill('SIGKILL');await rm(root,{recursive:true,force:true});

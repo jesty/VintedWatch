@@ -4,21 +4,15 @@ import {readFile} from 'node:fs/promises';
 const help=()=>readFile(new URL('../web/help.html',import.meta.url),'utf8');
 
 test('Help is task-oriented and preserves both animations',async()=>{const html=await help();for(const id of ['how','social','searches','timeline','manage-followed','publish','shortcuts','account','troubleshooting','self-host']){assert.ok(html.includes('id="'+id+'"'));assert.ok(html.includes('href="#'+id+'"'));}assert.match(html,/class="help-index"/);assert.match(html,/id="feedDemoReplay"/);assert.match(html,/id="storyReplay"/);assert.match(html,/id="bookmarklet"/);assert.match(html,/individual update errors/);assert.match(html,/RSS, Atom and JSON Feed/);assert.match(html,/<details><summary>/);assert.doesNotMatch(html,/Everything in a good place|The idea behind ownsfera|>Auction</);});
-test('public login uses passkeys while legacy provider sign-in is recovery-only',async()=>{
+test('public login uses passkeys and retires legacy provider routes',async()=>{
  const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
- const auth=await readFile(new URL('./auth.ts',import.meta.url),'utf8');
- assert.doesNotMatch(server,/providers\.google\?'<a class="button" href="\/auth\/google"/);
- assert.doesNotMatch(server,/providers\.facebook\?'<a class="button secondary" href="\/auth\/facebook"/);
- assert.match(server,/Recover an existing account/);
- assert.match(server,/auth\/recover/);
- assert.match(server,/await oauthFinish\([\s\S]*?async id=>/);
- assert.match(server,/existing\.includes\(id\)/);
- assert.match(auth,/existingAccountOnly&&\!await existingAccountOnly\(id\)/);
- assert.match(auth,/\['google','facebook','passkey'\]/);
- const devices=await readFile(new URL('../social/devices.tsx',import.meta.url),'utf8');
- assert.match(devices,/Before signing out, register a passkey below/);
+ const login=await home();
+ assert.ok(server.includes('data-passkey-signup'));
+ assert.ok(server.includes('data-passkey-login'));
+ assert.ok(server.includes('Retired sign-in URLs'));
+ assert.ok(server.includes("redirect(res,'/');return"));
+ for(const page of [login,await help(),await publicHome()]){assert.ok(!page.includes('href="/auth/google"'));assert.ok(!page.includes('href="/auth/facebook"'));assert.ok(!page.includes('href="/auth/recover"'))}
 });
-
 test('public Help and homepage auto-detect language and show local source logos',async()=>{
  const html=await help();
  const lang=await readFile(new URL('../web/i18n.js',import.meta.url),'utf8');
@@ -32,32 +26,18 @@ test('public Help and homepage auto-detect language and show local source logos'
 });
 
 test('homepage quick start presents real self-hosting guides without fake live deployment',async()=>{
- const html=await home();
- const lang=await readFile(new URL('../web/i18n.js',import.meta.url),'utf8');
- const start=html.indexOf('id="self-host"');
- const finish=html.indexOf('id="get-started"');
- assert.ok(start>0&&finish>start,'self-hosting overview must appear before the final CTA');
+ const html=await publicHome();
+ const start=html.indexOf('id="self-host"'),finish=html.indexOf('id="get-started"');
+ assert.ok(start>0&&finish>start);
  const section=html.slice(start,finish);
- for(const provider of ['Railway','Render','Fly.io','Coolify']){
-  assert.match(section,new RegExp('<h3>'+provider.replace('.','\\.')+'</h3>'));
- }
- assert.match(section,/DEPLOY_RAILWAY\.md/);
- assert.match(section,/DEPLOY_DOCKER\.md/);
- assert.match(section,/GitHub-source template planned/);
- assert.match(section,/not yet a verified one-click installer/);
- assert.match(section,/PUBLIC_URL=https:\/\/your-domain/);
- assert.match(section,/WATCH_DATA_DIR=\/data/);
- assert.match(section,/SESSION_SECRET=your-private-secret/);
- assert.match(section,/ghcr\.io\/jesty\/ownsfera:main/);
- assert.match(section,/github\.com\/jesty\/ownsfera\/blob\/main\/docs\/DEPLOY_RAILWAY\.md/);
- assert.doesNotMatch(section,/feature\/social-react-integration/);
- assert.match(section,/Each instance has its own data/);
- assert.match(lang,/ownsfera sul tuo server · Avvio rapido/);
- assert.match(lang,/Ogni installazione richiede tre cose/);
- assert.match(html,/href="#self-host"/);
- assert.doesNotMatch(section,/href="https:\/\/railway\.com\/deploy\//);
+ for(const provider of ['Railway','Render','Hetzner'])assert.ok(section.includes('<h3>'+provider+'</h3>'));
+ for(const guide of ['DEPLOY_RAILWAY.md','DEPLOY_RENDER.md','DEPLOY_HETZNER.md'])assert.ok(section.includes(guide));
+ assert.ok(section.includes('Guided setup · template pending'));
+ assert.ok(section.includes('href="https://railway.com/new"'));
+ assert.ok(!section.includes('href="https://railway.com/deploy/'));
+ assert.ok(section.includes('github.com/jesty/ownsfera/blob/main/docs/DEPLOY_RAILWAY.md'));
+ assert.ok(html.includes('href="#self-host"'));
 });
-
 test('WATCH_DATA_DIR is the preferred storage variable with a safe legacy fallback',async()=>{
  const source=await readFile(new URL('./multi-store.ts',import.meta.url),'utf8');
  const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
@@ -69,21 +49,22 @@ test('WATCH_DATA_DIR is the preferred storage variable with a safe legacy fallba
 });
 
 const home=()=>readFile(new URL('../web/home.html',import.meta.url),'utf8');
-test('homepage and Help use independent templates',async()=>{
- const html=await help(),landing=await home();
- for(const id of ['manage-followed','shortcuts']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!landing.includes('id="'+id+'"'));}
- assert.match(html,/class="help-index"/);
- assert.doesNotMatch(landing,/The idea behind ownsfera|ownsfera · FOLLOW WHAT MATTERS/);
- assert.doesNotMatch(html,/id="tutorials"/);
- assert.match(landing,/id="tutorials"/);
- assert.match(landing,/Your interest,<br>Your algorithm,<br>Your data\./);
- assert.match(landing,/href="\/help#desktop"/);
+const publicHome=()=>readFile(new URL('../site/index.html',import.meta.url),'utf8');
+test('homepage, login and Help use independent templates',async()=>{
+ const html=await help(),landing=await publicHome(),login=await home();
+ for(const id of ['manage-followed','shortcuts']){assert.ok(html.includes('id="'+id+'"'));assert.ok(!login.includes('id="'+id+'"'))}
+ assert.ok(html.includes('class="help-index"'));
+ assert.ok(!html.includes('id="tutorials"'));
+ assert.ok(landing.includes('id="tutorials"'));
+ assert.ok(landing.includes('Your interest,<br>Your algorithm,<br>Your data.'));
+ assert.ok(landing.includes('href="./help.html#desktop"'));
+ assert.ok(login.includes('Access ownsfera'));
+ assert.ok(!login.includes('id="tutorials"'));
  const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');
- assert.match(server,/helpPage\(helpTemplate,identity,true\)/);
- assert.match(server,/helpPage\(homeTemplate,null\)/);
+ assert.ok(server.includes('helpPage(homeTemplate,null)'));
 });
 test('tutorial carousel synchronizes copy and animation with manual controls',async()=>{
- const html=await home();
+ const html=await publicHome();
  assert.match(html,/id="tutorials"/);
  assert.match(html,/data-demo-slide="news"/);
  assert.match(html,/data-demo-slide="search" id="searches" hidden/);
@@ -98,7 +79,7 @@ test('tutorial carousel synchronizes copy and animation with manual controls',as
 });
 
 test('tutorial animations pause and resume on stage activation without restarting',async()=>{
- const html=await home();
+ const html=await publicHome();
  assert.match(html,/function togglePlayback\(index\)/);
  assert.match(html,/animation-play-state:paused!important/);
  assert.match(html,/feedbackTimer=setTimeout\(\(\)=>el.classList.remove\('visible'\),1000\)/);
@@ -106,14 +87,12 @@ test('tutorial animations pause and resume on stage activation without restartin
  assert.match(html,/stage.addEventListener\('keydown'/);
 });
 
-test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['home.html','help.html','social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
+test('mobile install invitation is shared without prompting installed apps',async()=>{const script=await readFile(new URL('../web/install-app.js',import.meta.url),'utf8');for(const file of ['social.html']){const html=await readFile(new URL('../web/'+file,import.meta.url),'utf8');assert.match(html,/src="\/install-app.js"/);}assert.ok(!(await home()).includes('src="/install-app.js"'));assert.match(script,/beforeinstallprompt/);assert.match(script,/appinstalled/);assert.match(script,/display-mode: standalone/);assert.match(script,/navigator.standalone===true/);assert.match(script,/7\*86400000/);});
 
-test('Help omits direct follow and legacy recovery action links',async()=>{const html=await help();assert.doesNotMatch(html,/href="\/social\/follow"/);const server=await readFile(new URL('./server.ts',import.meta.url),'utf8');assert.match(server,/!isHelp&&\(providers.google\|\|providers.facebook\)/);});
-
-test("Vinted brand icon appears in both public templates",async()=>{for(const html of [await home(),await help()])assert.match(html,/aria-label="Vinted logo"/);});
-
+test('Help omits direct follow and legacy recovery action links',async()=>{const html=await help();for(const link of ['/social/follow','/auth/recover','/auth/google','/auth/facebook'])assert.ok(!html.includes('href="'+link+'"'));});
+test('Vinted brand icon appears in public website and Help',async()=>{for(const html of [await publicHome(),await help()])assert.ok(html.includes('aria-label="Vinted logo"'));});
 test('public pages and Hetzner setup use the canonical repository and contribution links',async()=>{
- for(const path of ['../site/index.html','../site/help.html','../web/help.html','../web/home.html','../deploy/hetzner/cloud-init.yaml']){const html=await readFile(new URL(path,import.meta.url),'utf8');assert.doesNotMatch(html,/jesty(?:\\/|%2F|\\.github\\.io\\/)VintedWatch/i)}
- const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.match(landing,/id="contribute"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera"/);assert.match(landing,/href="https:\\/\\/github\\.com\\/jesty\\/ownsfera\\/issues"/);
- const login=await home();assert.match(login,/href="https:\\/\\/ownsfera\\.com\\/"/);
+ for(const path of ['../site/index.html','../site/help.html','../web/help.html','../web/home.html','../deploy/hetzner/cloud-init.yaml']){const html=await readFile(new URL(path,import.meta.url),'utf8');assert.doesNotMatch(html,new RegExp('jesty(?:/|%2F|[.]github[.]io/)VintedWatch','i'))}
+ const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.ok(landing.includes('id="contribute"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera/issues"'));
+ const login=await home();assert.ok(login.includes('href="https://ownsfera.com/"'));
 });

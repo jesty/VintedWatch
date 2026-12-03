@@ -203,3 +203,5 @@ export async function verifyAuthentication(req:IncomingMessage,res:ServerRespons
  try{await persist()}catch(error){key.counter=previousCounter;throw error}
  return {id:key.userId,name:key.userName,provider:'passkey',credentialId:key.id,profileScope:key.profileScope};
 }
+
+export async function deleteDemoPasskeys(id:string){const keys=await load();stored=keys.filter(k=>k.userId!==id);await persist()}

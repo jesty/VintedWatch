@@ -1,3 +1,4 @@
+import {DEMO,demoActive,requireDemoActive} from './demo.js';
 import webpush from 'web-push';
 import {createHash} from 'node:crypto';
 import {database,getRecord,putRecord,recordIds,storageReady} from './sqlite-store.js';
@@ -17,7 +18,7 @@ function keys(){let k=getRecord<{publicKey:string;privateKey:string}>('settings'
 export function enableNewPushSource(owner:string,key:string){if(!storageReady())return;const p=pref(owner);p.sources[key]=[];putRecord('push-preferences',owner,p)}
 export function pushSettings(owner:string){const p=pref(owner);return {publicKey:keys().publicKey,sources:Object.keys(p.sources),comments:p.comments,reactions:p.reactions}}
 export function setPushPreference(owner:string,input:{key?:unknown;enabled?:unknown;comments?:unknown;reactions?:unknown},allowed:Set<string>){
- const p=pref(owner);
+ requireDemoActive(owner);const p=pref(owner);
  if(typeof input.key==='string'){if(!allowed.has(input.key)||typeof input.enabled!=='boolean')throw Error('Invalid source');if(input.enabled){if(!Object.hasOwn(p.sources,input.key))p.sources[input.key]=[]}else delete p.sources[input.key]}
  else {if(typeof input.comments!=='boolean'||typeof input.reactions!=='boolean')throw Error('Invalid preferences');p.comments=input.comments;p.reactions=input.reactions}
  putRecord('push-preferences',owner,p);return pushSettings(owner)
@@ -29,9 +30,9 @@ export function validatePushSubscription(value:unknown):Subscription{
  if(!s.keys||typeof s.keys.p256dh!=='string'||typeof s.keys.auth!=='string'||!/^[A-Za-z0-9_-]+$/.test(s.keys.p256dh)||!/^[A-Za-z0-9_-]+$/.test(s.keys.auth)||Buffer.from(s.keys.p256dh,'base64url').length!==65||Buffer.from(s.keys.auth,'base64url').length!==16)throw Error('Invalid push keys');
  return {endpoint:u.href,keys:{p256dh:s.keys.p256dh,auth:s.keys.auth}}
 }
-export function subscribePush(owner:string,principal:Identity,value:unknown){if(!principal.sessionId)throw Error('Authenticated device required');const sub=validatePushSubscription(value),key=hash(sub.endpoint);const old=device(key);putRecord('push-device',key,{owner,principal:principal.id,session:principal.sessionId,scope:principal.profileScope,sub,since:old?.owner===owner&&old.session===principal.sessionId?old.since:new Date().toISOString()} satisfies Device);return {ok:true}}
+export function subscribePush(owner:string,principal:Identity,value:unknown){requireDemoActive(owner);if(!principal.sessionId)throw Error('Authenticated device required');const sub=validatePushSubscription(value),key=hash(sub.endpoint);const old=device(key);if(DEMO&&!old&&recordIds('push-device').filter(k=>device(k)?.owner===owner).length>=3)throw Error('Demo push device limit reached');putRecord('push-device',key,{owner,principal:principal.id,session:principal.sessionId,scope:principal.profileScope,sub,since:old?.owner===owner&&old.session===principal.sessionId?old.since:new Date().toISOString()} satisfies Device);return {ok:true}}
 export function unsubscribePush(principal:Identity,endpoint:unknown){if(typeof endpoint!=='string')throw Error('Invalid endpoint');const key=hash(endpoint),old=device(key);if(old&&old.principal===principal.id&&old.session===principal.sessionId)remove(key);return {ok:true}}
-function valid(d:Device){return pushSessionValid(d.principal,d.session)&&profileAllowed(d.principal,d.owner,d.scope)}
+function valid(d:Device){return demoActive(d.owner)&&pushSessionValid(d.principal,d.session)&&profileAllowed(d.principal,d.owner,d.scope)}
 async function deliver(d:Device,key:string,body:string,path='/social'){
  if(!valid(d)){remove(key);return {ok:false,reason:'inactive'} as const}
  const u=new URL(path,'https://local.invalid');if(d.owner!==d.principal)u.searchParams.set('profile',d.owner);
@@ -58,12 +59,12 @@ export async function pollPush(loadFeeds:(owner:string,enabled:Set<string>)=>Pro
     const p=pref(owner),enabled=new Set(Object.keys(p.sources));
     if(enabled.size){
      const feeds=await loadFeeds(owner,enabled);
-     for(const f of feeds){if(f.error||!Object.hasOwn(p.sources,f.key))continue;const current=pref(owner);if(!Object.hasOwn(current.sources,f.key))continue;const old=current.sources[f.key],initialized=old.includes(':initialized:');const known=new Set(old);const fresh=[...new Set(f.ids)].filter(id=>!known.has(id));current.sources[f.key]=[':initialized:',...new Set([...f.ids,...old.filter(x=>x!==':initialized:')])].slice(0,2001);putRecord('push-preferences',owner,current);if(initialized&&fresh.length)for(const {d,key} of devices)await deliver(d,key,f.name+' · '+fresh.length+(f.key.startsWith('watch:')?' new results':' new updates'))}
+     for(const f of feeds){if(!demoActive(owner)||f.error||!Object.hasOwn(p.sources,f.key))continue;const current=pref(owner);if(!Object.hasOwn(current.sources,f.key))continue;const old=current.sources[f.key],initialized=old.includes(':initialized:');const known=new Set(old);const fresh=[...new Set(f.ids)].filter(id=>!known.has(id));current.sources[f.key]=[':initialized:',...new Set([...f.ids,...old.filter(x=>x!==':initialized:')])].slice(0,2001);putRecord('push-preferences',owner,current);if(initialized&&fresh.length)for(const {d,key} of devices)await deliver(d,key,f.name+' · '+fresh.length+(f.key.startsWith('watch:')?' new results':' new updates'))}
     }
     for(const {d,key} of devices){
      const marker=getRecord<{at:string;ids:string[]}>('push-cursor',key)||{at:d.since,ids:[]};
      const rows=database().prepare('SELECT id,kind,post,created FROM interaction_notifications WHERE owner=? AND created>=? ORDER BY created,id LIMIT 200').all(owner,marker.at);
-     for(const row of rows){const at=String(row.created),id=String(row.id);if(at===marker.at&&marker.ids.includes(id))continue;if(at!==marker.at){marker.at=at;marker.ids=[]}marker.ids.push(id);putRecord('push-cursor',key,marker);const current=pref(owner);if((row.kind==='comment'&&current.comments||row.kind==='reaction'&&current.reactions)&&!urlBlocked(owner,row.post))await deliver(d,key,row.kind==='comment'?'New comment on your publication':'New reaction to your publication','/social/notifications')}
+     for(const row of rows){if(!valid(d))break;const at=String(row.created),id=String(row.id);if(at===marker.at&&marker.ids.includes(id))continue;if(at!==marker.at){marker.at=at;marker.ids=[]}marker.ids.push(id);putRecord('push-cursor',key,marker);const current=pref(owner);if((row.kind==='comment'&&current.comments||row.kind==='reaction'&&current.reactions)&&!urlBlocked(owner,row.post))await deliver(d,key,row.kind==='comment'?'New comment on your publication':'New reaction to your publication','/social/notifications')}
     }
    }catch(e){console.warn('Push refresh failed',e instanceof Error?e.name:'unknown')}
   }

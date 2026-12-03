@@ -235,3 +235,7 @@ The official brand is `ownsfera` and the public GitHub Pages site is https://own
 ## Public demo landing (2026-12-03)
 
 The public website's Try live demo buttons navigate to `#live-demo`, a white section before the lavender self-hosting section, with a 60-minute temporary account explanation, limitations, and an explicit link to https://demo.ownsfera.com. Keep the public site's alternating section backgrounds and five-language catalogue. Demo remains separately deployed; this static website update does not merge its application branch.
+
+## Demo system sources
+
+On `feature/demo-mode`, the five preset news/YouTube feeds use the existing shared RSS cache and persist the last successful nonempty result in SQLite (`demo-system-feed`, keyed by URL). The web process refreshes them at startup and checks freshness every minute, using the existing five-minute success TTL and one-minute failure retry. The scraper worker includes the two canonical preset Vinted URLs in its active set even with no demo accounts. Account expiry removes personal subscriptions, not system feed snapshots or shared Vinted results. Individual users may unfollow any preset without affecting others. All behavior is gated by `DEMO_MODE=true`. Initial cold start still depends on successful external fetches; external outages may leave cached results stale.

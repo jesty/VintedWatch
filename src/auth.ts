@@ -1,9 +1,10 @@
+import {DEMO,demoActive,demoExpiry} from './demo.js';
 import {createHmac, randomBytes, timingSafeEqual, createHash} from 'node:crypto';
 import type {IncomingMessage, ServerResponse} from 'node:http';
 import {OAuth2Client} from 'google-auth-library';
 import {newSession,activeSession,legacySession,revokeCurrentSession} from './device-sessions.js';
 
-export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'; credentialId?:string;sessionId?:string;profileScope?:string[]};
+export type Identity = {id:string; name:string; provider:'google'|'facebook'|'passkey'|'local'|'anonymous'; credentialId?:string;sessionId?:string;profileScope?:string[]};
 export const LOCAL_USER_ID='u_'+createHash('sha256').update('vinted-watch:single-user-local').digest('hex').slice(0,40);
 export function guestMode(){return !publicUrl&&!secret&&!Object.values(providers).some(x=>x.clientId&&x.secret)}
 export function localIdentity():Identity{return {id:LOCAL_USER_ID,name:'Local user',provider:'local'}}
@@ -14,7 +15,7 @@ const cookieName=secure?'__Host-vw_session':'vw_session';
 const stateName=secure?'__Host-vw_oauth':'vw_oauth';
 const providers={google:{clientId:process.env.GOOGLE_CLIENT_ID||'',secret:process.env.GOOGLE_CLIENT_SECRET||''},facebook:{clientId:process.env.FACEBOOK_APP_ID||'',secret:process.env.FACEBOOK_APP_SECRET||''}};
 export function ensureAuthConfig() {
- if(guestMode())return;
+ if(guestMode()){if(DEMO)throw Error('Demo requires PUBLIC_URL and SESSION_SECRET');return;}
  if(!publicUrl || !/^https?:\/\//.test(publicUrl))throw Error('Set PUBLIC_URL, e.g. https://watch.example.com');
  if(!secure && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(publicUrl))throw Error('PUBLIC_URL must use HTTPS outside localhost');
  if(secret.length<32)throw Error('Set SESSION_SECRET to a random secret of at least 32 characters');
@@ -29,7 +30,8 @@ function expire(res:ServerResponse,name:string){const parts=[`${name}=`,'Path=/'
 export function session(req:IncomingMessage,res?:ServerResponse):Identity|null{
  const token=cookies(req)[cookieName];
  const decoded=decode<Identity&{exp:number;sid?:string}>(token);
- if(!decoded||decoded.exp<Date.now()||!['google','facebook','passkey'].includes(decoded.provider)||!/^u_[a-f0-9]{40}$/.test(decoded.id))return null;
+ if(!decoded||decoded.exp<Date.now()||!['google','facebook','passkey',...(DEMO?['anonymous']:[])].includes(decoded.provider)||!/^u_[a-f0-9]{40}$/.test(decoded.id))return null;
+ if(!demoActive(decoded.id))return null;
  const record=decoded.sid?activeSession(decoded.id,decoded.sid):token&&res?legacySession(decoded.id,token,decoded.provider,req,decoded.exp,decoded.credentialId):null;
  if(!record)return null; // A revoked session must never be recreated.
  if(!decoded.sid&&res)setCookie(res,cookieName,encode({...decoded,sid:record.id}),Math.max(1,Math.floor((decoded.exp-Date.now())/1000)));
@@ -47,10 +49,11 @@ export function logout(res:ServerResponse,req?:IncomingMessage){
 }
 /** An already-verified WebAuthn credential signs in to its original account. */
 export function passkeySignIn(res:ServerResponse,identity:Identity,req:IncomingMessage){
- if(identity.provider!=='passkey'||!/^u_[a-f0-9]{40}$/.test(identity.id))throw Error('Invalid passkey identity');
- const exp=Date.now()+30*86400_000;
+ if((identity.provider!=='passkey'&&!(DEMO&&identity.provider==='anonymous'))||!/^u_[a-f0-9]{40}$/.test(identity.id))throw Error('Invalid passkey identity');
+ const exp=DEMO?demoExpiry(identity.id):Date.now()+30*86400_000;
+ if(exp<=Date.now())throw Error('Demo account expired');
  const record=newSession(identity.id,identity.provider,req,exp,identity.credentialId);
- setCookie(res,cookieName,encode({...identity,sid:record.id,exp}),30*86400);
+ setCookie(res,cookieName,encode({...identity,sid:record.id,exp}),Math.max(1,Math.floor((exp-Date.now())/1000)));
 }
 export function oauthStart(provider:'google'|'facebook',res:ServerResponse):string{
  const p=providers[provider];if(!p.clientId||!p.secret)throw Error(`${provider} login is not configured`);
