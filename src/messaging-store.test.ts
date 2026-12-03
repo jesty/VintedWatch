@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {randomUUID} from 'node:crypto';
+test('local and federated DM storage isolates profiles, persists queue, deduplicates and requires request acceptance',async()=>{
+ const root=await mkdtemp(join(tmpdir(),'ownsfera-dm-'));process.env.WATCH_DATA_DIR=root;process.env.PUBLIC_URL='https://local.example';
+ const {openStorage,closeStorage}=await import('./sqlite-store.js');
+ const {initializeFamilies}=await import('./family-store.js');
+ const {profileUrl}=await import('./profile-federation.js');
+ const s=await import('./messaging-store.js');
+ const alice='u_'+'a'.repeat(40),bob='u_'+'b'.repeat(40),other='u_'+'c'.repeat(40);
+ try{await openStorage(root);initializeFamilies([alice,bob,other]);s.initMessaging();
+ const a=profileUrl(alice,process.env.PUBLIC_URL!),b=profileUrl(bob,process.env.PUBLIC_URL!),r=profileUrl(other,'https://remote.example');
+ const id=randomUUID();assert.equal(s.sendMessage(alice,b,'Hello','Alice',id).status,'delivered');assert.equal(s.sendMessage(alice,b,'Hello','Alice',id).id,id);
+ assert.equal(s.history(other,a).length,0);assert.equal(s.history(bob,a).length,1);assert.equal(s.messageUnread(bob),1);assert.equal(s.thread(bob,a)?.state,'request');assert.throws(()=>s.sendMessage(bob,a,'Reply','Bob'));
+ s.threadAction(bob,a,'accept');s.markThreadRead(bob,a,[id]);assert.equal(s.messageUnread(bob),0);assert.equal(s.history(alice,b)[0].status,'read');
+ const remote={id:randomUUID(),sender:r,recipient:b,name:'Remote',text:'Hello remote',created:Date.now(),operation:'message' as const};const nonce=randomUUID();
+ s.receiveMessage(bob,remote,'https://remote.example',nonce,Date.now());assert.throws(()=>s.receiveMessage(bob,remote,'https://remote.example',nonce,Date.now()));
+ s.receiveMessage(bob,remote,'https://remote.example',randomUUID(),Date.now());assert.equal(s.history(bob,r).length,1);
+ assert.throws(()=>s.receiveMessage(bob,{...remote,text:'Changed'},'https://remote.example',randomUUID(),Date.now()));
+ s.threadAction(bob,r,'block');assert.throws(()=>s.receiveMessage(bob,{...remote,id:randomUUID()},'https://remote.example',randomUUID(),Date.now()));
+ const outgoing=s.sendMessage(alice,r,'Remote message','Alice');assert.equal(outgoing.status,'queued');closeStorage();await openStorage(root);assert.equal(s.dueMessages().find(j=>j.id===outgoing.id)?.payload.text,'Remote message');assert.equal(s.history(alice,r).length,1);
+ }finally{closeStorage();await rm(root,{recursive:true,force:true})}
+});
