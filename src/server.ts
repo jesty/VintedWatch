@@ -1,3 +1,10 @@
+import {DEMO_MAX_SEARCHES,allowDemoRegistration,requireDemoActive} from './demo.js';
+import {purgeDemoSocial} from './social.js';
+import {purgeDemoMedia} from './social-media.js';
+import {purgeDemoShares} from './share-upload.js';
+import {purgeDemoBlacklist} from './family-store.js';
+import {purgeDemoTimeline} from './timeline-pages.js';
+import {isIP as demoIsIP} from 'node:net';
 import {DEMO_SEARCHES} from './demo-presets.js';
 import {seedDemoSocial} from './social.js';
 import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoCapacity,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
@@ -59,9 +66,9 @@ let scanCurrentStartedAt=0;
 let scanRegularUrls:string[]=[];
 let scanProcessed=new Set<string>();
 let averageFetchMs=30_000;
-const knownUsers=async()=>{for(const id of await listUserIds())if(!users.has(id))users.set(id,await loadUser(id))};
+const knownUsers=async()=>{for(const id of await listUserIds())if(demoActive(id)&&!users.has(id))users.set(id,await loadUser(id))};
 function saveSharedOrdered(){const snap=structuredClone(shared);persistQueue=persistQueue.catch(()=>{}).then(()=>saveShared(snap));return persistQueue}
-async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>saveUser(id,snap));await pendingUserSave}
+async function saveUserOrdered(id:string){const snap=structuredClone(users.get(id)!);pendingUserSave=pendingUserSave.catch(()=>{}).then(()=>{requireDemoActive(id);return saveUser(id,snap)});await pendingUserSave}
 async function seedDemoAccount(identity:Identity){
  await seedDemoSocial(identity);
  const user=await loadUser(identity.id);
@@ -157,6 +164,8 @@ async function main(){ensureAuthConfig();
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
   if(DEMO){
+   if(req.method==='POST'&&(url.pathname==='/api/demo/anonymous'||url.pathname==='/api/passkeys/signup/verify')){const forwarded=String(req.headers['x-forwarded-for']||'').split(',').at(-1)?.trim()||'';const ip=process.env.TRUST_SINGLE_PROXY==='1'&&demoIsIP(forwarded)?forwarded:req.socket.remoteAddress||'unknown';if(!correctOrigin(req)||!allowDemoRegistration(ip)){json(res,429,{error:'Demo registration rate limit reached'});return}}
+   if(req.method!=='GET'&&/^\/social\/u\//.test(url.pathname)){json(res,403,{error:'Public interaction unavailable in demo mode'});return}
    if(/^\/(api\/(family|devices|admin)(?:\/|$)|devices\/add|social\/(family|devices|settings\/(advertising|system|health)))(?:\/|$)/.test(url.pathname)||url.pathname==='/api/social/adsense-settings'||/^\/api\/passkeys\/(register|confirm)(?:\/|$)/.test(url.pathname)){json(res,403,{error:'Unavailable in demo mode'});return}
    if(req.method==='POST'&&url.pathname==='/api/demo/anonymous'){
     if(!correctOrigin(req)||!authRequestAllowed(req,url.pathname)){json(res,403,{error:'Demo registration not allowed'});return}
@@ -322,7 +331,7 @@ async function main(){ensureAuthConfig();
    const asset=await publicFile(url.pathname);
    if(!asset){json(res,404,{error:'Profile not found'});return}
    const etag='"'+createHash('sha256').update(asset.content).digest('hex')+'"';
-   if(req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':'public, max-age=60, stale-while-revalidate=300'});res.end();return}
+   if(req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':DEMO?'no-store':'public, max-age=60, stale-while-revalidate=300'});res.end();return}
    res.writeHead(200,{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'public, max-age=60, stale-while-revalidate=300',ETag:etag,'X-Content-Type-Options':'nosniff'});
    if(['application/rss+xml','application/atom+xml','application/feed+json'].includes(asset.type)){const target=/^\/social\/u\/([a-f0-9]{40})/.exec(url.pathname);if(target)res.once('finish',()=>recordFeedRead('u_'+target[1]))}
    res.end(asset.content);return;
@@ -520,7 +529,7 @@ async function main(){ensureAuthConfig();
   if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/logout'){logout(res,req);json(res,200,{ok:true});return}
   if(req.method==='POST'&&url.pathname==='/api/watches'){
-   if(user.subscriptions.length>=100||!actionLimits.allow('new-search:'+id,10,3600000)){json(res,429,{error:'Search limit reached'});return}
+   if(user.subscriptions.length>=(DEMO?DEMO_MAX_SEARCHES:100)||!actionLimits.allow('new-search:'+id,10,3600000)){json(res,429,{error:'Search limit reached'});return}
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(urlBlocked(id,input.url,normalized,key)){json(res,403,{error:'URL blocked by blacklist'});return}
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
@@ -542,7 +551,7 @@ async function main(){ensureAuthConfig();
  });
  server.requestTimeout=30000;server.headersTimeout=10000;
  let demoCleaning=false;
- const cleanupDemo=async()=>{if(!DEMO||demoCleaning)return;demoCleaning=true;try{for(const id of expiredDemoIds()){users.delete(id);deleteDemoRecords(id);await deleteDemoPasskeys(id);deleteDemoSessions(id);await removeDemoFolder(userFolder(id),{recursive:true,force:true});finishDemoCleanup(id)}}finally{demoCleaning=false}};
+ const cleanupDemo=async()=>{if(!DEMO||demoCleaning)return;demoCleaning=true;try{for(const id of expiredDemoIds()){await pendingUserSave.catch(()=>{});users.delete(id);notices.delete(id);purgeDemoShares(id);await purgeDemoSocial(id);await purgeDemoMedia(id);purgeDemoTimeline(id);purgeDemoBlacklist(id);deleteDemoRecords(id);await deleteDemoPasskeys(id);deleteDemoSessions(id);await removeDemoFolder(userFolder(id),{recursive:true,force:true});finishDemoCleanup(id)}}finally{demoCleaning=false}};
  if(DEMO){await cleanupDemo();setInterval(()=>void cleanupDemo().catch(console.error),15000).unref()}
  server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref();if(!GUEST)setInterval(()=>void pollPush(async(owner,enabled)=>{const account=await loadUser(owner);const watches=userWatches(account,shared).filter(w=>enabled.has('watch:'+w.id)&&!urlBlocked(owner,w.url));return [...await pushSourceFeeds(owner,enabled),...watches.map(w=>({key:'watch:'+w.id,name:w.name,ids:w.latest.filter(i=>!urlBlocked(owner,i.url,i.imageUrl)).map(i=>i.id),error:!w.initialized?'Pending first scan':undefined}))]}).catch(console.error),60000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));

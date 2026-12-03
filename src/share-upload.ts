@@ -1,3 +1,4 @@
+import {requireDemoActive} from './demo.js';
 /** Bounded one-time handoff of Android PWA shared files to the authenticated post editor. */
 import type {IncomingMessage} from 'node:http';
 import {randomUUID} from 'node:crypto';
@@ -47,7 +48,7 @@ export async function parseAndroidShare(req:IncomingMessage):Promise<{params:URL
  return {params,file:{bytes:Buffer.from(await file.arrayBuffer()),name:file.name.slice(0,180)||'shared-file',type}};
 }
 export function stashSharedFile(owner:string,file:{bytes:Buffer;name:string;type:string}):string{
- cleanup();
+ requireDemoActive(owner);cleanup();
  const id=randomUUID();
  const path=join(staging,id);writeFileSync(path,file.bytes,{mode:0o600,flag:'wx'});
  pending.set(id,{path,name:file.name,type:file.type,owner,created:Date.now()});cleanup();
@@ -60,3 +61,5 @@ export function takeSharedFile(owner:string,id:string):Pending|null{
  if(!file||file.owner!==owner)return null;
  try{return {...file,bytes:readFileSync(file.path)}}finally{remove(id)}
 }
+
+export function purgeDemoShares(owner:string){for(const [key,value] of pending)if(value.owner===owner)remove(key)}

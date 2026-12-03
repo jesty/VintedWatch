@@ -1,4 +1,4 @@
-import {DEMO} from './demo.js';
+import {DEMO,demoActive,requireDemoActive} from './demo.js';
 import {validateBlacklist,blockedUrl} from './url-blacklist.js';
 import {ageAt,validateBirthDate} from './age-rating.js';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -28,7 +28,7 @@ export function initializeFamilies(existing:string[]){
 export function isPrimaryAccount(principal:string){return !load().profiles.some(p=>p.id===principal)}
 export function signupAllowed(){if(DEMO)return true;const s=load();return !s.instanceAdmin&&!s.principals.length}
 export function claimFirstAccount(principal:string){if(DEMO)return;const s=load();if(!signupAllowed())throw Error('Registration requires administrator approval');save({...s,...bootstrap(s,principal)})}
-export function profileAllowed(principal:string,profile:string,scope?:string[]){return canAccessProfile(load(),principal,profile)&&(!scope||scope.includes(profile))}
+export function profileAllowed(principal:string,profile:string,scope?:string[]){if(DEMO)return principal===profile&&demoActive(principal);return canAccessProfile(load(),principal,profile)&&(!scope||scope.includes(profile))}
 export function allowedProfileScope(principal:string,value:unknown):string[]|undefined{if(value===undefined)return undefined;if(!Array.isArray(value)||!value.length||value.length>100||value.some(x=>typeof x!=='string'||!profileAllowed(principal,x)))throw Error('Invalid profile scope');return [...new Set(value as string[])].sort()}
 export function defaultProfile(principal:string,scope?:string[]){const chosen=scope?scope.find(p=>profileAllowed(principal,p,scope)):principal;if(!chosen)throw Error('No authorized profile');return chosen}
 export function profileName(principal:string,profile:string,fallback:string){return load().profiles.find(p=>p.id===profile&&p.principalId===principal)?.name||fallback}
@@ -63,4 +63,6 @@ export function blacklistFor(id:string){return load().blacklists?.[id]||[]}
 export function urlBlocked(id:string,...urls:unknown[]){return blockedUrl(blacklistFor(id),...urls)}
 export function managedMinors(actor:string){const s=load();if(actor!==s.instanceAdmin||profileAge(actor)<18)return [];const family=s.families.find(f=>f.members.some(m=>m.principalId===actor&&m.role==='admin'));const members=family?.members.filter(m=>m.principalId!==actor&&profileAge(m.principalId)<18)||[];return members.map(m=>({id:m.principalId,name:s.names[m.principalId]||'Family member'}))}
 export function canManageBlacklist(actor:string,target:string){const s=load();return profileAge(target)>=18&&profileAllowed(actor,target)||actor===s.instanceAdmin&&profileAge(actor)>=18&&s.profiles.some(p=>p.principalId===actor&&p.id===target)||managedMinors(actor).some(p=>p.id===target)}
-export function setBlacklist(actor:string,target:string,value:unknown){if(!canManageBlacklist(actor,target))throw Error('Blacklist management not authorized');const s=load(),rules=validateBlacklist(value);save({...s,blacklists:{...s.blacklists,[target]:rules}});return rules}
+export function setBlacklist(actor:string,target:string,value:unknown){requireDemoActive(target);if(!canManageBlacklist(actor,target))throw Error('Blacklist management not authorized');const s=load(),rules=validateBlacklist(value);save({...s,blacklists:{...s.blacklists,[target]:rules}});return rules}
+
+export function purgeDemoBlacklist(id:string){const s=load();if(s.blacklists&&Object.hasOwn(s.blacklists,id)){const blacklists={...s.blacklists};delete blacklists[id];save({...s,blacklists})}}
