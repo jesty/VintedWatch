@@ -1,4 +1,4 @@
-import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush,testPush} from './web-push.js';
+import {enableNewPushSource,pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush,testPush} from './web-push.js';
 import {pushSourceFeeds,pushSourceKeys} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
@@ -497,7 +497,7 @@ async function main(){ensureAuthConfig();
    const input=await body(req);if(typeof input.url!=='string')throw Error('Enter a Vinted search URL');const normalized=normalizeSearchUrl(input.url);const key=canonicalSearchUrl(normalized);
    if(urlBlocked(id,input.url,normalized,key)){json(res,403,{error:'URL blocked by blacklist'});return}
    if(user.subscriptions.some(s=>canonicalSearchUrl(s.url)===key)){json(res,409,{error:'Search already saved'});return}
-   const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);
+   const subscription={id:randomUUID(),url:normalized,name:queryLabel(normalized)};user.subscriptions.push(subscription);await saveUserOrdered(id);if(!GUEST)enableNewPushSource(id,'watch:'+subscription.id);
    const alreadyKnown=shared.watches.some(w=>w.url===key);
    ensureWatch({id:randomUUID(),url:key,name:queryLabel(key),initialized:false,latest:[],seenIds:[]});shared=await loadShared();
    json(res,201,{watch:subscription});if(!alreadyKnown){priorityScans.add(key);queueNewSearch()}return;
