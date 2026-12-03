@@ -1,6 +1,6 @@
 import {DEMO,DEMO_MAX_SOURCES,DEMO_MAX_POSTS,demoActive,requireDemoActive} from './demo.js';
 import {rm as removeDemoSocialFolder} from 'node:fs/promises';
-import {DEMO_FEEDS} from './demo-presets.js';
+import {DEMO_FEEDS,isDemoSystemFeed} from './demo-presets.js';
 import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {peerTubeChannelFeed,peerTubeFeed,peerTubeEmbed} from './peertube.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
@@ -164,14 +164,18 @@ export function parseFeed(xml:string,feedUrl=''):Item[]{
   return {externalUrl:commentsUrl?validMedia(val(v['secondwatch:sharedLink']))||undefined:undefined,reactionsUrl,embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
+function cachedExternalFeed(url:string){const cached=rssCache.get(url);if(cached)return cached;if(DEMO&&storageReady()&&isDemoSystemFeed(url)){const saved=getRecord<FetchResult>('demo-system-feed',url);if(saved){rssCache.set(url,saved);return saved}}return undefined}
 async function externalItems(source:Source,background=true):Promise<FetchResult>{
- const cached=rssCache.get(source.url);
+ const cached=cachedExternalFeed(source.url);
  if(cached&&cached.expires>Date.now())return cached;
  const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
  const work=(async()=>{
   try{
    const xml=await readHttp(source.url);const items=parseFeed(xml,source.url);
-   const data={checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);return data;
+   if(DEMO&&isDemoSystemFeed(source.url)&&!items.length&&cached?.items.length)throw Error('Feed temporarily returned no items');
+   const data={checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);
+   if(DEMO&&storageReady()&&isDemoSystemFeed(source.url)&&items.length)putRecord('demo-system-feed',source.url,data);
+   return data;
   }catch(error){
    const data={checkedAt:new Date().toISOString(),expires:Date.now()+60_000,items:cached?.items||[],error:error instanceof Error?error.message:'RSS unavailable'};
    rssCache.set(source.url,data);return data;
@@ -903,3 +907,6 @@ export async function pushSourceKeys(owner:string){return (await load(owner)).so
 export async function seedDemoSocial(identity:Identity){if(hasSocial(identity.id))return;const user=blank(identity);user.sources=DEMO_FEEDS.map(f=>({...f,customName:true,bio:'',handle:'',type:'rss'}));await save(identity.id,user,false)}
 
 export async function purgeDemoSocial(id:string){await queues.get(id)?.catch(()=>{});syncEdges(id,new Set());for(const follower of followers.get(id)||[]){following.get(follower)?.delete(id)}followers.delete(id);adProfiles.delete(id);reads.delete(id);for(const set of expiration.values())set.delete(id);dirty=true;const saved=getRecord<Record<string,unknown>>('settings','feed-reads');if(saved&&Object.hasOwn(saved,id)){delete saved[id];putRecord('settings','feed-reads',saved)}await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
+
+let warmingDemoFeeds=false;
+export async function refreshDemoSystemFeeds(){if(!DEMO||warmingDemoFeeds)return;warmingDemoFeeds=true;try{await Promise.allSettled(DEMO_FEEDS.map(f=>externalItems({...f,customName:true,bio:'',handle:'',type:'rss'},false)))}finally{warmingDemoFeeds=false}}

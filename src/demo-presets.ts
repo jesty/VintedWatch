@@ -1,3 +1,4 @@
+import {canonicalSearchUrl} from './urls.js';
 export const DEMO_FEEDS=[
  {slug:'demo-nyt',name:'The New York Times',url:'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml'},
  {slug:'demo-wsj',name:'The Wall Street Journal',url:'https://feeds.content.dowjones.io/public/rss/RSSWorldNews'},
@@ -9,3 +10,6 @@ export const DEMO_SEARCHES=[
  {name:'Open source books',url:'https://www.vinted.it/catalog?search_text=open%20source%20books&search_id=7031287076&catalog[]=2312&page=1&time=1796288076'},
  {name:'Pikachu',url:'https://www.vinted.it/catalog?search_text=pikachu&search_id=7031301352&page=1&time=1796288112&search_by_image_id=&catalog[]=4874'}
 ] as const;
+
+export function demoSystemSearchUrls(enabled=process.env.DEMO_MODE==='true'){return enabled?DEMO_SEARCHES.map(s=>canonicalSearchUrl(s.url)):[]}
+export function isDemoSystemFeed(url:string){return DEMO_FEEDS.some(f=>f.url===url)}
