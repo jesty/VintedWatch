@@ -481,6 +481,7 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
  .sw-minimal-top .sw-hero-brand span{min-width:0;white-space:nowrap}
 }
 @media(max-width:360px){.sw-minimal-top .bar{padding-right:25px;padding-left:12px}.sw-minimal-top .sw-hero-brand{font-size:clamp(28px,10vw,36px)}}
+#tutorials[data-offscreen="true"] *{animation-play-state:paused!important}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
@@ -629,7 +630,7 @@ const demos=[document.getElementById('feedDemo'),document.getElementById('story'
 const playing=['feed-demo-playing','story-playing','publish-demo-playing'];
 const progress=[demos[0].querySelector('.feed-demo-progress>span'),demos[1].querySelector('.story-progress span'),demos[2].querySelector('.publish-progress span')];
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let active=0,paused=false,feedbackTimer;
+let active=0,paused=false,feedbackTimer,visible=false,started=false;
 const stages=demos.map(demo=>demo.querySelector('.feed-demo-stage,.story-stage,.publish-demo-stage'));
 const feedback=stages.map(stage=>{const el=document.createElement('span');el.className='demo-play-feedback';el.setAttribute('aria-hidden','true');stage.append(el);return el});
 function playbackLabel(){return paused?'Play demonstration':'Pause demonstration'}
@@ -646,15 +647,16 @@ function togglePlayback(index){
 stages.forEach((stage,index)=>{stage.classList.add('demo-stage-toggle');stage.setAttribute('role','button');stage.tabIndex=0;stage.addEventListener('click',()=>togglePlayback(index));stage.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();togglePlayback(index)}})});
 function showDemo(index){
  resetPlayback();
+ started=false;
  active=(index+slides.length)%slides.length;
  demos.forEach((demo,i)=>demo.classList.remove(playing[i]));
  slides.forEach((slide,i)=>{slide.hidden=i!==active});
  carousel.querySelectorAll('[data-demo-select]').forEach(button=>button.setAttribute('aria-pressed',String(Number(button.dataset.demoSelect)===active)));
  void demos[active].offsetWidth;
- demos[active].classList.add(playing[active]);
+ if(visible&&!document.hidden){demos[active].classList.add(playing[active]);started=true;}
 }
 // CSS animationiteration tracks the actual 16/24/12-second animation, not an independent timer.
-progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&!paused&&!reduced.matches)showDemo(active+1)}));
+progress.forEach((node,index)=>node.addEventListener('animationiteration',()=>{if(index===active&&visible&&!document.hidden&&!paused&&!reduced.matches)showDemo(active+1)}));
 document.querySelectorAll('[data-demo-select]').forEach(button=>button.addEventListener('click',event=>{
  const index=Number(button.dataset.demoSelect);showDemo(index);
  if(button.tagName==='A'){event.preventDefault();history.replaceState(null,'',button.getAttribute('href'));carousel.scrollIntoView({block:'start'});}
@@ -664,6 +666,22 @@ document.getElementById('feedDemoReplay').addEventListener('click',()=>showDemo(
 document.getElementById('publishReplay').addEventListener('click',()=>showDemo(2));
 window.addEventListener('hashchange',()=>{if(location.hash==='#searches')showDemo(1);else if(location.hash==='#publish')showDemo(2);else if(location.hash==='#share-link')showDemo(0)});
 showDemo(location.hash==='#searches'?1:location.hash==='#publish'?2:0);
+function syncDemoVisibility(){
+ const running=visible&&!document.hidden;
+ carousel.dataset.offscreen=String(!running);
+ if(running&&!started){void demos[active].offsetWidth;demos[active].classList.add(playing[active]);started=true;}
+}
+function updateDemoVisibility(next){visible=next;syncDemoVisibility();}
+carousel.dataset.offscreen='true';
+if('IntersectionObserver' in window){
+ const observer=new IntersectionObserver(entries=>{for(const entry of entries)updateDemoVisibility(entry.isIntersecting&&entry.intersectionRatio>=0.15);},{threshold:[0,0.15]});
+ observer.observe(carousel);
+}else{
+ const check=()=>{const rect=carousel.getBoundingClientRect();updateDemoVisibility(Math.min(rect.bottom,innerHeight)-Math.max(rect.top,0)>=Math.min(rect.height*.15,innerHeight*.15));};
+ addEventListener('scroll',check,{passive:true});addEventListener('resize',check);check();
+}
+document.addEventListener('visibilitychange',syncDemoVisibility);
+
 if(['#searches','#publish'].includes(location.hash))requestAnimationFrame(()=>carousel.scrollIntoView({block:'start'}));
 
 
