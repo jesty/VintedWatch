@@ -490,6 +490,13 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
 }
 /* Desktop only: align the original brand to the left, language control to the right. */
 @media(min-width:801px){.sw-minimal-top .sw-hero-brand{order:-1}.sw-minimal-top .nav{margin-left:auto;justify-content:flex-end}}
+/* Mobile: center the brand relative to the viewport, with language control on its own row. */
+@media(max-width:800px){
+ .sw-minimal-top .bar{grid-template-columns:minmax(0,1fr);justify-items:center;gap:12px;padding-inline:24px;padding-block:12px 22px}
+ .sw-minimal-top .nav{justify-self:end;justify-content:flex-end;grid-row:1}
+ .sw-minimal-top .sw-hero-brand{grid-row:2;justify-self:center;width:fit-content;max-width:100%;padding-inline:12px;font-size:clamp(34px,10.5vw,76px)}
+ .sw-minimal-top .sw-hero-brand img{width:clamp(58px,19vw,110px)}
+}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
