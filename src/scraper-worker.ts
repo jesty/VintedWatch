@@ -1,3 +1,5 @@
+import {demoSystemSearchUrls} from './demo-presets.js';
+import {demoActive} from './demo.js';
 import {scanTiming,delayBetween} from './scan-settings.js';
 import {randomUUID} from 'node:crypto';
 import {VintedBrowser} from './scraper.js';
@@ -14,7 +16,7 @@ let stopped=false,scanning=false,currentUrl:string|null=null,nextCheck:string|nu
 const sleep=(ms:number)=>new Promise<void>(r=>setTimeout(r,ms));
 async function fileExists(path:string){const m=/^\/api\/images\/([a-f0-9]{64})$/.exec(path);return !!m&&!!await readCachedImage(m[1])}
 function publish(){if(held)setStatus({scanning,message,nextCheck,currentUrl})}
-async function subscriptions(){const urls=new Set<string>();for(const id of await listUserIds())for(const s of (await loadUser(id)).subscriptions)urls.add(canonicalSearchUrl(s.url));return urls}
+async function subscriptions(){const urls=new Set<string>(demoSystemSearchUrls());for(const id of await listUserIds())if(demoActive(id))for(const s of (await loadUser(id)).subscriptions)urls.add(canonicalSearchUrl(s.url));return urls}
 async function main(){
  await openStorage(ROOT);
  if(metadata('json_import_v1')!=='complete')throw Error('Web storage migration must finish before scraper starts');
