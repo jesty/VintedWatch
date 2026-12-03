@@ -404,14 +404,64 @@ main > #tutorials{margin:0;padding:60px 0}
 .top .nav .sw-github-link{display:inline-flex;align-items:center;justify-content:center;min-width:36px;min-height:36px;color:#211331}
 .top .nav .sw-github-link:hover{color:#7446d9}
 @media(max-width:700px){.top .bar{flex-wrap:wrap;justify-content:center;gap:6px;padding-block:10px}.top .nav{margin-left:0;justify-content:center;flex-wrap:wrap;gap:4px 12px;width:100%}.top .nav a:not(.button){display:inline-flex;align-items:center;min-height:32px;font-size:12px}.top .nav .sw-language-picker{flex-shrink:0}}
+
+/* Geometric hero: original brand in the content, lime algorithm highlight. */
+.top{background:#fff;border-bottom:1px solid #e8def3}
+.top .bar{min-height:58px;justify-content:flex-end}
+.top .nav{gap:clamp(10px,1.5vw,24px);justify-content:flex-end;flex-wrap:wrap}
+.top .nav .sw-github-link{color:#211331}
+.top .nav a:not(.button){color:#211331}
+main > #welcome{background:#fff;padding:0;overflow:hidden}
+.sw-main-claim{max-width:1220px;display:grid;grid-template-columns:minmax(0,1.27fr) minmax(0,.83fr);align-items:center;gap:clamp(22px,4vw,70px);text-align:left;padding-top:clamp(30px,5vh,68px);padding-bottom:clamp(40px,6vh,80px);min-height:calc(100svh - 58px)}
+.sw-hero-copy{min-width:0;position:relative;z-index:2}
+.sw-hero-brand{display:inline-flex;align-items:center;gap:12px;isolation:isolate;position:relative;padding:7px 17px 7px 8px;color:#211331;text-decoration:none;font-size:clamp(32px,4.2vw,58px);letter-spacing:-.07em;font-weight:900;line-height:1.05;margin:0 0 34px}
+.sw-hero-brand::before{content:"";position:absolute;inset:-4px -6px;background:#c9a7fa;transform:rotate(-3deg) skewX(-7deg);z-index:-1}
+.sw-hero-brand img{display:block;width:clamp(42px,5vw,64px);height:auto;flex:none}
+.sw-main-claim h1{font-size:clamp(35px,5vw,72px);line-height:1.08;letter-spacing:-.065em;font-weight:900;color:#191020;margin:0 0 21px;max-width:none;overflow-wrap:anywhere}
+.sw-main-claim h1>span{display:block}
+.sw-main-claim h1>.sw-hero-highlight{position:relative;display:table;isolation:isolate;margin:3px 0}
+.sw-hero-highlight::before{position:absolute;content:"";inset:10% -8px 0 -7px;transform:rotate(-1.8deg) skewX(-7deg);background:#d2fa3b;z-index:-1}
+.sw-main-claim h1>.sw-hero-tagline{font-size:.47em;font-weight:650;letter-spacing:-.035em;color:#51465f;line-height:1.22;margin-top:18px}
+.sw-main-claim .sw-hero-copy>p{margin:0;max-width:490px;color:#51465f;font-size:clamp(15px,1.5vw,20px);line-height:1.5}
+.sw-main-claim .sw-claim-actions{justify-content:flex-start;margin-top:24px}
+.sw-main-claim .sw-claim-actions .button{border-radius:8px;background:#6519d4;border-color:#6519d4}
+.sw-main-claim .sw-claim-actions .button.secondary{color:#211331;background:transparent}
+.sw-main-claim .sw-claim-actions .button:hover{background:#4f12ac;color:#fff}
+.sw-hero-showcase{position:relative;isolation:isolate;display:grid;place-items:center;min-width:0;padding:16px 0}
+.sw-hero-showcase::before,.sw-hero-showcase::after{content:"";position:absolute;z-index:-1;transform:rotate(-8deg) skewX(-8deg);width:100%;height:49%;left:0}
+.sw-hero-showcase::before{background:#d2fa3b;top:14%;left:-4%}
+.sw-hero-showcase::after{background:#c9a7fa;bottom:5%;left:8%}
+.sw-hero-phone{position:relative;width:min(78%,320px);width:min(78%,320px,calc((100svh - 110px)*.4546));min-width:180px;padding:7px;background:#17121e;border:2px solid #50495b;border-radius:32px;transform:rotate(3deg);box-shadow:3px 7px 0 #352b42,13px 22px 33px #24152f33}
+.sw-hero-screen{aspect-ratio:931/2048;border-radius:24px;overflow:hidden;position:relative;background:#181321;container-type:inline-size}
+.sw-hero-poster,.sw-hero-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#181321;display:block}
+.sw-hero-poster[hidden],.sw-hero-video[hidden]{display:none}
+.sw-hero-screen-fallback{height:100%;background:#181321;color:#f5eefb;font-size:4cqw;overflow:hidden}
+.sw-hero-status{display:flex;justify-content:space-between;padding:3cqw 5cqw;font-size:3.5cqw}
+.sw-hero-appbar{background:#7446d9;display:flex;align-items:center;justify-content:space-between;padding:5cqw 4cqw;gap:2cqw}
+.sw-hero-appbar svg{width:7cqw;height:7cqw;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sw-hero-appbar i{height:7cqw;width:1px;background:#ffffff65}
+.sw-hero-stories{display:flex;gap:4cqw;padding:4cqw 3cqw 5cqw;border-bottom:1px solid #50445d;overflow:hidden}
+.sw-hero-stories span{width:21cqw;flex:none;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:3.1cqw;color:#c8bfd1}
+.sw-hero-stories b{display:grid;place-items:center;border:2px solid #a477ee;border-radius:50%;width:18cqw;height:18cqw;margin:0 auto 2cqw;background:#503670;color:white;font-size:6cqw}
+.sw-hero-post{margin:5cqw 3cqw;border:1px solid #54445f;border-radius:5cqw;background:#211a2d;overflow:hidden}
+.sw-hero-post-head{display:flex;align-items:center;gap:3cqw;padding:3cqw;font-weight:750}
+.sw-hero-post-head>b{display:grid;place-items:center;width:10cqw;height:10cqw;border-radius:50%;background:#503670;font-size:4cqw;flex:none}
+.sw-hero-post-head small{display:block;font-weight:400;color:#b9aacb;font-size:3cqw}
+.sw-hero-post-head em{margin-left:auto;background:#503670;padding:1cqw;border-radius:1cqw;font-size:3cqw;font-style:normal}
+.sw-hero-post-art svg{display:block;width:100%;height:auto}
+.sw-hero-post-body{padding:4cqw}
+.sw-hero-post-body strong{font-size:5cqw;line-height:1.25}
+.sw-hero-post-body p{margin:2cqw 0;color:#c8bfd1;font-size:4cqw;line-height:1.3}
+.sw-hero-textlines{display:grid;gap:2cqw;margin:3cqw 0}
+.sw-hero-textlines i{height:1.4cqw;background:#82748f;border-radius:1cqw}
+.sw-hero-textlines i:last-child{width:65%}
+.sw-hero-post-actions{display:flex;justify-content:space-between;color:#c4a4ff;font-size:3.5cqw;align-items:center;margin-top:5cqw}
+@media(max-width:800px){.top .bar{justify-content:center;min-height:0;padding-block:9px}.top .nav{width:100%;margin:0;justify-content:center;gap:4px 12px;flex-wrap:wrap}.top .nav a:not(.button){display:inline-flex;align-items:center;min-height:30px;font-size:12px}.sw-main-claim{grid-template-columns:1fr;gap:20px;min-height:0;padding-top:27px;padding-bottom:38px}.sw-hero-brand{margin-bottom:20px}.sw-main-claim h1{font-size:clamp(30px,8.5vw,52px);margin-bottom:12px;line-height:1.08}.sw-main-claim h1>.sw-hero-tagline{margin-top:12px;font-size:.47em}.sw-main-claim .sw-claim-actions{margin-top:16px;gap:8px}.sw-hero-showcase{padding:8px 0 18px;max-width:400px;width:100%;margin:auto}.sw-hero-phone{width:min(60%,250px);min-width:0;border-radius:27px;padding:5px}.sw-hero-screen{border-radius:20px}}
+@media(max-width:360px){.sw-main-claim h1{font-size:clamp(26px,8.3vw,30px)}.sw-hero-brand{font-size:30px}.sw-main-claim .sw-claim-actions .button{font-size:12px;padding:9px 10px}}
 </style><script src="./i18n.js"></script></head>
-<body><header class="top"><div class="wrap bar"><a class="brand" href="./index.html"><img src="./icon.svg" alt="" width="43" height="43">ownsfera</a><nav class="nav" aria-label="Site navigation"><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#messaging">Messages</a><a href="#self-host">Get started</a><a href="./help.html">Help</a><a href="#contribute">Contribute</a><a class="sw-github-link" href="https://github.com/jesty/ownsfera" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.28-.01-1.04-.02-2.04-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.81 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.17.76.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.63-5.49 5.93.43.37.82 1.1.82 2.22 0 1.6-.01 2.89-.01 3.28 0 .32.22.69.83.57A12 12 0 0 0 24 12C24 5.37 18.63 0 12 0Z"/></svg></a></nav></div></header>
+<body><header class="top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"><a class="sw-github-link" href="https://github.com/jesty/ownsfera" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 24 24" width="23" height="23" fill="currentColor" aria-hidden="true"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58 0-.28-.01-1.04-.02-2.04-3.34.73-4.04-1.42-4.04-1.42-.55-1.39-1.33-1.76-1.33-1.76-1.09-.74.08-.73.08-.73 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.81 1.3 3.49.99.11-.77.42-1.3.76-1.6-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.65 1.65.24 2.87.12 3.17.76.84 1.23 1.91 1.23 3.22 0 4.61-2.81 5.63-5.49 5.93.43.37.82 1.1.82 2.22 0 1.6-.01 2.89-.01 3.28 0 .32.22.69.83.57A12 12 0 0 0 24 12C24 5.37 18.63 0 12 0Z"/></svg></a><a href="#social">Feed</a><a href="#searches" data-demo-select="1">Searches</a><a href="#messaging">Messages</a><a href="#self-host">Get started</a><a href="./help.html">Help</a><a href="#contribute">Contribute</a></nav></div></header>
 <main>
-<section class="section" id="welcome" aria-label="ownsfera introduction"><div class="wrap sw-main-claim">
- <h1>Your interest,<br>Your algorithm,<br>Your data.<br>Everything in a good place.</h1>
- <p>Follow news, creators, podcasts and searches in one personal timeline.</p>
- <div class="sw-claim-actions"><a class="button" href="#live-demo">Try live demo</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div>
-</div></section>
+<section class="section" id="welcome" aria-label="ownsfera introduction"><div class="wrap sw-main-claim"><div class="sw-hero-copy"><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="64" height="64"><span>ownsfera</span></a><h1><span>Your interest,</span><span class="sw-hero-highlight">Your algorithm,</span><span>Your data.</span><span class="sw-hero-tagline">Everything in a good place.</span></h1><p>Follow news, creators, podcasts and searches in one personal timeline.</p><div class="sw-claim-actions"><a class="button" href="#live-demo">Try live demo</a><a class="button secondary" href="#self-host">Deploy your own ↓</a></div></div><div class="sw-hero-showcase"><div class="sw-hero-phone" role="img" aria-label="ownsfera app preview"><div class="sw-hero-screen"><div class="sw-hero-screen-fallback" aria-hidden="true"><div class="sw-hero-status"><span>13:02</span><span>◉ ◇ ▰</span></div><div class="sw-hero-appbar"><svg viewBox="0 0 24 24"><path d="M4 5a15 15 0 0 1 15 15M4 12a8 8 0 0 1 8 8"/><circle cx="4" cy="20" r="1" fill="currentColor"/></svg><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><i></i><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 2-3h4l2 3"/></svg><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg><svg viewBox="0 0 24 24"><path d="m22 3-8 19-4-8-8-4 20-7ZM10 14 22 3"/></svg><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></div><div class="sw-hero-stories"><span><b>IL</b>ilpost.it</span><span><b>R</b>la Repubblica</span><span><b>SN</b>Salernonotizie</span><span><b>SF</b>Feed</span></div><div class="sw-hero-post"><div class="sw-hero-post-head"><b>IL</b><span>ilpost.it<small>02/12/2026</small></span><em>RSS</em></div><div class="sw-hero-post-art"><svg viewBox="0 0 260 155" preserveAspectRatio="xMidYMid slice"><rect width="260" height="155" fill="#d9d4e4"/><circle cx="202" cy="34" r="18" fill="#f3edf9"/><path d="m0 115 73-64 44 43 39-30 104 79v12H0Z" fill="#9b91ab"/><path d="m0 139 62-22 54 11 76-25 68 35v17H0Z" fill="#645575"/></svg></div><div class="sw-hero-post-body"><strong>Your feed, your rules.</strong><p>News, creators and searches</p><div class="sw-hero-textlines"><i></i><i></i><i></i></div><div class="sw-hero-post-actions"><span>Read more ↗</span><span>Share</span><span>♡</span></div></div></div><div class="sw-hero-post"><div class="sw-hero-post-head"><b>SN</b><span>Salernitana News<small>RSS</small></span></div></div></div><img class="sw-hero-poster" src="./hero-screen.webp" alt="" width="931" height="2048" fetchpriority="high" hidden><video class="sw-hero-video" muted loop playsinline preload="none" poster="./hero-screen.webp" hidden></video></div></div></div></div></section>
 <section class="section demo-carousel" id="tutorials" aria-label="Interactive tutorials" aria-roledescription="carousel">
  <div class="wrap"><div class="demo-slides">
   <div class="demo-slide feed-share-showcase" data-demo-slide="news" id="share-link">
@@ -595,4 +645,6 @@ if(['#searches','#publish'].includes(location.hash))requestAnimationFrame(()=>ca
 
 
 </script>
-</body></html>
+<script>
+(()=>{const poster=document.querySelector('.sw-hero-poster'),video=document.querySelector('.sw-hero-video'),fallback=document.querySelector('.sw-hero-screen-fallback');if(!poster||!video||!fallback)return;const showPoster=()=>{if(poster.naturalWidth>0){poster.hidden=false;fallback.hidden=true}};poster.addEventListener('load',showPoster);if(poster.complete)showPoster();/* Add a video source to the element when the recording is available. */if(video.querySelector('source')||video.getAttribute('src')){const reduced=matchMedia('(prefers-reduced-motion: reduce)');if(!reduced.matches){video.addEventListener('playing',()=>{video.hidden=false;poster.hidden=true;fallback.hidden=true});video.addEventListener('error',()=>{video.hidden=true;fallback.hidden=false;showPoster()});video.play().catch(()=>{});}}})();
+</script></body></html>

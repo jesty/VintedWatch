@@ -56,7 +56,7 @@ test('homepage, login and Help use independent templates',async()=>{
  assert.ok(html.includes('class="help-index"'));
  assert.ok(!html.includes('id="tutorials"'));
  assert.ok(landing.includes('id="tutorials"'));
- assert.ok(landing.includes('Your interest,<br>Your algorithm,<br>Your data.'));
+ assert.match(landing,/<span>Your interest,<\/span><span class="sw-hero-highlight">Your algorithm,<\/span><span>Your data\.<\/span>/);
  assert.ok(landing.includes('href="./help.html#desktop"'));
  assert.ok(login.includes('Access ownsfera'));
  assert.ok(!login.includes('id="tutorials"'));
@@ -102,3 +102,5 @@ test('homepage and Help document experimental federated messaging and family lim
 test('Help explains cross-server authentication, credential isolation and rotation',async()=>{for(const html of [await help(),await readFile(new URL('../site/help.html',import.meta.url),'utf8')]){assert.match(html,/id="federation"/);assert.match(html,/href="#federation"/);assert.match(html,/session cookie are never sent/);assert.match(html,/private messages always require both signatures/);assert.match(html,/rotate all profile keys/);assert.match(html,/not a federated follow request/);}});
 
 test('homepage keeps messaging within the feature grid and removes the three-step section',async()=>{const html=await publicHome();const features=html.match(/<section class="section" id="features">[\s\S]*?<\/section>/)?.[0]||'';assert.match(features,/<article class="step" id="messaging"/);assert.doesNotMatch(html,/<section[^>]*id="messaging"/);assert.doesNotMatch(html,/<section[^>]*id="how"/);assert.match(html,/main > section:nth-of-type\(odd\)\{background:#fff/);assert.match(html,/main > section:nth-of-type\(even\)\{background:#f5efff/);});
+
+test('homepage hero uses original logo, responsive phone and expanded navigation',async()=>{const html=await publicHome();assert.match(html,/class="sw-hero-brand"[^>]*><img src="\.\/icon\.svg"/);assert.match(html,/class="sw-hero-highlight">Your algorithm,/);assert.match(html,/class="sw-hero-poster" src="\.\/hero-screen\.webp"/);assert.match(html,/class="sw-hero-video" muted loop playsinline/);assert.match(html,/class="sw-github-link" href="https:\/\/github\.com\/jesty\/ownsfera"/);assert.match(html,/\.top \.nav a:not\(\.button\)\{display:inline-flex/);});
