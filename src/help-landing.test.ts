@@ -96,3 +96,5 @@ test('public pages and Hetzner setup use the canonical repository and contributi
  const landing=await readFile(new URL('../site/index.html',import.meta.url),'utf8');assert.ok(landing.includes('id="contribute"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera"'));assert.ok(landing.includes('href="https://github.com/jesty/ownsfera/issues"'));
  const login=await home();assert.ok(login.includes('href="https://ownsfera.com/"'));
 });
+
+test('homepage and Help document experimental federated messaging and family limits',async()=>{const landing=await publicHome();assert.match(landing,/id="messaging"/);assert.match(landing,/href="\.\/help\.html#messaging"/);for(const html of [await help(),await readFile(new URL('../site/help.html',import.meta.url),'utf8')]){assert.match(html,/href="#messaging"/);assert.match(html,/id="messaging"/);assert.match(html,/Send in chat/);assert.match(html,/Minors can message only members of their own family on the same server/);assert.match(html,/not end-to-end encrypted/);assert.match(html,/SERVICE_ROLE=messaging/);assert.doesNotMatch(html,/Tap the arrows to move one story/);}});

@@ -9,7 +9,7 @@ import {safeHttp} from './safe-http.js';
 import {storageReady,readLedger,writeLedger,transaction,commentPage} from './sqlite-store.js';
 import {mkdir,readFile,writeFile,rename} from 'node:fs/promises';
 import {createHash,generateKeyPairSync,randomBytes,randomUUID,sign,verify,createPublicKey} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync,renameSync} from 'node:fs';
+import {mkdirSync,readFileSync,writeFileSync,renameSync,linkSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {notify,removeNotice} from './interactions.js';
 import {ROOT} from './multi-store.js';
@@ -27,7 +27,7 @@ export function instanceKeys(){
  try{cached=JSON.parse(readFileSync(path(),'utf8'));return cached!}catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e}
  const kp=generateKeyPairSync('ed25519');
  const keys={privateKey:kp.privateKey.export({format:'pem',type:'pkcs8'}).toString(),publicKey:kp.publicKey.export({format:'pem',type:'spki'}).toString()};
- try{writeFileSync(path(),JSON.stringify(keys),{mode:0o600,flag:'wx'});cached=keys}catch(e){if((e as NodeJS.ErrnoException).code!=='EEXIST')throw e;cached=JSON.parse(readFileSync(path(),'utf8'))}
+ const temp=path()+'.'+randomUUID()+'.tmp';try{writeFileSync(temp,JSON.stringify(keys),{mode:0o600,flag:'wx'});try{linkSync(temp,path());cached=keys}catch(e){if((e as NodeJS.ErrnoException).code!=='EEXIST')throw e;cached=JSON.parse(readFileSync(path(),'utf8'))}}finally{try{unlinkSync(temp)}catch{}}
  return cached!;
 }
 export function blocked(issuer:string){return (process.env.SECONDWATCH_BLOCKED_INSTANCES||'').split(',').some(s=>s.trim().toLowerCase()===issuer.toLowerCase()||s.trim().toLowerCase()===new URL(issuer).hostname.toLowerCase())}

@@ -634,7 +634,7 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
   }catch{send(res,404,{error:'Post not found'})}return true
  }
 
- if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey,profileKeys:true});return true}
+ if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey,profileKeys:true,...(!DEMO?{messaging:1}:{})});return true}
  const keyMatch=/^\/social\/u\/([a-f0-9]{40})\/federation-key\.json$/.exec(url.pathname);
  if(keyMatch&&req.method==='GET'){
   try{rateLimit('profile-key:'+String(req.socket.remoteAddress),120);const id='u_'+keyMatch[1];requireDemoActive(id);const key=readProfileKey(id);if(!key){send(res,404,{error:'Profile key not found'});return true}send(res,200,certifyProfileKey(baseUrl(id),origin(),key,instanceKeys().privateKey))}catch{send(res,400,{error:'Profile key unavailable'})}return true
@@ -880,6 +880,8 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    const target=clean(input.url,2048);
    if(urlBlocked(id,target))throw Error('URL blocked by blacklist');
    const ref=publicationReference(target);
+   // A chat link from a family member must not bypass a minor's content policy.
+   if(input.chat===true&&profileAge(id)<18&&ref?.origin!==origin()){send(res,404,{error:'Preview unavailable'});return true}
    const preview=ref?.origin===origin()?await publicationPreview(target):await linkPreview(target);
    if(ref&&!preview.quote||preview.quote&&!ageAllowed(profileAge(id),preview.quote)||urlBlocked(id,preview.quote?.authorUrl,preview.image)){send(res,404,{error:'Preview unavailable'});return true}
    send(res,200,{...preview,quote:preview.quote?{...preview.quote,avatar:urlBlocked(id,preview.quote.avatar)?'':preview.quote.avatar}:undefined});return true;

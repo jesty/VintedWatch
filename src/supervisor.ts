@@ -11,18 +11,18 @@ if(process.env.RENDER_EXTERNAL_URL||process.env.RAILWAY_PUBLIC_DOMAIN||process.e
  if(!process.env.SESSION_SECRET||process.env.SESSION_SECRET.length<32)throw Error('Cloud deployment requires a stable SESSION_SECRET of at least 32 characters');
 }
 const role=process.env.SERVICE_ROLE||'all';
-if(!['all','web','scraper'].includes(role))throw Error('SERVICE_ROLE must be all, web or scraper');
-type Role='web'|'scraper';
+if(!['all','web','scraper','messaging'].includes(role))throw Error('SERVICE_ROLE must be all, web, scraper or messaging');
+type Role='web'|'scraper'|'messaging';
 const children=new Map<Role,ChildProcess>(),restarts=new Map<Role,ReturnType<typeof setTimeout>>();
 let stopping=false,exitCode=0;
 const group=process.platform!=='win32';
 function signal(child:ChildProcess,sig:NodeJS.Signals){if(!child.pid)return;try{if(group)process.kill(-child.pid,sig);else child.kill(sig)}catch{}}
 function start(kind:Role,delay=1000){
  if(stopping)return;
- const entry=fileURLToPath(new URL(kind==='web'?'./server.ts':'./scraper-worker.ts',import.meta.url));
+ const entry=fileURLToPath(new URL(kind==='web'?'./server.ts':kind==='messaging'?'./messaging-worker.ts':'./scraper-worker.ts',import.meta.url));
  const started=Date.now();
  const env:NodeJS.ProcessEnv={...process.env,SERVICE_ROLE:kind};
- if(kind==='scraper')for(const key of ['SESSION_SECRET','SETUP_TOKEN','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','FACEBOOK_APP_ID','FACEBOOK_APP_SECRET','RAILWAY_TOKEN','GITHUB_TOKEN'])delete env[key];
+ if(kind!=='web')for(const key of ['SESSION_SECRET','SETUP_TOKEN','GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','FACEBOOK_APP_ID','FACEBOOK_APP_SECRET','RAILWAY_TOKEN','GITHUB_TOKEN'])delete env[key];
  const child=spawn(process.execPath,['--import','tsx',entry],{stdio:['ignore','inherit','inherit'],detached:group,env});
  children.set(kind,child);
  console.info('Supervisor started '+kind+' pid='+child.pid);
@@ -45,6 +45,7 @@ function shutdown(code=0){
  setTimeout(()=>{for(const child of children.values())signal(child,'SIGKILL');process.exit(exitCode)},10000);
 }
 process.once('SIGINT',()=>shutdown());process.once('SIGTERM',()=>shutdown());
-if(role!=='scraper')start('web');
-if(role!=='web'&&process.env.SCAN_PAUSED!=='true')start('scraper');
+if(role==='all'||role==='web')start('web');
+if((role==='all'||role==='scraper')&&process.env.SCAN_PAUSED!=='true')start('scraper');
+if(role==='all'||role==='messaging')start('messaging');
 if(role==='scraper'&&process.env.SCAN_PAUSED==='true'){console.info('Scraper disabled by SCAN_PAUSED');setInterval(()=>{},60000)}

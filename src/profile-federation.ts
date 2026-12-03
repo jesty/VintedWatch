@@ -1,5 +1,5 @@
 import {createHash,createPublicKey,generateKeyPairSync,sign,verify} from 'node:crypto';
-import {getRecord,putRecord,recordIds,storageReady,transaction} from './sqlite-store.js';
+import {database,getRecord,putRecord,recordIds,storageReady,transaction} from './sqlite-store.js';
 
 export type SigningKeys={privateKey:string;publicKey:string};
 export type ProfileKey=SigningKeys&{keyId:string;createdAt:number};
@@ -14,7 +14,7 @@ export function signValue(value:unknown,privateKey:string){return sign(null,Buff
 export function verifyValue(value:unknown,signature:unknown,publicKey:string){try{return typeof signature==='string'&&/^[A-Za-z0-9_-]{86}$/.test(signature)&&createPublicKey(publicKey).asymmetricKeyType==='ed25519'&&verify(null,Buffer.from(JSON.stringify(value)),publicKey,Buffer.from(signature,'base64url'))}catch{return false}}
 export function createProfileKey():ProfileKey{const kp=generateKeyPairSync('ed25519');const publicKey=kp.publicKey.export({format:'pem',type:'spki'}).toString();return {privateKey:kp.privateKey.export({format:'pem',type:'pkcs8'}).toString(),publicKey,keyId:keyFingerprint(publicKey),createdAt:Date.now()}}
 export function readProfileKey(id:string):ProfileKey|undefined{if(!validId(id)||!storageReady())return undefined;return getRecord<ProfileKey>(kind,id)}
-export function ensureProfileKey(id:string):ProfileKey{if(!validId(id))throw Error('Invalid profile');if(!storageReady())throw Error('Federation key storage unavailable');const old=readProfileKey(id);if(old)return old;const next=createProfileKey();putRecord(kind,id,next);return next}
+export function ensureProfileKey(id:string):ProfileKey{if(!validId(id))throw Error('Invalid profile');if(!storageReady())throw Error('Federation key storage unavailable');const old=readProfileKey(id);if(old)return old;const next=createProfileKey();database().prepare('INSERT OR IGNORE INTO records(kind,id,data) VALUES(?,?,?)').run(kind,id,JSON.stringify(next));return readProfileKey(id)!}
 export function rotateProfileKey(id:string):ProfileKey{if(!validId(id)||!storageReady())throw Error('Federation key storage unavailable');const next=createProfileKey();putRecord(kind,id,next);return next}
 export function rotateAllProfileKeys(ids:string[]):number{if(!storageReady())throw Error('Federation key storage unavailable');const all=[...new Set([...ids,...recordIds(kind)])].filter(validId);const keys=all.map(id=>({id,key:createProfileKey()}));transaction(()=>{for(const {id,key} of keys)putRecord(kind,id,key)});return keys.length}
 export function publicKeyStatus(key:ProfileKey){return {keyId:key.keyId,createdAt:key.createdAt}}
