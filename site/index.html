@@ -497,6 +497,18 @@ main > #welcome{background:#fff;padding:0;overflow:hidden}
  .sw-minimal-top .sw-hero-brand{grid-row:2;justify-self:center;width:fit-content;max-width:100%;padding-inline:12px;font-size:clamp(34px,10.5vw,76px)}
  .sw-minimal-top .sw-hero-brand img{width:clamp(58px,19vw,110px)}
 }
+/* Desktop: the masthead overlays the hero instead of consuming a separate full-width row. */
+@media(min-width:801px){
+ body{position:relative}
+ .sw-minimal-top.top{position:absolute;inset:0 0 auto;z-index:5;background:transparent;pointer-events:none}
+ .sw-minimal-top .bar{align-items:flex-start}
+ .sw-minimal-top .sw-hero-brand,.sw-minimal-top .nav{pointer-events:auto}
+ .sw-minimal-top .nav{margin-top:5px}
+ .sw-main-claim{min-height:100svh;min-height:100vh;min-height:100svh;padding-top:32px;padding-bottom:44px}
+ .sw-hero-copy{padding-top:clamp(100px,14vw,144px)}
+ .sw-hero-showcase{align-self:center;padding-top:52px;padding-bottom:12px}
+ .sw-hero-phone{width:min(78%,320px);width:min(78%,320px,calc((100svh - 92px)*.4546))}
+}
 </style><script src="./i18n.js"></script></head>
 <body><header class="top sw-minimal-top"><div class="wrap bar"><nav class="nav" aria-label="Site navigation"></nav><a class="sw-hero-brand" href="./index.html"><img src="./icon.svg" alt="" width="88" height="88"><span>ownsfera</span></a></div></header>
 <main>
