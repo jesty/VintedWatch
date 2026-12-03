@@ -12,7 +12,8 @@ let current:Registry|undefined;
 const id=()=> 'u_'+randomBytes(20).toString('hex');
 const name=(value:unknown)=>{if(typeof value!=='string'||!value.trim()||value.trim().length>80)throw Error('Invalid name');return value.trim()};
 function load():Registry{
- if(current)return current;
+ // The messaging worker is read-only and must observe registry changes made by web.
+ if(current&&process.env.SERVICE_ROLE!=='messaging')return current;
  try{const x=JSON.parse(readFileSync(file,'utf8'));if(x.version!==1||!Array.isArray(x.principals)||!Array.isArray(x.profiles)||!Array.isArray(x.families)||!Array.isArray(x.pending)||!x.names)throw Error('Invalid family registry');current=x}
  catch(e){if((e as NodeJS.ErrnoException).code!=='ENOENT')throw e;current={...emptyFamilyState(),names:{},pending:[]}}
  return current!;

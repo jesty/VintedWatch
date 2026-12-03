@@ -9,7 +9,7 @@ import {origin} from './comment-federation.js';
 import {profileId} from './profile-federation.js';
 import {unread} from './interactions.js';
 import {assertEligible,eligible,canonicalPeer,listThreads,history,localDirectory,thread,sendMessage,threadAction,markThreadRead,messageUnread,revision,messageSettings,setMessageSettings,receiveMessage} from './messaging-store.js';
-import {verifyMessage,type SignedMessage} from './messaging-federation.js';
+import {verifyMessage,signAck,type SignedMessage} from './messaging-federation.js';
 const limits=new RateLimiter(5000),gate=new WorkGate(4,24);
 const json=(res:ServerResponse,status:number,value:unknown)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value))};
 async function body(req:IncomingMessage){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>32768)throw Error('Request too large');chunks.push(b)}const v=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!v||typeof v!=='object'||Array.isArray(v))throw Error('Invalid request');return v}
@@ -19,7 +19,7 @@ export async function federationMessages(req:IncomingMessage,res:ServerResponse,
  const ip=req.socket.remoteAddress||'unknown';if(!limits.allow('ip:'+ip,120,60000)){json(res,429,{error:'Too many requests'});return true}
  try{const env=await body(req) as SignedMessage;const issuer=env?.intent?.issuer;if(typeof issuer!=='string'||issuer.length>512||!limits.allow('issuer:'+issuer,60,60000))throw Error('Invalid issuer');
  const p=await gate.run(()=>verifyMessage(env)),owner=profileId(p.recipient,origin());if(!limits.allow('recipient:'+owner,120,60000)){json(res,429,{error:'Too many requests'});return true}
- receiveMessage(owner,p,issuer,env.intent.nonce,env.intent.issued);json(res,200,{ok:true,id:p.id,recipient:p.recipient})
+ receiveMessage(owner,p,issuer,env.intent.nonce,env.intent.issued);json(res,200,signAck(p))
  }catch{json(res,403,{error:'Message not accepted'})}return true
 }
 let streams=0;const perProfile=new Map<string,number>();

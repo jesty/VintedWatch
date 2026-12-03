@@ -19,7 +19,7 @@ const IDLE_MS=7*86400_000;
 function usable(x:SessionRecord,now=Date.now()){return !x.revokedAt&&x.expiresAt>now&&now-Date.parse(x.lastSeenAt)<IDLE_MS}
 let saved:SessionRecord[]|null=null;
 function store():SessionRecord[]{
- if(saved)return saved;
+ if(saved&&process.env.SERVICE_ROLE!=='messaging')return saved;
  try{
   const parsed=JSON.parse(readFileSync(path,'utf8'));
   if(!Array.isArray(parsed?.sessions))throw Error('Invalid device session storage');
