@@ -1,3 +1,4 @@
+import {DEMO} from './demo.js';
 import {validateBlacklist,blockedUrl} from './url-blacklist.js';
 import {ageAt,validateBirthDate} from './age-rating.js';
 import {randomBytes,randomUUID} from 'node:crypto';
@@ -25,8 +26,8 @@ export function initializeFamilies(existing:string[]){
  else if(principals.length!==state.principals.length)save(next);
 }
 export function isPrimaryAccount(principal:string){return !load().profiles.some(p=>p.id===principal)}
-export function signupAllowed(){const s=load();return !s.instanceAdmin&&!s.principals.length}
-export function claimFirstAccount(principal:string){const s=load();if(!signupAllowed())throw Error('Registration requires administrator approval');save({...s,...bootstrap(s,principal)})}
+export function signupAllowed(){if(DEMO)return true;const s=load();return !s.instanceAdmin&&!s.principals.length}
+export function claimFirstAccount(principal:string){if(DEMO)return;const s=load();if(!signupAllowed())throw Error('Registration requires administrator approval');save({...s,...bootstrap(s,principal)})}
 export function profileAllowed(principal:string,profile:string,scope?:string[]){return canAccessProfile(load(),principal,profile)&&(!scope||scope.includes(profile))}
 export function allowedProfileScope(principal:string,value:unknown):string[]|undefined{if(value===undefined)return undefined;if(!Array.isArray(value)||!value.length||value.length>100||value.some(x=>typeof x!=='string'||!profileAllowed(principal,x)))throw Error('Invalid profile scope');return [...new Set(value as string[])].sort()}
 export function defaultProfile(principal:string,scope?:string[]){const chosen=scope?scope.find(p=>profileAllowed(principal,p,scope)):principal;if(!chosen)throw Error('No authorized profile');return chosen}

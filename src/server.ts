@@ -1,3 +1,8 @@
+import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoCapacity,registerDemo,expiredDemoIds,deleteDemoRecords,finishDemoCleanup} from './demo.js';
+import {deleteDemoPasskeys} from './passkeys.js';
+import {deleteDemoSessions} from './device-sessions.js';
+import {userFolder} from './multi-store.js';
+import {rm as removeDemoFolder} from 'node:fs/promises';
 import {pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush} from './web-push.js';
 import {pushSourceFeeds,pushSourceKeys} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
@@ -86,14 +91,15 @@ function snapshot(id:string,user:UserData,identity:Identity){const watches=userW
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
  const signin=[
+  DEMO?'<p class="muted">Demo account expires after '+Math.round(DEMO_TTL/60000)+' minutes.</p><button class="button" type="button" data-demo-anonymous>Continue anonymously</button>':'',
   (GUEST||signupAllowed())?'<button class="button" type="button" data-passkey-signup>🔑 Create account with a passkey</button>':'',
   '<button class="button secondary" type="button" data-passkey-login>🔑 Sign in with a passkey</button>',
-  '<a class="button secondary" href="/devices/add">📱 Add this device</a>'
+  DEMO?'':'<a class="button secondary" href="/devices/add">📱 Add this device</a>'
  ].filter(Boolean).join('');
  const feedButton='<a class="button" href="/">Open my feed</a>';
  const action=signedIn?feedButton:(signin||'<p class="muted">Sign-in is not configured.</p>');
  const nav=signedIn?'<a href="/" class="button small">My feed</a>':`<a href="#get-started" class="button small">Sign in</a>`;
- return template.replace('<!--NAV_ACTION-->',nav)
+ return (DEMO?template.replace('</head>','<script>window.__VW_DEMO__=true;</script></head>'):template).replace('<!--NAV_ACTION-->',nav)
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
 }
@@ -127,7 +133,7 @@ async function importLegacyGuest(){
 }
 async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
- if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(!GUEST&&signupAllowed()&&!setupTokenValid(process.env.SETUP_TOKEN))console.warn('First registration disabled: configure a random SETUP_TOKEN of at least 32 characters');if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
+ if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST&&!DEMO){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(!GUEST&&!DEMO&&signupAllowed()&&!setupTokenValid(process.env.SETUP_TOKEN))console.warn('First registration disabled: configure a random SETUP_TOKEN of at least 32 characters');if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
  await initializeSocialStats();
  const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
@@ -138,6 +144,15 @@ async function main(){ensureAuthConfig();
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
+  if(DEMO){
+   if(/^\/(api\/(family|devices|admin)(?:\/|$)|devices\/add|social\/(family|devices|settings\/(advertising|system|health)))(?:\/|$)/.test(url.pathname)||url.pathname==='/api/social/adsense-settings'||/^\/api\/passkeys\/(register|confirm)(?:\/|$)/.test(url.pathname)){json(res,403,{error:'Unavailable in demo mode'});return}
+   if(req.method==='POST'&&url.pathname==='/api/demo/anonymous'){
+    if(!correctOrigin(req)||!authRequestAllowed(req,url.pathname)){json(res,403,{error:'Demo registration not allowed'});return}
+    if(!demoCapacity()){json(res,429,{error:'Demo account limit reached'});return}
+    const id=registerDemo();passkeySignIn(res,{id,name:'Demo user',provider:'anonymous'},req);json(res,201,{ok:true});return
+   }
+   if(/^\/social\/(u|media)\//.test(url.pathname)){const owner='u_'+url.pathname.split('/')[3];if(!demoActive(owner)){json(res,404,{error:'Demo account expired'});return}}
+  }
   // Android PWA sharing routes searches and public links to the unified Feed.
   // The GET endpoint only routes a URL; following always requires an authenticated POST.
   if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
@@ -253,9 +268,9 @@ async function main(){ensureAuthConfig();
   // Standalone FIDO2 registration creates an account without Google, Facebook or email.
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/options'){
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   if(!signupAllowed()){json(res,403,{error:'Registration requires administrator approval'});return}
+   if(!signupAllowed()||DEMO&&!demoCapacity()){json(res,403,{error:'Registration requires administrator approval'});return}
    const input=await body(req);
-   if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
+   if(!DEMO&&!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    json(res,200,await standaloneRegistrationOptions(res));return;
   }
   if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/signup/verify'){
@@ -263,9 +278,9 @@ async function main(){ensureAuthConfig();
    const input=await body(req,256*1024);
    if(!setupTokenValid(input.setupToken)){json(res,403,{error:'Valid setup token required'});return}
    const credential=input.credential as RegistrationResponseJSON;
-   if(!signupAllowed()||signupInProgress){json(res,403,{error:'Registration requires administrator approval'});return}
+   if(!signupAllowed()||signupInProgress||DEMO&&!demoCapacity()){json(res,403,{error:'Registration requires administrator approval'});return}
    signupInProgress=true;
-   let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);claimFirstAccount(verified.id)}finally{signupInProgress=false}
+   let verified:Identity;try{verified=await finishStandaloneRegistration(req,res,credential);if(DEMO)registerDemo(verified.id);else claimFirstAccount(verified.id)}finally{signupInProgress=false}
    passkeySignIn(res,verified,req);
    json(res,201,{ok:true});return;
   }
@@ -278,6 +293,7 @@ async function main(){ensureAuthConfig();
    if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    const credential=await body(req,256*1024) as AuthenticationResponseJSON;
    const verified=await verifyAuthentication(req,res,credential);
+   if(!demoActive(verified.id)){json(res,401,{error:'Demo account expired'});return}
    passkeySignIn(res,verified,req);
    json(res,200,{ok:true});return;
   }
@@ -308,7 +324,7 @@ async function main(){ensureAuthConfig();
   }
   const sensitive=(req.method==='POST'&&(url.pathname.startsWith('/api/family/')||url.pathname==='/api/devices/approve'||url.pathname==='/api/passkeys/register/options'))||(req.method==='DELETE'&&(url.pathname.startsWith('/api/passkeys/')||url.pathname.startsWith('/api/devices/sessions')))||(req.method==='PUT'&&url.pathname==='/api/social/adsense-settings');
   if(!GUEST&&sensitive&&(!principal||principal.profileScope||!correctOrigin(req)||!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
-  const instanceAdmin=!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
+  const instanceAdmin=!DEMO&&!GUEST&&!!principal&&!principal.profileScope&&familyView(principal.id).instanceAdmin;
   if(url.pathname==='/api/admin/scraping'){
    if(!instanceAdmin){json(res,principal?403:401,{error:'Instance administrator required'});return}
    if(req.method==='GET'){json(res,200,scanTiming());return}
@@ -341,7 +357,7 @@ async function main(){ensureAuthConfig();
     json(res,200,{rules:blacklistFor(identity.id),editable:!principal.profileScope&&canManageBlacklist(principal.id,identity.id)});return;
    }
    if(req.method!=='PUT'&&req.method!=='DELETE'&&!(req.method==='POST'&&!familyControl)){json(res,405,{error:'Method not allowed'});return}
-   if(!correctOrigin(req)||principal.profileScope||(!GUEST&&!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
+   if(!correctOrigin(req)||principal.profileScope||(!DEMO&&!GUEST&&!consumeSensitiveAction(principal.id,principal.sessionId))){json(res,403,{error:'Confirm this operation with your passkey first'});return}
    const input=await body(req,128000);const target=familyControl?String(input.profileId||''):identity.id;
    if(!canManageBlacklist(principal.id,target)||familyControl&&!managedMinors(principal.id).some(p=>p.id===target)){json(res,403,{error:'Blacklist management not authorized'});return}
    if(req.method==='PUT'){json(res,200,{rules:setBlacklist(principal.id,target,input.rules)});return}
@@ -388,7 +404,7 @@ async function main(){ensureAuthConfig();
    const requested=url.searchParams.get('profile');
    const active=!GUEST&&requested&&profileAllowed(identity.id,requested,identity.profileScope)?requested:defaultProfile(identity.id,identity.profileScope);
    const boot=JSON.stringify(active).replaceAll('<','\\u003c');
-   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};window.__VW_INSTANCE_ADMIN__=${Boolean(instanceAdmin)};</script></head>`));
+   socialHtml(res,socialTemplate.replace('</head>',`<script>window.__VW_ACCOUNT_ID__=${boot};window.__VW_PRINCIPAL_ID__=${JSON.stringify(identity.id)};window.__VW_GUEST_MODE__=${GUEST};window.__VW_RESTRICTED__=${Boolean(identity.profileScope)};window.__VW_INSTANCE_ADMIN__=${Boolean(instanceAdmin)};window.__VW_DEMO__=${DEMO};window.__VW_DEMO_EXPIRES__=${DEMO?demoExpiry(identity.id):0};</script></head>`));
    return;
   }
   if(req.method==='GET'&&url.pathname.startsWith('/api/social/shared-file/')){
@@ -513,6 +529,9 @@ async function main(){ensureAuthConfig();
  }catch(error){const detail=error instanceof Error?error.message:String(error);console.error(detail);json(res,/url|invalid|vinted|search|oauth|name/i.test(detail)?400:500,{error:detail})}
  });
  server.requestTimeout=30000;server.headersTimeout=10000;
+ let demoCleaning=false;
+ const cleanupDemo=async()=>{if(!DEMO||demoCleaning)return;demoCleaning=true;try{for(const id of expiredDemoIds()){users.delete(id);deleteDemoRecords(id);await deleteDemoPasskeys(id);deleteDemoSessions(id);await removeDemoFolder(userFolder(id),{recursive:true,force:true});finishDemoCleanup(id)}}finally{demoCleaning=false}};
+ if(DEMO){await cleanupDemo();setInterval(()=>void cleanupDemo().catch(console.error),15000).unref()}
  server.listen(PORT,HOST,()=>{const address=process.env.PUBLIC_URL||`http://${HOST}:${PORT}`;console.log(`ownsfera ${GUEST?'local (no login)':'multiuser'}: ${address} (listening on ${HOST}:${PORT})`);console.log(`Data: ${ROOT}`);if(process.env.OPEN_BROWSER==='1'||(!ON_RAILWAY&&GUEST&&process.env.OPEN_BROWSER!=='0'))void open(address).catch(()=>{});eventCursor=lastEvent();void refreshWorker().catch(console.error);const interval=setInterval(()=>void refreshWorker().catch(console.error),2000);interval.unref();setInterval(()=>void pruneOrphanMedia().catch(console.error),3600000).unref();if(!GUEST)setInterval(()=>void pollPush(async(owner,enabled)=>{const account=await loadUser(owner);const watches=userWatches(account,shared).filter(w=>enabled.has('watch:'+w.id)&&!urlBlocked(owner,w.url));return [...await pushSourceFeeds(owner,enabled),...watches.map(w=>({key:'watch:'+w.id,name:w.name,ids:w.latest.filter(i=>!urlBlocked(owner,i.url,i.imageUrl)).map(i=>i.id),error:!w.initialized?'Pending first scan':undefined}))]}).catch(console.error),60000).unref()});
  async function close(){if(stopped)return;stopped=true;if(timer)clearTimeout(timer);server.close();await persistQueue.catch(()=>{});await pendingUserSave.catch(()=>{})}process.once('SIGINT',()=>void close().finally(()=>process.exit(0)));process.once('SIGTERM',()=>void close().finally(()=>process.exit(0)));
 }

@@ -76,7 +76,7 @@
  async function signup(button){
   await busy(button,async()=>{
    if(!confirm(t('Create a passkey-only account? If you lose all passkeys, this account cannot be recovered.'))){return}
-   const setupToken=prompt(t('Enter the installation setup token'));if(!setupToken)return;
+   const setupToken=window.__VW_DEMO__?'':prompt(t('Enter the installation setup token'));if(!window.__VW_DEMO__&&!setupToken)return;
    const options=await api('/api/passkeys/signup/options',{setupToken});
    const cred=await navigator.credentials.create({publicKey:withBuffers(options)});
    if(!cred)throw Error('Passkey operation cancelled or not allowed');
@@ -146,6 +146,7 @@
    if(!supported()){button.hidden=true;return}
    button.addEventListener('click',()=>login(button));
   });
+  document.querySelectorAll('[data-demo-anonymous]').forEach(button=>button.addEventListener('click',async()=>{button.disabled=true;try{await api('/api/demo/anonymous',{});location.assign('/social')}catch(e){alert(e.message);button.disabled=false}}));
   document.querySelectorAll('[data-passkey-signup]').forEach(button=>{
    if(!supported()){button.hidden=true;return}
    button.addEventListener('click',()=>signup(button));
