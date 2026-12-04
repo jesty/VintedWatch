@@ -1,0 +1,22 @@
+# Architecture
+
+ownsfera is a modular monolith with one npm package and a self-hosted runtime. The supervisor starts HTTP, scraper and messaging processes. SQLite and media share the existing persistent data directory; workers wait for the migration marker. No separate database or service is required.
+
+## Current boundaries
+
+- `src/shared/`: browser-safe deterministic policy, URL parsing, feed ranking, publication presentation and sharing helpers. No Node built-ins, storage, network I/O or React. Legacy entry points in `src/` temporarily re-export these modules.
+- `src/`: HTTP, domain logic, persistence and workers; future incremental extraction into `server/`, `modules/`, `workers/` and `infrastructure/`.
+- `social/`: React client. Import runtime helpers from `src/shared/`, not server internals. Existing type-only server imports are transitional.
+- `web/`: application HTML, static assets and generated bundle. `site/`: independently published public website.
+
+## Migration plan
+
+1. Establish shared boundary and CI baseline; generate and commit an npm lockfile using a real npm installation before switching to npm ci.
+2. Group backend files by domain and move workers with path-sensitive tests, Docker and startup references updated atomically.
+3. Extract HTTP route handlers and domain services from server.ts and social.ts. Preserve authentication, authorization, validation and public URLs.
+4. Split the React app by feature; centralize API DTOs (do not expose private persistence fields), API clients and hooks.
+5. Split styles and translations; generate shared Help content; add versioned migrations and reproducible production build.
+
+## Compatibility and checks
+
+Keep database filename, persistent volume, account IDs, environment variables, passkey origin, public paths and federation identifiers unchanged. No production migration is part of the shared-helper move. Run typecheck, check:social, build:social, npm test and smoke-social.mjs for each PR. Verify the exact CI commit before merging. Do not mix formatting-only changes with functional refactors.

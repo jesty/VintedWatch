@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import type {SharePost} from '../src/post-share';
+import type {SharePost} from '../src/shared/post-share';
 type Api=<T=any>(path:string,method?:string,body?:unknown)=>Promise<T>;
 type Translate=(s:string)=>string;
 export type MessageStatus={available:boolean;familyOnly?:boolean;revision:number;unread:number;interactions:number};

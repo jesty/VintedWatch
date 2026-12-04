@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {commentPolicy,type CommentPolicy} from '../src/comment-policy';
+import {commentPolicy,type CommentPolicy} from '../src/shared/comment-policy';
 export type CommentTarget={post?:string;feed?:string;item?:string;count?:number;readOnly:boolean;title:string};
 type Comment={id:string;text:string;createdAt:string;author:{name:string;profile?:string}|null};
 type Result={comments:Comment[];total?:number;hasMore?:boolean;policy?:CommentPolicy;id?:string;token?:string};
