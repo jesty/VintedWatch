@@ -4,7 +4,7 @@ import {readIdentityPin} from './personal-identity-store.js';
 import {trustedDeviceCredential} from './personal-identity.js';
 import {verifyPersonalDelegation} from './personal-delegation.js';
 import {activityBytes,verifyPersonalActivity,type PersonalActivity,type PersonalDelegation} from './personal-proof.js';
-import {personalProofAllowed} from './personal-signatures.js';
+import {personalProofAllowed,type PersonalActivityKind} from './personal-signatures.js';
 import {getRecord,putRecord,transaction} from './sqlite-store.js';
 
 export type PersonalEnvelope={activity:PersonalActivity;signature:string;delegation:PersonalDelegation;assertion:AuthenticationResponseJSON};
@@ -16,19 +16,20 @@ export function readPersonalReceipt(actor:string,id:string){return getRecord<Rec
 // expected must be independently reconstructed from the actual mutation, including
 // the recipient and canonical content digest, not copied from the submitted proof.
 // apply must be synchronous and participate in this same SQLite transaction.
-export async function enforcePersonalActivity<T>(expected:PersonalActivity,recipient:string,proof:PersonalEnvelope|undefined,apply:()=>T):Promise<T>{
+export async function enforcePersonalActivity<T>(expected:PersonalActivity,recipient:string,proof:PersonalEnvelope|undefined,apply:()=>T,additionalKinds:PersonalActivityKind[]=[]):Promise<T>{
  activityBytes(expected);
  const sender=readIdentityPin(expected.actor),receiver=readIdentityPin(recipient);
  const original=expected.originalId===null?undefined:readPersonalReceipt(expected.actor,expected.originalId);
  if(expected.originalId!==null&&(!original||original.activity.kind!==expected.kind||original.activity.target!==expected.target||original.activity.audience!==expected.audience))throw Error('Unknown or mismatched original personal activity');
- const required=!!sender?.state.policy.outgoing[expected.kind]||!!receiver?.state.policy.incoming[expected.kind];
+ const kinds=[expected.kind,...additionalKinds];
+ const required=kinds.some(kind=>!!sender?.state.policy.outgoing[kind]||!!receiver?.state.policy.incoming[kind]);
  let valid=false;
  let delegationExpires:number|undefined;
  if(proof!==undefined){
   if(!sender||!proof||Buffer.byteLength(JSON.stringify(proof))>65536)throw Error('Untrusted personal signature');
   const trusted=trustedDeviceCredential(sender.state,proof.delegation.credentialId);
   const {verified}=await verifyPersonalDelegation(proof.delegation,proof.assertion,trusted);
-  valid=verifyPersonalActivity(expected,proof,verified);
+  valid=additionalKinds.every(kind=>verified.delegation.kinds.includes(kind))&&verifyPersonalActivity(expected,proof,verified);
   delegationExpires=verified.delegation.expiresAt;
  }
  if(!personalProofAllowed(required,proof===undefined?'absent':valid?'valid':'invalid',!!original?.proof))throw Error('Valid personal signature required');
