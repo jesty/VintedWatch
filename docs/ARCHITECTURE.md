@@ -92,3 +92,7 @@ Frontend DTOs now live in `social/model/types.ts`; browser declarations, transla
 ## Frontend media preparation
 
 Photo resizing, JPEG encoding and upload error translation are extracted into `social/features/media/`. The existing browser decoder fallback, maximum dimensions, encoding quality, file names and translated error messages are preserved. Added five focused tests covering non-image passthrough, scaling, legacy decode fallback, bitmap cleanup and error mapping. Raw upload transport and UI orchestration remain unchanged. Validate 80% diff coverage before merge.
+
+## Frontend browser lifecycle
+
+Extracted theme persistence, demo expiry, viewport sizing and online/offline subscriptions into `social/hooks/browser-lifecycle.ts`. Browser effects delegate to independently testable operations with cleanup; existing keys, colors, expiry redirects and reconnect semantics remain unchanged. Four regression tests cover storage failures, subscriptions, timer expiry and viewport changes. Verify diff coverage before merging.

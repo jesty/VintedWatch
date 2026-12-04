@@ -1,3 +1,4 @@
+import {useTheme,useDemoSession,useMenuViewport,useNetworkStatus} from './hooks/browser-lifecycle';
 import {preparePhoto} from './features/media/prepare-photo';
 import {uploadError} from './features/media/upload-error';
 import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,TimelinePage,SocialState,Stats,SocialPerson} from './model/types';
@@ -276,10 +277,9 @@ function App(){
  const messageStatus=useMessageStatus(api,window.__VW_ACCOUNT_ID__||'',!window.__VW_GUEST_MODE__&&!window.__VW_DEMO__);
  const [menu,setMenu]=useState(false);
  const globalMenuRef=useRef<HTMLElement>(null);
- useEffect(()=>{if(!menu)return;const element=globalMenuRef.current;if(!element)return;const viewport=window.visualViewport;const resize=()=>{const bottom=(viewport?.offsetTop||0)+(viewport?.height||window.innerHeight);element.style.maxHeight=Math.max(0,bottom-element.getBoundingClientRect().top-12)+'px'};resize();window.addEventListener('resize',resize);viewport?.addEventListener('resize',resize);viewport?.addEventListener('scroll',resize);return()=>{window.removeEventListener('resize',resize);viewport?.removeEventListener('resize',resize);viewport?.removeEventListener('scroll',resize)}},[menu]);
+ useMenuViewport(menu,globalMenuRef);
  const [commentTarget,setCommentTarget]=useState<CommentTarget|null>(null);
- const [remaining,setRemaining]=useState(Math.max(0,Math.ceil(((window.__VW_DEMO_EXPIRES__||0)-Date.now())/1000)));
- useEffect(()=>{if(!window.__VW_DEMO__)return;const tick=()=>{const n=Math.max(0,Math.ceil(((window.__VW_DEMO_EXPIRES__||0)-Date.now())/1000));setRemaining(n);if(!n)location.replace('/')};const timer=setInterval(tick,1000);tick();return()=>clearInterval(timer)},[]);
+ const remaining=useDemoSession();
  const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
  const [pushSettings,setPushSettings]=useState<PushSettings|null>(null);
  useEffect(()=>{if(!window.__VW_GUEST_MODE__)void api<PushSettings>('push').then(setPushSettings).catch(()=>{})},[]);
@@ -289,21 +289,7 @@ function App(){
  const [publicationMenuOpen,setPublicationMenuOpen]=useState(false);
  const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
  useEffect(()=>{if(menu&&!window.__VW_GUEST_MODE__)void fetch('/api/family',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>setOwnProfiles(v?.profiles||[])).catch(()=>{})},[menu]);
- const [darkMode,setDarkMode]=useState(()=>{
-  try{
-   const shared=localStorage.getItem('secondwatch-theme');
-   return (shared??localStorage.getItem('secondwatch-feed-theme'))==='dark';
-  }catch{return false}
- });
- useEffect(()=>{
-  document.documentElement.dataset.secondwatchTheme=darkMode?'dark':'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',darkMode?'#201729':'#ffffff');
-  try{localStorage.setItem('secondwatch-theme',darkMode?'dark':'light')}catch{}
- },[darkMode]);
- useEffect(()=>{
-  const sync=(e:StorageEvent)=>{if(e.key==='secondwatch-theme')setDarkMode(e.newValue==='dark')};
-  window.addEventListener('storage',sync);return ()=>window.removeEventListener('storage',sync);
- },[]);
+ const [darkMode,setDarkMode]=useTheme();
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
  const [filter,setFilter]=useState<{feed:boolean;auction:boolean}>({feed:true,auction:true});
@@ -548,7 +534,7 @@ function App(){
   }
  },[page]);
 
- useEffect(()=>{const back=()=>void reload();const gone=()=>setOffline(true);window.addEventListener('online',back);window.addEventListener('offline',gone);return ()=>{window.removeEventListener('online',back);window.removeEventListener('offline',gone)}},[reload]);
+ useNetworkStatus(reload,setOffline);
  const openComments=(feed:Feed,item:Entry)=>{setCommentTarget({post:item.commentsUrl||feed.type==='user'?item.link:undefined,feed:feed.slug,item:item.id,count:item.commentCount,readOnly:!(item.commentsUrl||feed.type==='user'),title:item.title})};
  const reactionButton=(feed:Feed,item:Entry,onOpen?:(v:boolean)=>void)=>!window.__VW_GUEST_MODE__&&(item.reactionsUrl||publicationDetailPath(item.link))?<ReactionButton key={item.link} post={item.link} api={api} t={t} onOpen={onOpen}/>:null;
  const commentButton=(feed:Feed,item:Entry)=>{const writable=!!item.commentsUrl||feed.type==='user';if(!writable&&!item.commentFeed&&item.commentCount===undefined)return null;return <CommentButton t={t} count={commentCounts[item.link||feed.slug+':'+item.id]??item.commentCount} onClick={()=>openComments(feed,item)}/>};
