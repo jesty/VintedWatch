@@ -295,3 +295,7 @@ Social record defaults, reads, transactional writes, legacy JSON fallback and pe
 ## Advertising domain extraction
 
 Advertising settings, provider management, rendering and profile index now live in `src/modules/advertising/service.ts`. Social HTTP helpers retain their original JSON response and 64 KB body parser semantics in `src/server/social-http.ts`. Demo guard, admin authorization, route order, mutation queue and persistence remain unchanged. Three focused regression tests added; CI pending before merge.
+
+## Federation and interaction routes extraction
+
+Public federation endpoints, key rotation, notifications, comments and reactions now live in `src/modules/federation/routes.ts`. Publication preview is shared via `src/modules/publications/preview.ts`. Preserve route ordering, caller error handling, signatures, rate limits, age and blacklist checks, and existing mutation queue. Three focused route regression tests added; CI pending before merge.
