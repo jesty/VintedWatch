@@ -1,0 +1,3 @@
+import React from 'react';
+import {t} from '../../shared/i18n';
+export function NotificationBell({enabled,name,disabled,onToggle}:{enabled:boolean;name:string;disabled:boolean;onToggle:()=>void}){return <button type="button" className={'sw-followed-bell'+(enabled?' is-active':'')} aria-pressed={!!enabled} aria-label={t('Notifications')+' · '+name} title={t('Notifications')} disabled={disabled} onClick={onToggle}><svg width="20" height="20" viewBox="0 0 24 24" fill={enabled?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>{!enabled&&<path d="m3 3 18 18"/>}</svg></button>}

@@ -331,3 +331,7 @@ Bookmark transport, state hook and button are now owned by `social/features/book
 ## Frontend component boundaries
 
 Extracted image and disclosure components, sharing dialog and story viewer into dedicated modules. Preserve existing markup, callbacks, public story navigation and labels. Added server-render regression tests; interactive browser paths require additional coverage before merge.
+
+## Frontend followed sources
+
+Followed list, priority picker, notification bell and filtering now live in `social/features/sources/`. Preserve source ordering, error filtering, labels, accessibility and navigation. Added filtering and React rendering regression tests. Validate final CI and changed-line coverage before merge.
