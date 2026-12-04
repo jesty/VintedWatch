@@ -96,3 +96,7 @@ Photo resizing, JPEG encoding and upload error translation are extracted into `s
 ## Frontend browser lifecycle hooks
 
 Theme persistence and cross-tab synchronization, demo expiry, menu viewport sizing and online/offline listeners now have focused hooks under `social/hooks/`. Small lifecycle helpers are tested independently of React, including cleanup and legacy storage fallback. Existing storage keys, colors, timer intervals, expiry redirects and viewport offsets remain unchanged. Bookmark state is a separate follow-up. Validate the final commit and 80% changed-line coverage before merge.
+
+## Frontend bookmarks feature
+
+Bookmark transport, state hook and button are now owned by `social/features/bookmarks/`. Preserve selected profile, kind/URL matching, mutation/reload order and errors. Tests cover save/delete, kind matching, failure and initial rendering. Validate diff coverage before merge.
