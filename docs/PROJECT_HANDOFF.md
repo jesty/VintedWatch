@@ -263,3 +263,7 @@ Public media, ads.txt, federation dispatch and public profile/feed responses now
 ## Authenticated HTTP routes — phase 6
 
 Push settings/subscriptions and authenticated device/session/passkey management now live in `src/server/push-routes.ts` and `src/server/device-routes.ts`. Their call sites retain the existing upstream origin, profile authorization and sensitive-action guards. Route matching, storage calls and status codes are unchanged. Four focused regression tests cover guard behavior and fallthrough. CI pending before merge. Family settings and pairing/signup routes remain in the main server.
+
+## Family HTTP routes — phase 7
+
+Family management, blacklist and parental controls are extracted into `src/server/family-routes.ts`. The existing principal/profile resolution and sensitive-action guards remain upstream, and search removals retain the shared user cache and ordered persistence callback. Four regression tests cover unauthenticated, restricted and non-admin access, unsupported methods and fallthrough. CI pending before merge. No storage or deployment changes.
