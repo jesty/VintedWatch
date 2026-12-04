@@ -28,3 +28,7 @@ Twelve existing modules now live under `src/modules/{family,searches,publication
 ## HTTP boundary — phase 3
 
 HTTP response helpers, bounded JSON parsing, security headers and health reporting are extracted into `src/server/http.ts` and `src/server/health.ts`. Existing route order and authorization remain unchanged. Added focused HTTP boundary tests. Validate the PR before merge; route handlers and larger social modules remain pending.
+
+## Static HTTP routes — phase 4
+
+Static asset loading and PWA/device-page routes now live in `src/server/static-routes.ts`. The handler is called at the same point after demo and authentication rate guards; URL allowlist, response headers, cache policy and legacy icon aliases are preserved. Added focused regression tests. No changes to public site or persistent state. CI pending before merge.
