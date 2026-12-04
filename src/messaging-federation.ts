@@ -1,3 +1,4 @@
+import {readIdentityPin} from './personal-identity-store.js';
 import {randomUUID} from 'node:crypto';
 import {origin,blocked,instanceKeys,remoteJson} from './comment-federation.js';
 import {profileId,ensureProfileKey,signValue,verifyValue,verifyProfileCertificate} from './profile-federation.js';
@@ -36,6 +37,15 @@ export function checkAck(env:SignedAck,payload:MessagePayload,instancePublicKey:
 }
 export async function transmit(payload:MessagePayload){
  const target=new URL(payload.recipient).origin,discovery=await remoteJson(target+'/.well-known/secondwatch.json');if(discovery?.origin!==target||discovery?.messaging!==1||typeof discovery.publicKey!=='string'||discovery.publicKey.length>512)throw Error('Remote messaging unavailable');
+ if(payload.operation==='message'){
+  const pin=readIdentityPin(payload.sender),proof=payload.personalProof;
+  if(!proof&&pin?.state.policy.outgoing.message)throw Error('Personal signature required');
+  if(proof!==undefined){
+   if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL!=='1'||discovery.personalSignatures!==1)throw Error('Remote personal signatures unavailable');
+   if(!pin?.state.credentials.some(c=>c.id===proof.delegation.credentialId&&c.role==='device'))throw Error('Personal message credential revoked');
+   if(Date.now()>proof.activity.expiresAt||Date.now()>proof.delegation.expiresAt)throw Error('Personal message proof expired');
+  }
+ }
  const response=await remoteJson(target+'/api/federation/messages',signMessage(payload));
  const certificate=await remoteJson(payload.recipient+'federation-key.json');checkAck(response,payload,discovery.publicKey,certificate);
 }
