@@ -1,7 +1,8 @@
+import {handlePublicRoutes} from './server/public-routes.js';
 import {json,body,html,socialHtml,redirect,applySecurityHeaders} from './server/http.js';
 import {healthReport} from './server/health.js';
 import {initMessaging} from './messaging-store.js';
-import {federationMessages,handleMessaging} from './messaging.js';
+import {handleMessaging} from './messaging.js';
 import {normalizeListenHost,listenOrigin} from './listen-host.js';
 import {refreshDemoSystemFeeds} from './social.js';
 import {DEMO_MAX_SEARCHES,allowDemoRegistration,requireDemoActive} from './demo.js';
@@ -28,7 +29,7 @@ import http,{type ServerResponse} from 'node:http';
 import {readFile,mkdir,rm,readdir} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomUUID,createHash} from 'node:crypto';
+import {randomUUID} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
 import {loadStaticAssets,handleStaticRoute} from './server/static-routes.js';
@@ -45,9 +46,9 @@ import {getSharedVintedSearch,getSharedWebLink,classifyFollowLink,sharedPostText
 import {parseAndroidShare,stashSharedFile,takeSharedFile} from './share-upload.js';
 import {MIN_POLL_MS,MAX_POLL_MS,MIN_BETWEEN_MS,MAX_BETWEEN_MS,type Watch, type Database} from './model.js';
 import {IMAGE_DIR,imageCacheStats,cacheImage,cacheScreenshotImage,readCachedImage,cachedImageMime,enforceImageCacheLimit} from './images.js';
-import {rssCacheStats,publicFile,handleSocial,publicComments,initializeSocialStats,recordFeedRead,adSenseAdsTxt,managedSources,removeManagedSource} from './social.js';
+import {rssCacheStats,handleSocial,initializeSocialStats,managedSources,removeManagedSource} from './social.js';
 import {initializeFamilies,signupAllowed,claimFirstAccount,profileAllowed,profileName,familyView,addOwnProfile,makeFamily,departFamily,inviteMember,pairingPrincipal,finishFamilyPairing,isPendingPrincipal,allowedProfileScope,defaultProfile,isPrimaryAccount,profileAge,setProfileBirthDate,blacklistFor,urlBlocked,managedMinors,canManageBlacklist,setBlacklist} from './family-store.js';
-import {uploadMedia,serveMedia,pruneOrphanMedia} from './social-media.js';
+import {uploadMedia,pruneOrphanMedia} from './social-media.js';
 
 const actionLimits=new RateLimiter();
 const WEB_DIR=join(dirname(fileURLToPath(import.meta.url)),'..','web');
@@ -295,25 +296,7 @@ async function main(){ensureAuthConfig();
    passkeySignIn(res,verified,req);
    json(res,200,{ok:true});return;
   }
-  // Static user media is public, bounded and cached independently of the Actions image cache.
-  if(req.method==='GET'&&url.pathname.startsWith('/social/media/')){
-   const owner='u_'+url.pathname.split('/')[3];const viewer=GUEST?localIdentity():session(req,res);const own=!!viewer&&(GUEST?viewer.id===owner:profileAllowed(viewer.id,owner,viewer.profileScope));
-   if(await serveMedia(req,res,url.pathname,own))return;
-   json(res,404,{error:'Media not found'});return;
-  }
-  if(req.method==='GET'&&url.pathname==='/ads.txt'){const content=adSenseAdsTxt();res.writeHead(content?200:404,{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(content);return}
-  if(await federationMessages(req,res,url))return;
-  if(await publicComments(req,res,url))return;
-  // Public social profiles and RSS/Atom/JSON feeds are independent of login.
-  if(req.method==='GET'&&/^\/social\/u\/([a-f0-9]{40})(?:\/|$)/.test(url.pathname)){
-   const asset=await publicFile(url.pathname);
-   if(!asset){json(res,404,{error:'Profile not found'});return}
-   const etag='"'+createHash('sha256').update(asset.content).digest('hex')+'"';
-   if(req.headers['if-none-match']===etag){res.writeHead(304,{ETag:etag,'Cache-Control':DEMO?'no-store':'public, max-age=60, stale-while-revalidate=300'});res.end();return}
-   res.writeHead(200,{'Content-Type':asset.type+'; charset=utf-8','Cache-Control':'public, max-age=60, stale-while-revalidate=300',ETag:etag,'X-Content-Type-Options':'nosniff'});
-   if(['application/rss+xml','application/atom+xml','application/feed+json'].includes(asset.type)){const target=/^\/social\/u\/([a-f0-9]{40})/.exec(url.pathname);if(target)res.once('finish',()=>recordFeedRead('u_'+target[1]))}
-   res.end(asset.content);return;
-  }
+  if(await handlePublicRoutes(req,res,url,GUEST,DEMO))return;
   const principal=GUEST?localIdentity():session(req,res);
   if(!GUEST&&req.method==='POST'&&['/api/passkeys/confirm/options','/api/passkeys/confirm/verify'].includes(url.pathname)){
    if(!principal||principal.profileScope||!principal.sessionId||!correctOrigin(req)){json(res,403,{error:'Unrestricted authenticated session required'});return}
