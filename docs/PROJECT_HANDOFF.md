@@ -343,3 +343,7 @@ Extracted advertising platform/provider settings and federation key settings int
 ## Frontend profile, publication and feed components
 
 Extracted PeerTube player, auction carousel, social counters and publication detail from the app entry point. Preserve API contracts, media restrictions, profile navigation and advertising disclosures. Added interactive regression tests for video activation, carousel controls, profile pagination and publication rendering. Require 80% changed-line coverage before merge.
+
+## Publication draft hook
+
+Extracted composer draft state, attachment selection, gallery limits and asynchronous media preview lifecycle from App into `social/features/publications/use-publication-draft.ts`. Preserve upload preparation, cancellation and object URL cleanup. Interactive tests cover attachment restrictions, gallery limits, focus and preview failures. Require 80% changed-line coverage.
