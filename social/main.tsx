@@ -1,3 +1,5 @@
+import {preparePhoto} from './features/media/prepare-photo';
+import {uploadError} from './features/media/upload-error';
 import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,TimelinePage,SocialState,Stats,SocialPerson} from './model/types';
 import {t,date} from './shared/i18n';
 import {route,profilePath,privateImage,feedFromPath,localPublicProfile,publicationDetailPath} from './shared/navigation';
@@ -49,36 +51,6 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  const filtered=rows.filter(row=>(!errorsOnly||!errorCount||row.error)&&[row.name,row.url,row.extra,row.error].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).sort((a,b)=>Number(Boolean(b.error))-Number(Boolean(a.error)));
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-title"><b className="sw-followed-name">{row.name}</b>{row.local&&<span className="sw-local-server" title={t('Same server')} aria-label={t('Same server')} role="img"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span>}</div><div className="sw-followed-info"><small>{/^https?:\/\//i.test(row.url)?<a href={localPublicProfile(row.url)?profilePath(row.url):row.url} target={localPublicProfile(row.url)?undefined:"_blank"} rel={localPublicProfile(row.url)?undefined:"noopener noreferrer"} title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions">{renderBookmark?.(row)}<InterestPicker value={row.priority||'normal'} name={row.name} disabled={working} onChange={value=>onPriority(row.id,value)}/>{onNotify&&<NotificationBell enabled={!!row.notify} name={row.name} disabled={working} onToggle={()=>onNotify(row.id,!row.notify)}/>} {onBlacklist&&/^https?:\/\//i.test(row.url)&&<button type="button" className="sw-followed-block" disabled={working} title={t('Add to blacklist')} aria-label={t('Add to blacklist')+' · '+row.name} onClick={()=>{if(window.confirm(t('Add this URL to the blacklist?')+'\n'+row.url))onBlacklist(row.url)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button>}<button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
-/** Resize full-resolution camera photos before uploading them. The 15 MB limit is applied after compression. */
-async function preparePhoto(file:File):Promise<File>{
- if(!file.type.startsWith('image/'))return file;
- let bitmap:ImageBitmap;
- // Decode close to upload resolution on Chrome/Android to avoid huge camera bitmaps.
- // Older browsers may not support resize options; the canvas still scales down safely.
- try{bitmap=await createImageBitmap(file,{resizeWidth:2048,resizeQuality:'high'})}
- catch{bitmap=await createImageBitmap(file)}
- try{
-  if(!bitmap.width||!bitmap.height)throw Error('Invalid image dimensions');
-  const ratio=Math.min(1,2048/Math.max(bitmap.width,bitmap.height));
-  const targetW=Math.max(1,Math.round(bitmap.width*ratio));
-  const targetH=Math.max(1,Math.round(bitmap.height*ratio));
-  const canvas=document.createElement('canvas');
-  canvas.width=targetW;canvas.height=targetH;
-  const ctx=canvas.getContext('2d',{alpha:false});
-  if(!ctx)throw Error('Canvas is unavailable');
-  ctx.drawImage(bitmap,0,0,targetW,targetH);
-  const data=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Image encoding failed')),'image/jpeg',0.82));
-  return new File([data],(file.name.replace(/\.[^.]*$/,'')||'photo')+'.jpg',{type:'image/jpeg',lastModified:Date.now()});
- }finally{bitmap.close()}
-}
-const uploadError=(message:string):string=>{
- if(/Input image exceeds pixel limit|pixel limit|image too large|invalid image dimensions|Photo resolution exceeds/i.test(message))
-  return t('This photo has an unusually high resolution. Please try taking it again or choosing a smaller image.');
- if(/exceeds 15 MB|exceeds size limit/i.test(message))return t('Photo or video exceeds 15 MB. Choose a smaller file.');
- if(/unsupported media type|invalid video data/i.test(message))return t('This photo or video format is not supported.');
- if(/image encoding failed|canvas is unavailable|could not be processed/i.test(message))return t('The photo could not be processed. Please choose another one.');
- return message;
-};
 function PeerTubePlayer({url,link}:{url:string;link:string}){const [playing,setPlaying]=useState(false);const safe=peerTubeEmbed(url,link);if(!safe||new URL(safe).origin===location.origin)return null;return <div className="sw-link-preview">{playing?<iframe className="sw-link-embed" src={safe} title={t('Embedded video')} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen/>:<button type="button" className="sw-secondary" onClick={()=>setPlaying(true)}>▶ {t('Play video')}</button>}</div>}
 function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;alt:string;wide?:boolean;fallback?:string;blankOnError?:boolean}){
  const [failed,setFailed]=useState(false);

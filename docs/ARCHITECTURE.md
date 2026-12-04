@@ -88,3 +88,7 @@ The existing social and watch JSON request helpers now share `social/api/client.
 ## Frontend model and browser helpers
 
 Frontend DTOs now live in `social/model/types.ts`; browser declarations, translation/date helpers, navigation and source initials have focused modules under `social/shared/`. Existing DTO shapes and navigation behavior are preserved. Added four regression tests for translations, delegated profiles, origin checks and Unicode initials. Validate diff coverage before merge.
+
+## Frontend media preparation
+
+Photo resizing, JPEG encoding and upload error translation are extracted into `social/features/media/`. The existing browser decoder fallback, maximum dimensions, encoding quality, file names and translated error messages are preserved. Added five focused tests covering non-image passthrough, scaling, legacy decode fallback, bitmap cleanup and error mapping. Raw upload transport and UI orchestration remain unchanged. Validate 80% diff coverage before merge.
