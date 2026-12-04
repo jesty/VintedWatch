@@ -7,9 +7,12 @@ test('known publication and direct YouTube channels resolve without network disc
  const id='UC'+'a'.repeat(22);const found=await discoverSources('https://www.youtube.com/channel/'+id,unexpected);assert.equal(found[0].url,'https://www.youtube.com/feeds/videos.xml?channel_id='+id);
 });
 test('local discovery requests only the resolved profile identity',async()=>{
- const id='a'.repeat(40);const origin=new URL(process.env.PUBLIC_URL||'http://localhost:3000').origin;
- const found=await discoverSources(origin+'/social/u/'+id+'/',async owner=>{assert.equal(owner,'u_'+id);return 'Local author'});
- assert.equal(found[0].name,'Local author');
+ const id='a'.repeat(40);const previous=process.env.PUBLIC_URL;
+ process.env.PUBLIC_URL='https://instance.example';
+ try{
+  const found=await discoverSources('https://instance.example/social/u/'+id+'/',async owner=>{assert.equal(owner,'u_'+id);return 'Local author'});
+  assert.equal(found[0].name,'Local author');
+ }finally{if(previous===undefined)delete process.env.PUBLIC_URL;else process.env.PUBLIC_URL=previous}
 });
 test('source discovery preserves canonical social URLs and exact podcast matching',()=>{
  assert.equal(sourceFromUrl('https://example.org/@alice/123').url,'https://example.org/@alice.rss');
