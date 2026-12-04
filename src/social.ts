@@ -1,14 +1,16 @@
+import {externalItems,blueskyItems,cachedFeed} from './modules/feed/cache.js';
+export {rssCacheStats,refreshDemoSystemFeeds} from './modules/feed/cache.js';
 import {publicBase,baseUrl} from './modules/feed/public-urls.js';
 import {readHttp} from './modules/feed/http-client.js';
 import {sourceFromUrl,discoverSources} from './modules/feed/discovery.js';
 export {sourceFromUrl,applePodcastFeed,spotifyMatches,verifiedSpotifyAppleShow,youtubeChannelIdFromHtml} from './modules/feed/discovery.js';
 import type {Source,AdProvider,AgeRating,Post,Profile,SocialUser,Item,Feed} from './modules/feed/types.js';
-import {clean,validMedia,feedParser,parseFeed,parseFeedDocument,isOwnsferaFeedDocument,decodeHtmlEntities} from './modules/feed/parser.js';
+import {clean,validMedia,parseFeed,decodeHtmlEntities} from './modules/feed/parser.js';
 export {parseFeed,isOwnsferaFeedDocument,decodeHtmlEntities} from './modules/feed/parser.js';
 import {enableNewPushSource} from './web-push.js';
 import {DEMO,DEMO_MAX_SOURCES,DEMO_MAX_POSTS,demoActive,requireDemoActive} from './demo.js';
 import {rm as removeDemoSocialFolder} from 'node:fs/promises';
-import {DEMO_FEEDS,isDemoSystemFeed} from './demo-presets.js';
+import {DEMO_FEEDS} from './demo-presets.js';
 import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
 import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
 import {profileAge,urlBlocked,blacklistFor,federationProfileIds} from './family-store.js';
@@ -16,7 +18,6 @@ import {ageAllowed} from './age-rating.js';
 import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
 import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
-import {ByteLru,boundedInt,rssGate} from './performance.js';
 import {withArticleImages} from './rss-article-images.js';
 import {linkPreview,publicationReference,type LinkPreview} from './link-preview.js';
 /**
@@ -90,33 +91,9 @@ export function initializeSocialStats(){
 export function recordFeedRead(id:string){if(!demoActive(id))return;advanceReads();addRead(id,lastMinute,1);dirty=true}
 function socialStats(id:string):SocialStats{advanceReads();return {followers:followers.get(id)?.size||0,following:following.get(id)?.size||0,reads24h:reads.get(id)?.total||0}}
 
-type FetchResult={ownsfera?:boolean;expires:number;checkedAt:string;items:Item[];error?:string};
-const rssCache=new ByteLru<FetchResult>(boundedInt('RSS_CACHE_MB',64,4,256)*1_000_000,1000,30*60_000);
-setInterval(()=>rssCache.prune(),60000).unref();
-export const rssCacheStats=()=>rssCache.stats();
-const rssInflight=new Map<string,Promise<FetchResult>>();
 const escapeHtml=(v:unknown)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const escapeXml=escapeHtml;
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
-function cachedExternalFeed(url:string){const cached=rssCache.get(url);if(cached)return cached;if(DEMO&&storageReady()&&isDemoSystemFeed(url)){const saved=getRecord<FetchResult>('demo-system-feed',url);if(saved){rssCache.set(url,saved);return saved}}return undefined}
-async function externalItems(source:Source,background=true):Promise<FetchResult>{
- const cached=cachedExternalFeed(source.url);
- if(cached&&cached.expires>Date.now())return cached;
- const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
- const work=(async()=>{
-  try{
-   const xml=await readHttp(source.url);const doc=feedParser.parse(xml);const items=parseFeedDocument(doc,source.url);
-   if(DEMO&&isDemoSystemFeed(source.url)&&!items.length&&cached?.items.length)throw Error('Feed temporarily returned no items');
-   const data={ownsfera:isOwnsferaFeedDocument(doc),checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000,items};rssCache.set(source.url,data);if(DEMO&&storageReady()&&isDemoSystemFeed(source.url)&&items.length)putRecord('demo-system-feed',source.url,data);return data;
-  }catch(error){
-   const data={checkedAt:new Date().toISOString(),expires:Date.now()+60_000,items:cached?.items||[],ownsfera:cached?.ownsfera,error:error instanceof Error?error.message:'RSS unavailable'};
-   rssCache.set(source.url,data);return data;
-  }
- })();
- rssInflight.set(source.url,work);
- void work.finally(()=>rssInflight.delete(source.url)).catch(()=>{});
- return background&&cached?cached:work;
-}
 function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'ownsfera user',bio:'',link:'',displayName:identity?.name||'ownsfera user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
 const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
 async function load(id:string,identity?:Identity):Promise<SocialUser>{
@@ -246,34 +223,6 @@ async function body(req:IncomingMessage){
  return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
 }
 /** Normalize native profiles and supported networks to a single source model. */
-async function blueskyItems(source:Source,background=true):Promise<FetchResult>{
- const cached=rssCache.get(source.url);if(cached&&cached.expires>Date.now())return cached;
- const pending=rssInflight.get(source.url);if(pending)return background&&cached?cached:pending;
- const work=blueskyItemsInternal(source);rssInflight.set(source.url,work);
- void work.finally(()=>rssInflight.delete(source.url)).catch(()=>{});return background&&cached?cached:work;
-}
-async function blueskyItemsInternal(source:Source):Promise<FetchResult>{
- const cached=rssCache.get(source.url);
- if(cached&&cached.expires>Date.now())return cached;
- const actor=new URL(source.url).pathname.split('/')[2];
- try{
-  const endpoint='https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?actor='+encodeURIComponent(decodeURIComponent(actor))+'&filter=posts_no_replies&limit=40';
-  const data=JSON.parse(await readHttp(endpoint));
-  if(!Array.isArray(data.feed))throw Error('Bluesky returned an invalid feed');
-  const items:Item[]=data.feed.filter((x:any)=>!x?.reason&&!x?.post?.record?.reply&&x?.post?.record?.$type==='app.bsky.feed.post').slice(0,40).map((x:any)=>{
-   const post=x.post,record=post.record||{};
-   const link='https://bsky.app/profile/'+encodeURIComponent(post.author?.handle||post.author?.did||decodeURIComponent(actor))+'/post/'+encodeURIComponent(String(post.uri||'').split('/').pop()||'');
-   const photo=record.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.fullsize||post.embed?.images?.[0]?.thumb||post.embed?.media?.images?.[0]?.fullsize;
-   const text=clean(record.text,5000);
-   const date=Date.parse(record.createdAt||post.indexedAt||'');
-   return {id:clean(post.uri,400),title:text.slice(0,140)||'Bluesky post',description:text.slice(0,1000),image:validMedia(photo),link,publishedAt:Number.isFinite(date)?new Date(date).toISOString():new Date(0).toISOString(),author:clean(post.author?.displayName||post.author?.handle,100)};
-  }).sort((a:Item,b:Item)=>b.publishedAt.localeCompare(a.publishedAt));
-  const result={items,checkedAt:new Date().toISOString(),expires:Date.now()+5*60_000};rssCache.set(source.url,result);return result;
- }catch(error){
-  const result={items:cached?.items||[],error:error instanceof Error?error.message:'Bluesky unavailable',checkedAt:new Date().toISOString(),expires:Date.now()+60_000};
-  rssCache.set(source.url,result);return result;
- }
-}
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
 function normalizeRssSource(source:Source):Source{return source.type==='rss'?{...source,name:decodeHtmlEntities(source.name),handle:decodeHtmlEntities(source.handle),bio:decodeHtmlEntities(source.bio)}:source}
 async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
@@ -433,7 +382,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
       result[post]={...(input.operation==='set'?setReaction(post,author,input.value,disabled):reactionSummary(post,author.profile)),disabled};
      }else{
       // Remote writes require an advertised source and the same age checks as comments.
-      const source=user.sources.find(source=>rssCache.get(source.url)?.items.some(i=>i.reactionsUrl===endpoint&&ageAllowed(profileAge(id),i)));
+      const source=user.sources.find(source=>cachedFeed(source.url)?.items.some(i=>i.reactionsUrl===endpoint&&ageAllowed(profileAge(id),i)));
       if(!source)throw Error('Reactions unavailable');
       if(DEMO&&input.operation==='set')throw Error('Remote interaction unavailable in demo mode');
       if(input.operation==='set')result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove')))});
@@ -447,7 +396,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
   if(method==='PUT'&&/^posts\/[a-f0-9-]{36}\/comment-policy$/.test(path)){const pid=path.split('/')[1];const policy=commentPolicy(await body(req));await mutate(id,identity,user=>{const p=user.posts.find(p=>p.id===pid);if(!p)throw Error('Post not found');p.commentPolicy=policy},false);send(res,200,{policy});return true}
   if(method==='POST'&&path==='comments'){
    const input=await body(req);const operation=input.operation;rateLimit('local:'+id,40);
-   if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&rssCache.get(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed||urlBlocked(id,source?.url,item.link,item.commentFeed)||!ageAllowed(profileAge(id),item))throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
+   if(operation==='external'){const user=await load(id,identity);const source=user.sources.find(s=>s.slug===input.feed);const item=source&&cachedFeed(source.url)?.items.find(i=>i.id===input.item);if(!item?.commentFeed||urlBlocked(id,source?.url,item.link,item.commentFeed)||!ageAllowed(profileAge(id),item))throw Error('Comments unavailable');const comments=parseFeed(await readHttp(item.commentFeed,512000),item.commentFeed).map(i=>({id:i.id,text:i.description||i.title,createdAt:i.publishedAt,author:{name:i.author||'Anonymous'}}));send(res,200,{comments});return true}
    const post=canonicalPost(input.post);const endpoint=commentEndpoint(post);if(urlBlocked(id,post,endpoint))throw Error('Comments unavailable');const local=new URL(post).origin===origin();
    if(local&&!ageAllowed(profileAge(id),await existingPublication(post)))throw Error('Comments unavailable');
    if(!local&&profileAge(id)<18){const user=await load(id,identity);const feeds=await feedsFor(user,id);if(!feeds.some(f=>f.items.some(i=>i.commentsUrl===endpoint&&ageAllowed(profileAge(id),i))))throw Error('Comments unavailable')}
@@ -629,5 +578,3 @@ export async function seedDemoSocial(identity:Identity){if(hasSocial(identity.id
 
 export async function purgeDemoSocial(id:string){await queues.get(id)?.catch(()=>{});syncEdges(id,new Set());for(const follower of followers.get(id)||[]){following.get(follower)?.delete(id)}followers.delete(id);adProfiles.delete(id);reads.delete(id);for(const set of expiration.values())set.delete(id);dirty=true;const saved=getRecord<Record<string,unknown>>('settings','feed-reads');if(saved&&Object.hasOwn(saved,id)){delete saved[id];putRecord('settings','feed-reads',saved)}await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
 
-let warmingDemoFeeds=false;
-export async function refreshDemoSystemFeeds(){if(!DEMO||warmingDemoFeeds)return;warmingDemoFeeds=true;try{await Promise.allSettled(DEMO_FEEDS.map(f=>externalItems({...f,customName:true,bio:'',handle:'',type:'rss'},false)))}finally{warmingDemoFeeds=false}}
