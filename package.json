@@ -14,7 +14,8 @@
     "build:social": "esbuild social/main.tsx --bundle --minify --format=iife --target=es2022 --jsx=automatic --outfile=web/social-app.js",
     "check:social": "tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom --allowSyntheticDefaultImports --skipLibCheck social/main.tsx",
     "prestart": "npm run build:social",
-    "test:worker": "node --import tsx --test src/worker-isolation.test.ts"
+    "test:worker": "node --import tsx --test src/worker-isolation.test.ts",
+    "test:coverage": "c8 npm test"
   },
   "dependencies": {
     "open": "^10.1.0",
@@ -38,6 +39,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/qrcode": "^1.5.5",
-    "@types/web-push": "^3.6.4"
+    "@types/web-push": "^3.6.4",
+    "c8": "10.1.3"
   }
 }

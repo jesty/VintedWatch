@@ -299,3 +299,7 @@ Advertising settings, provider management, rendering and profile index now live 
 ## Federation and interaction routes extraction
 
 Public federation endpoints, key rotation, notifications, comments and reactions now live in `src/modules/federation/routes.ts`. Publication preview is shared via `src/modules/publications/preview.ts`. Preserve route ordering, caller error handling, signatures, rate limits, age and blacklist checks, and existing mutation queue. Three focused route regression tests added; CI pending before merge.
+
+## PR coverage quality gate
+
+User requires at least 80% changed executable line coverage for new PRs, not an immediate global legacy threshold. c8 reports total coverage and diff-cover compares PR changes against the base SHA. Reports are uploaded by CI. Existing Node tests remain in use; browser-specific tests will be needed for new UI code. Verify CI before enabling any required branch-protection check. No production changes.

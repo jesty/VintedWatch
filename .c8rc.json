@@ -1,0 +1,29 @@
+{
+  "all": true,
+  "include": [
+    "src/**/*.{ts,tsx,js,mjs}",
+    "social/**/*.{ts,tsx,js,mjs}",
+    "web/**/*.{js,mjs,ts,tsx}"
+  ],
+  "exclude": [
+    "**/*.test.*",
+    "**/*.spec.*",
+    "**/*.d.ts",
+    "web/social-app.js",
+    "**/node_modules/**"
+  ],
+  "extension": [
+    ".ts",
+    ".tsx",
+    ".js",
+    ".mjs"
+  ],
+  "exclude-after-remap": true,
+  "reporter": [
+    "text-summary",
+    "html",
+    "lcov",
+    "json-summary"
+  ],
+  "reports-dir": "coverage"
+}

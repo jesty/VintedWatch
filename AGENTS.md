@@ -114,3 +114,7 @@ Favor readable, strongly typed code, explicit error handling, low coupling, high
 ### Definition of done for code changes
 
 Before considering a change complete, verify that it belongs to the correct domain, respects SOLID and the Boy Scout Rule, introduces no avoidable duplication or circular dependencies, preserves compatibility and security invariants, and has appropriate tests and documentation. Run the existing validation commands and report any failures or checks that could not be run.
+
+### Mandatory pull request coverage
+
+Every new PR must achieve at least **80% line coverage on new or modified executable application code (diff coverage)**. This is a minimum gate, not a target for the entire legacy codebase. Run `npm run test:coverage` and inspect the reports in `coverage/`; the CI compares the LCOV report with the PR base commit and fails below 80%. Include backend, shared code and frontend/browser code; unexecuted source files must be represented in coverage. Add meaningful behavior and regression tests, particularly for error paths, security and persistence. Do not game coverage with trivial assertions, exclusions, or ignore directives. Documentation-only changes have no executable-line threshold. Track overall line, branch, function and statement coverage as a baseline; improve it progressively under the Boy Scout Rule. Do not merge a PR with a failing coverage check.
