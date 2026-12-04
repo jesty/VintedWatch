@@ -48,3 +48,7 @@ Family management, blacklist and parental controls are extracted into `src/serve
 ## Social feed parser extraction
 
 RSS/Atom parsing and backend social data types are extracted into `src/modules/feed/parser.ts` and `types.ts`. Existing exports from social.ts remain compatible. Parser security options, federation marker recognition and media URL validation are unchanged. Existing social tests plus three new focused parser tests validate the extraction. CI pending before merge; source discovery, cache and persistence remain in social.ts.
+
+## Source discovery extraction
+
+External source normalization and discovery now live in `src/modules/feed/discovery.ts`, with shared public URL and bounded HTTP helpers. Local profile names are resolved via a callback to the existing social store; blacklist checks remain at the original call sites. Existing exports, network safety and request limits are preserved. Three regression tests added. CI pending before merge.
