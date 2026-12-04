@@ -291,3 +291,7 @@ Public profile HTML, individual publication pages and personal RSS/Atom/JSON gen
 ## Social repository extraction
 
 Social record defaults, reads, transactional writes, legacy JSON fallback and per-user mutation serialization now live in `src/modules/profiles/repository.ts`. The existing publication regeneration and post-save graph/ad indexing order is preserved via a callback within the mutation queue. Demo cleanup still waits for pending mutations. No schema, filename or persistence format changes. Added two focused default/path regression tests; CI pending before merge.
+
+## Advertising domain extraction
+
+Advertising settings, provider management, rendering and profile index now live in `src/modules/advertising/service.ts`. Social HTTP helpers retain their original JSON response and 64 KB body parser semantics in `src/server/social-http.ts`. Demo guard, admin authorization, route order, mutation queue and persistence remain unchanged. Three focused regression tests added; CI pending before merge.

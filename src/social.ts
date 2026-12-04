@@ -1,3 +1,6 @@
+import {initializeAdvertising,indexAds,purgeAdIndex,publicAdMarkup,adDeliveryEnabled,handleAdSettings,handleAdProviders} from './modules/advertising/service.js';
+export {adSenseAdsTxt} from './modules/advertising/service.js';
+import {send,body} from './server/social-http.js';
 import {blank,userPath,load,save,mutateSocial,waitForSocialMutation} from './modules/profiles/repository.js';
 import {postItems,publicProfileVersion,generatePublicFiles,escapeHtml} from './modules/publications/render.js';
 import {atomicText} from './infrastructure/atomic-text.js';
@@ -48,16 +51,10 @@ import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy} from './comme
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
-const AD_SETTINGS=join(DIR,'adsense-settings.json');
-type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
-let adSettings:AdSenseSettings={enabled:false,hostPublisherId:'',privacyUrl:'',googleCmpPublished:false,platformApproved:false};
-let adSettingsQueue=Promise.resolve();
-const adProfiles=new Map<string,{profile?:AdProvider;posts:Map<string,AdProvider>}>();
-function indexAds(id:string,user:SocialUser){const providers=new Map((user.adProviders||[]).map(p=>[p.id,p]));const posts=new Map<string,AdProvider>();for(const p of user.posts){const provider=p.adProviderId&&providers.get(p.adProviderId);if(provider&&!p.ageRating)posts.set(p.id,provider)}const profile=user.profileAdProviderId&&!user.posts.some(p=>p.ageRating)?providers.get(user.profileAdProviderId):undefined;if(profile||posts.size)adProfiles.set(id,{profile,posts});else adProfiles.delete(id)}
 let statsReady:Promise<void>|undefined;
 export function initializeSocialStats(){
  if(!statsReady)statsReady=(async()=>{
-  const savedAds=storageReady()?JSON.stringify(getRecord('settings','adsense-settings')||null):await readFile(AD_SETTINGS,'utf8').catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return '';throw e});if(savedAds&&savedAds!=='null'){try{adSettings=validateAdSettings(JSON.parse(savedAds))}catch(e){console.error('Invalid AdSense settings; advertising disabled',e)}}
+  await initializeAdvertising();
   for(const name of storageReady()?socialIds().map(id=>id+'.json'):await readdir(USERS).catch((e:NodeJS.ErrnoException)=>{if(e.code==='ENOENT')return [];throw e})){const id=name.slice(0,-5);if(name.endsWith('.json')&&validId(id)){const user=await load(id);syncEdges(id,targetIds(user));indexAds(id,user)}}
   await initializeFeedReads(DIR,atomicText);
  })();
@@ -67,18 +64,6 @@ const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
 function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
  return mutateSocial(id,identity,fn,regeneratePublic,(id,user)=>{syncEdges(id,targetIds(user));indexAds(id,user)});
 }
-function affiliateUrl(value:unknown):string|null{try{const u=new URL(clean(value,2048));return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
-function validateAdSettings(input:any):AdSenseSettings{
- const hostPublisherId=clean(input.hostPublisherId,30),privacyUrl=clean(input.privacyUrl,2048);
- if(hostPublisherId&&!/^ca-pub-\d{16}$/.test(hostPublisherId))throw Error('Invalid platform Publisher ID');
- if(privacyUrl&&!affiliateUrl(privacyUrl))throw Error('Invalid HTTPS privacy policy URL');
- for(const k of ['enabled','googleCmpPublished','platformApproved'])if(typeof input[k]!=='boolean')throw Error('Invalid AdSense setting');
- if(input.enabled&&(!hostPublisherId||!privacyUrl||!input.googleCmpPublished||!input.platformApproved))throw Error('Complete platform approval and consent setup before enabling ads');
- return {hostPublisherId,privacyUrl,enabled:input.enabled,googleCmpPublished:input.googleCmpPublished,platformApproved:input.platformApproved};
-}
-function adDeliveryEnabled(){return adSettings.enabled&&adSettings.platformApproved&&adSettings.googleCmpPublished&&!!adSettings.hostPublisherId&&!!adSettings.privacyUrl}
-export function adSenseAdsTxt(){return adSettings.hostPublisherId?'google.com, '+adSettings.hostPublisherId.replace(/^ca-/,'')+', DIRECT, f08c47fec0942fa0\n':''}
-function adMarkup(provider:AdProvider|undefined){if(!provider)return '';if(provider.type==='affiliate'){const url=affiliateUrl(provider.url);if(!url)return '';return '<aside aria-label="Advertisement" style="margin:24px 0;padding:16px;border:1px solid #dfd6ed;border-radius:12px"><small>ADV · Affiliate</small><p>'+escapeHtml(provider.bannerText)+'</p><a href="'+escapeHtml(url)+'" target="_blank" rel="sponsored noopener noreferrer">'+escapeHtml(provider.name)+' ↗</a></aside>'}if(!adDeliveryEnabled()||!/^ca-pub-\d{16}$/.test(provider.publisherId)||!/^\d{10}$/.test(provider.slotId))return '';const host=adSettings.hostPublisherId;return '<aside aria-label="Advertisement" style="margin:24px 0;text-align:center"><small>Advertisement</small><p><a href="'+escapeHtml(adSettings.privacyUrl)+'" rel="noopener noreferrer">Privacy policy</a></p><ins class="adsbygoogle" style="display:block" data-ad-client="'+provider.publisherId+'" data-ad-host="'+host+'" data-ad-slot="'+provider.slotId+'" data-ad-format="auto" data-full-width-responsive="true"></ins></aside><script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='+host+'" crossorigin="anonymous"></script><script>(window.adsbygoogle=window.adsbygoogle||[]).push({});</script>'}
 async function publicPostComments(id:string,pid:string){
  const post=new URL('post/'+pid,baseUrl(id)).href;
  const items=await listComments(post);
@@ -96,7 +81,7 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
   if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on ownsfera</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
 
   if(name.startsWith('post/')){const canonical=new URL(name,baseUrl(id)).href;content=Buffer.from(content.toString('utf8').replace('</head>','<link rel="alternate" type="application/json+oembed" href="'+escapeHtml(canonical+'/oembed')+'"></head>'))}
-  if(name==='index.html'||name.startsWith('post/')){const index=adProfiles.get(id);const provider=name==='index.html'?index?.profile:index?.posts.get(name.slice(5));const markup=adMarkup(provider);const comments=name.startsWith('post/')?await publicPostComments(id,name.slice(5)):'';if(markup||comments)content=Buffer.from(content.toString('utf8').replace('</main>',markup+comments+'</main>'))}
+  if(name==='index.html'||name.startsWith('post/')){const markup=publicAdMarkup(id,name==='index.html'?undefined:name.slice(5));const comments=name.startsWith('post/')?await publicPostComments(id,name.slice(5)):'';if(markup||comments)content=Buffer.from(content.toString('utf8').replace('</main>',markup+comments+'</main>'))}
   const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
   return {content,type};
  }catch(error){
@@ -104,12 +89,6 @@ export async function publicFile(pathname:string):Promise<{content:Buffer,type:s
   // Repair a missing generated page from the persistent source record, never generate per normal read.
   try{const user=await load(id);if(!user.posts.length&&!user.sources.length&&user.profile.nick==='ownsfera user')return null;await generatePublicFiles(id,user);await readFile(file);return publicFile(pathname)}catch{return null}
  }
-}
-function send(res:ServerResponse,status:number,value:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(value))}
-async function body(req:IncomingMessage){
- const parts:Buffer[]=[];let n=0;
- for await(const chunk of req){n+=chunk.length;if(n>64_000)throw Error('Social request exceeds size limit');parts.push(Buffer.from(chunk))}
- return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');
 }
 /** Normalize native profiles and supported networks to a single source model. */
 /** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
@@ -231,14 +210,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    }
    send(res,405,{error:'Method not allowed'});return true;
   }
-  if(path==='adsense-settings'){
-   if(!canManageAds){send(res,403,{error:'Instance administrator required'});return true}
-   if(method==='GET'){send(res,200,{settings:adSettings});return true}
-   if(method==='PUT'){const next=validateAdSettings(await body(req));const write=adSettingsQueue.catch(()=>{}).then(async()=>{if(storageReady())putRecord('settings','adsense-settings',next);else await atomicText(AD_SETTINGS,JSON.stringify(next));adSettings=next});adSettingsQueue=write;await write;send(res,200,{settings:adSettings});return true}
-  }
+  if(await handleAdSettings(req,res,path,method,canManageAds))return true;
   if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
    const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item||!ageAllowed(profileAge(id),item)||urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))){send(res,404,{error:'Post not found'});return true}
-   send(res,200,{item,profile:user.profile,owner,adHtml:adMarkup(adProfiles.get(owner)?.posts.get(pid))});return true
+   send(res,200,{item,profile:user.profile,owner,adHtml:publicAdMarkup(owner,pid)});return true
   }
   if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
   if(method==='GET'&&/^profiles\/u_[a-f0-9]{40}\/stats$/.test(path)){const target=path.split('/')[1];send(res,200,{...socialStats(target),isFollowing:followingOf(id)?.has(target)||false,followsYou:followersOf(id)?.has(target)||false});return true}
@@ -293,21 +268,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'ownsfera user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=!DEMO&&(input.anonymous===true||!!token);
    if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...await changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token),policy:publication.policy})}else{if(DEMO)throw Error('Remote interaction unavailable in demo mode');const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
   }
-  if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null});return true}
-  if(method==='PUT'&&path==='profile-ad-provider'){const input=await body(req);const target=input.providerId;if(target!==null&&typeof target!=='string')throw Error('Invalid advertising provider');await mutate(id,identity,user=>{if(target&&!user.adProviders?.some(p=>p.id===target))throw Error('Invalid advertising provider');user.profileAdProviderId=target||undefined},false);send(res,200,{ok:true});return true}
-  if(method==='POST'&&path==='ad-providers'){
-   const input=await body(req);const name=clean(input.name,80);
-   let provider:AdProvider;
-   if(!name)throw Error('Invalid advertising provider name');
-   if(input.type==='affiliate'){const url=affiliateUrl(input.url),bannerText=clean(input.bannerText,300);if(!url||!bannerText)throw Error('Invalid affiliate HTTPS URL or banner text');provider={id:randomUUID(),type:'affiliate',name,url,bannerText}}
-   else if(input.type==='adsense'){const publisherId=clean(input.publisherId,30),slotId=clean(input.slotId,30);if(!/^ca-pub-\d{16}$/.test(publisherId)||!/^\d{10}$/.test(slotId))throw Error('Invalid advertising provider settings');provider={id:randomUUID(),type:'adsense',name,publisherId,slotId}}
-   else throw Error('Invalid advertising provider type');
-   await mutate(id,identity,user=>{const list=user.adProviders||[];if(list.length>=20)throw Error('Too many advertising providers');user.adProviders=[...list,provider]},false);
-   send(res,201,{provider});return true;
-  }
-  if(method==='DELETE'&&/^ad-providers\/[a-f0-9-]{36}$/.test(path)){
-   const target=path.split('/')[1];await mutate(id,identity,user=>{user.adProviders=(user.adProviders||[]).filter(p=>p.id!==target);if(user.profileAdProviderId===target)user.profileAdProviderId=undefined},false);send(res,200,{ok:true});return true;
-  }
+  if(await handleAdProviders(req,res,path,method,identity,mutate))return true;
   if(method==='GET'&&path==='timeline'){
    const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0',profileAge(id),blacklistFor(id)]);
    const cursor=parseCursor(url.searchParams.get('cursor')||'');
@@ -465,5 +426,5 @@ export async function pushSourceKeys(owner:string){return (await load(owner)).so
 
 export async function seedDemoSocial(identity:Identity){if(hasSocial(identity.id))return;const user=blank(identity);user.sources=DEMO_FEEDS.map(f=>({...f,customName:true,bio:'',handle:'',type:'rss'}));await save(identity.id,user,false)}
 
-export async function purgeDemoSocial(id:string){await waitForSocialMutation(id);purgeProfileStats(id);adProfiles.delete(id);await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
+export async function purgeDemoSocial(id:string){await waitForSocialMutation(id);purgeProfileStats(id);purgeAdIndex(id);await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
 
