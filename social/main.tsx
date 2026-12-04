@@ -1,3 +1,7 @@
+import {Img} from './components/image';
+import {AdvBadge,AiBadge,AgeBadge,AdvMedia} from './components/disclosure-badges';
+import {ShareButton,ShareDialog} from './features/sharing/share-dialog';
+import {StoryScreen,StoryStrip,PublicStories} from './features/stories/story-viewer';
 import {useBookmarks} from './features/bookmarks/use-bookmarks';
 import {BookmarkButton} from './features/bookmarks/bookmark-button';
 import {useTheme} from './hooks/use-theme';
@@ -57,148 +61,12 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-title"><b className="sw-followed-name">{row.name}</b>{row.local&&<span className="sw-local-server" title={t('Same server')} aria-label={t('Same server')} role="img"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span>}</div><div className="sw-followed-info"><small>{/^https?:\/\//i.test(row.url)?<a href={localPublicProfile(row.url)?profilePath(row.url):row.url} target={localPublicProfile(row.url)?undefined:"_blank"} rel={localPublicProfile(row.url)?undefined:"noopener noreferrer"} title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions">{renderBookmark?.(row)}<InterestPicker value={row.priority||'normal'} name={row.name} disabled={working} onChange={value=>onPriority(row.id,value)}/>{onNotify&&<NotificationBell enabled={!!row.notify} name={row.name} disabled={working} onToggle={()=>onNotify(row.id,!row.notify)}/>} {onBlacklist&&/^https?:\/\//i.test(row.url)&&<button type="button" className="sw-followed-block" disabled={working} title={t('Add to blacklist')} aria-label={t('Add to blacklist')+' · '+row.name} onClick={()=>{if(window.confirm(t('Add this URL to the blacklist?')+'\n'+row.url))onBlacklist(row.url)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button>}<button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
 function PeerTubePlayer({url,link}:{url:string;link:string}){const [playing,setPlaying]=useState(false);const safe=peerTubeEmbed(url,link);if(!safe||new URL(safe).origin===location.origin)return null;return <div className="sw-link-preview">{playing?<iframe className="sw-link-embed" src={safe} title={t('Embedded video')} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen/>:<button type="button" className="sw-secondary" onClick={()=>setPlaying(true)}>▶ {t('Play video')}</button>}</div>}
-function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;alt:string;wide?:boolean;fallback?:string;blankOnError?:boolean}){
- const [failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[src]);
- return src&&!failed?<img className={wide?'sw-image wide':'sw-image'} src={privateImage(src)} alt={alt} loading="lazy" onError={()=>setFailed(true)}/>:blankOnError?null:<div className={(wide?'sw-image missing wide':'sw-image missing')+(fallback?' sw-source-initials':'')} aria-label={alt}>{fallback||'▧'}</div>;
-}
 function AuctionCarousel({item,onShare,renderBookmark}:{item:Entry;onShare:(item:Entry)=>void;renderBookmark:(item:Entry)=>React.ReactNode}){
  const slides=item.slides||[item];
  const rail=useRef<HTMLDivElement>(null);
  const [index,setIndex]=useState(0);
  const move=(n:number)=>{const el=rail.current;if(el)el.scrollTo({left:el.clientWidth*n,behavior:'smooth'})};
  return <div className="sw-auction-carousel"><div className="sw-auction-rail" ref={rail} onScroll={e=>{const el=e.currentTarget;setIndex(Math.max(0,Math.min(slides.length-1,Math.round(el.scrollLeft/(el.clientWidth||1)))))}}>{slides.map(slide=><div className="sw-auction-slide" key={slide.id}>{slide.image&&<a href={slide.link} target="_blank" rel="noreferrer"><Img src={slide.image} alt={slide.title} wide/></a>}<div className="sw-entry-body"><h2>{slide.title}</h2><p>{slide.description}</p><div className="sw-entry-foot"><a href={slide.link} target="_blank" rel="noreferrer">{t('Read more')} ↗</a><ShareButton onClick={()=>onShare(slide)}/>{renderBookmark(slide)}</div></div></div>)}</div>{slides.length>1&&<div className="sw-auction-controls"><button type="button" disabled={index===0} onClick={()=>move(index-1)} aria-label={t('Previous')}>‹</button><span aria-live="polite">{index+1} / {slides.length}</span><button type="button" disabled={index===slides.length-1} onClick={()=>move(index+1)} aria-label={t('Next')}>›</button></div>}</div>;
-}
-function AdvBadge(){return <span className="sw-adv-badge" aria-label="Advertising">ADV</span>}
-function AiBadge(){return <span className="sw-adv-badge sw-ai-badge">AI Generated</span>}
-function AgeBadge({age}:{age:AgeRating}){return <span className="sw-adv-badge sw-age-badge" aria-label={t('Minimum age')+' '+age}>{age}+</span>}
-function AdvMedia({adv,ai,age,visual,children}:{adv?:boolean;ai?:boolean;age?:AgeRating;visual:boolean;children:React.ReactNode}){return adv||ai||age?<div className={visual?'sw-adv-media':'sw-adv-text'}>{children}{adv&&<AdvBadge/>}{ai&&<AiBadge/>}{age&&<AgeBadge age={age}/>}</div>:<>{children}</>}
-function StoryScreen({feeds,feedStart,close,markSeen,openFeed,openPublication,commentsOpen,renderComments,renderMenu,publicMode=false}:{feeds:Feed[];feedStart:number;close:()=>void;markSeen:(v:string[])=>void;openFeed:(s:string)=>void;openPublication:(path:string)=>void;commentsOpen:boolean;renderComments:(feed:Feed,item:Entry,onOpen:(v:boolean)=>void)=>React.ReactNode;renderMenu:(id:string,onOpen:(v:boolean)=>void)=>React.ReactNode;publicMode?:boolean}){
- const [f,setF]=useState(feedStart),[i,setI]=useState(0),[progress,setProgress]=useState(0);
- const feed=feeds[f],story=feed?.items[i];
- const hasVideo=story?.mediaKind==='video'||/\.(mp4|webm)(?:\?|$)/i.test(story?.image||'');
- const candidate=story&&!hasVideo?storyEmbed(story.link,story.externalUrl,story.embedUrl):null;
- const embedded=candidate&&new URL(candidate.url).origin!==location.origin?candidate:null;
- const moving=hasVideo&&!embedded;
- const [muted,setMuted]=useState(true);
- const audioCommand=useRef<((muted:boolean)=>void)|null>(null);
- const [menuOpen,setMenuOpen]=useState(false);const paused=menuOpen||commentsOpen;const stage=useRef<HTMLDivElement>(null);
- const toggleAudio=()=>{const value=!muted;const video=stage.current?.querySelector('video');if(video){video.muted=value;if(!paused&&video.paused)void video.play().catch(()=>{video.muted=true;setMuted(true)})}else audioCommand.current?.(value);setMuted(value)};
- const advancing=useRef(false);
- const swipeStart=useRef<{x:number;y:number;id:number;locked:boolean}|null>(null);
- const suppressClick=useRef(0);
- const [swipe,setSwipe]=useState(0);
- const gesturePaused=swipe>0;
- const threshold=()=>Math.min(120,Math.max(65,(stage.current?.clientWidth||320)*0.28));
- const cancelSwipe=()=>{if(swipeStart.current?.locked)suppressClick.current=Date.now()+450;swipeStart.current=null;setSwipe(0)};
- const skipFeed=()=>{
-  if(!feed||paused||advancing.current)return;
-  advancing.current=true;
-  markSeen(feed.items.map(item=>feed.slug+':'+item.id));
-  setProgress(0);
-  if(f<feeds.length-1){setF(f+1);setI(0)}else close();
- };
- const onSwipeStart=(e:React.TouchEvent<HTMLDivElement>)=>{
-  cancelSwipe();
-  if(paused||e.touches.length!==1)return;
-  const target=e.target as Element;
-  if(target.closest('a,button,input,textarea,select')&&!target.closest('.sw-story-navigation'))return;
-  const touch=e.touches[0];swipeStart.current={x:touch.clientX,y:touch.clientY,id:touch.identifier,locked:false};
- };
- const onSwipeMove=(e:React.TouchEvent<HTMLDivElement>)=>{
-  const start=swipeStart.current;if(!start)return;
-  if(paused||e.touches.length!==1){cancelSwipe();return}
-  const touch=Array.from(e.touches).find(t=>t.identifier===start.id);if(!touch){cancelSwipe();return}
-  const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-  if(!start.locked){
-   if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){cancelSwipe();return}
-   if(dx<8||dx<Math.abs(dy)*1.5)return;
-   start.locked=true;
-  }
-  setSwipe(Math.max(0,Math.min(dx/threshold(),1)));
- };
- const onSwipeEnd=(e:React.TouchEvent<HTMLDivElement>)=>{
-  const start=swipeStart.current;cancelSwipe();
-  if(!start||paused||!start.locked)return;
-  const touch=Array.from(e.changedTouches).find(t=>t.identifier===start.id);if(!touch)return;
-  const dx=touch.clientX-start.x,dy=touch.clientY-start.y;
-  if(dx>=threshold()&&dx>Math.abs(dy)*1.5)skipFeed();
- };
- useEffect(()=>{advancing.current=false},[f,i]);
- const next=useCallback(()=>{
-  if(!feed||advancing.current||paused||swipeStart.current?.locked)return;
-  advancing.current=true;
-  if(story)markSeen([feed.slug+':'+story.id]);
-  setProgress(0);
-  if(i<feed.items.length-1)setI(i+1);
-  else if(f<feeds.length-1){setF(f+1);setI(0)}
-  else close();
- },[feed,story,i,f,feeds,close,markSeen,paused]);
- const prev=()=>{if(paused)return;setProgress(0);if(i>0)setI(i-1);else if(f>0){setF(f-1);setI(feeds[f-1].items.length-1)}};
- useEffect(()=>{setProgress(0)},[f,i]);
- useEffect(()=>{if(moving||paused||gesturePaused)return;let last=performance.now();const tick=setInterval(()=>{const now=performance.now();const delta=(now-last)/6500;last=now;setProgress(p=>Math.min(p+delta,1))},80);return ()=>clearInterval(tick)},[f,i,moving,paused,gesturePaused]);
- useEffect(()=>{const video=stage.current?.querySelector('video');if(video){if(paused||gesturePaused)video.pause();else void video.play().catch(()=>{})}},[f,i,paused,gesturePaused]);
- useEffect(()=>{if(!moving&&!paused&&!gesturePaused&&progress>=1)next()},[progress,next,moving,paused,gesturePaused]);
- const onVideoTime=(video:HTMLVideoElement)=>setProgress(storyVideoProgress(video.currentTime,video.duration));
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(paused)return;if(e.key==='Escape')close();if(e.key==='ArrowRight')next();if(e.key==='ArrowLeft')prev()};window.addEventListener('keydown',key);return ()=>window.removeEventListener('keydown',key)},[close,next,paused]);
- if(!feed||!story)return null;
- return <div className="sw-story-overlay" role="dialog" aria-modal="true" aria-label={t('Story viewer')}>
-  <div className={"sw-story-view"+(embedded?" sw-story-embedded":"")} ref={stage} style={{touchAction:'pan-y'}} onTouchStart={onSwipeStart} onTouchMove={onSwipeMove} onTouchEnd={onSwipeEnd} onTouchCancel={cancelSwipe} onClickCapture={e=>{if(Date.now()<suppressClick.current){e.preventDefault();e.stopPropagation()}}}>
-   {embedded?<StoryPlayer key={feed.slug+':'+story.id} embed={embedded} paused={paused||gesturePaused} muted={muted} audioCommand={audioCommand} onEnded={next} t={t}/>:story.storyDesign?<StoryArt key={feed.slug+':'+story.id} design={story.storyDesign} src={story.image} video={hasVideo} play muted={muted} onEnded={next} onVideoTime={onVideoTime}/>:hasVideo?<video key={feed.slug+':'+story.id} className="sw-story-video" src={story.image||''} muted={muted} autoPlay playsInline onEnded={next} onTimeUpdate={ev=>onVideoTime(ev.currentTarget)} onLoadedMetadata={ev=>onVideoTime(ev.currentTarget)}/>:<Img src={story.mediaKind==='file'?null:story.image} alt={story.title} blankOnError wide/>}
-   <div className="sw-story-shade"/>{story.adv&&<span className="sw-story-adv"><AdvBadge/></span>}{story.aiGenerated&&<span className="sw-story-ai"><AiBadge/></span>}{story.ageRating&&<span className="sw-story-age"><AgeBadge age={story.ageRating}/></span>}
-   <div className="sw-story-bars">{feed.items.map((x,n)=><span key={x.id}><b style={{width:n<i?'100%':n===i?(progress*100)+'%':'0%'}}/></span>)}</div>
-   <div className="sw-story-top"><button className="sw-story-author" onClick={()=>{openFeed(feed.slug);close()}}>{feed.name}</button>{(hasVideo||embedded)&&<button type="button" className="sw-story-sound" aria-label={t(muted?'Enable story sound':'Disable story sound')} title={t(muted?'Enable story sound':'Disable story sound')} aria-pressed={!muted} onClick={toggleAudio}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/>{muted?<path d="m16 9 6 6m0-6-6 6"/>:<><path d="M15 9a4 4 0 0 1 0 6"/><path d="M18 5a9 9 0 0 1 0 14"/></>}</svg></button>}{feed.slug==='me'&&renderMenu(story.id,setMenuOpen)}<button className="sw-story-close" onClick={close} aria-label={t('Close')}>✕</button></div>
-   {feed.items.length>3&&f<feeds.length-1&&!paused&&!gesturePaused&&<div className="sw-story-skip-hint"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg><span>{t('Swipe right to skip all stories and go to the next source')}</span></div>}
-   <div className="sw-story-content"><div className="sw-story-copy"><h2>{story.storyDesign?(story.description?story.title:''):story.title}</h2><p>{story.description}</p>{story.externalUrl&&!embedded&&(publicMode?<a href={story.externalUrl} target="_blank" rel="noopener noreferrer">{t('Shared link')} ↗</a>:<LinkPreview key={story.externalUrl} url={story.externalUrl} t={t} compact onOpen={openPublication}/>)}</div><div className="sw-story-actions">{story.link&&<a href={embedded?.source||(publicMode?story.link:publicationDetailPath(story.link)||story.link)} rel="noreferrer" target={publicMode||!embedded&&publicationDetailPath(story.link)?undefined:'_blank'} onClick={e=>{const path=publicMode||embedded?null:publicationDetailPath(story.link);if(path){e.preventDefault();openPublication(path)}}}>{t(embedded?'Open original video':'Open article')} ↗</a>}{renderComments(feed,story,setMenuOpen)}</div></div>
-   {swipe>0&&<div className={'sw-story-skip-feedback'+(swipe>=1?' ready':'')} role="status"><div className="sw-story-skip-icon"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 5 10 7-10 7V5ZM19 5v14"/></svg></div><strong>{t('Skip all stories from this source')}</strong><span>{feed.name}</span><small>{t(swipe>=1?'Release to skip':'Keep swiping right')}</small><div className="sw-story-skip-track"><b style={{width:swipe*100+'%'}}/></div></div>}
-   <div className="sw-story-navigation"><button type="button" className="sw-story-left" aria-label={t('Previous')} onClick={prev}><span aria-hidden="true">‹</span></button><button type="button" className="sw-story-right" aria-label={t('Next')} onClick={next}><span aria-hidden="true">›</span></button></div>
-  </div>
- </div>;
-}
-function StoryStrip({feeds,onStory,onFeed}:{feeds:Feed[];onStory:(feed:Feed,index:number)=>void;onFeed:(slug:string)=>void}){
- return <div className="sw-stories">{feeds.map((f,i)=><div className="sw-story" key={f.slug}><button type="button" onClick={()=>onStory(f,i)} aria-label={t('Stories of')+' '+f.name}><span className="sw-story-ring"><Img src={f.items[0]?.mediaKind==='file'||f.items[0]?.mediaKind==='video'||f.items[0]?.ageRating?null:f.items[0]?.image} alt={f.name} fallback={sourceInitials(f.name)}/></span></button><button type="button" className="sw-story-label" onClick={()=>onFeed(f.slug)}>{f.name}</button></div>)}</div>
-}
-function PublicStories({feed}:{feed:Feed}){
- const [open,setOpen]=useState(false);const opened=useRef(false);
- const close=useCallback(()=>{if(opened.current){opened.current=false;if(history.state?.swPublicStory)history.back()}setOpen(false)},[]);
- useEffect(()=>{const pop=()=>{opened.current=Boolean(history.state?.swPublicStory);setOpen(opened.current)};window.addEventListener('popstate',pop);return()=>window.removeEventListener('popstate',pop)},[]);
- useEffect(()=>{if(!open)return;const old=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=old}},[open]);
- const show=()=>{if(opened.current)return;history.pushState({...history.state,swPublicStory:true},'',location.href);opened.current=true;setOpen(true)};
- return <><StoryStrip feeds={[feed]} onStory={show} onFeed={show}/>{open&&<StoryScreen publicMode feeds={[feed]} feedStart={0} close={close} markSeen={()=>{}} openFeed={()=>{}} openPublication={path=>location.assign(path)} commentsOpen={false} renderComments={()=>null} renderMenu={()=>null}/>}</>
-}
-function ShareButton({onClick}:{onClick:()=>void}){
- return <button type="button" className="sw-share-button" onClick={onClick} aria-label={t('Share')}><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>{t('Share')}</button>
-}
-function ShareDialog({post,close,onCreate,onChat}:{post:SharePost;close:()=>void;onCreate:(kind:'post'|'story')=>void;onChat?:()=>void}){
- const [copied,setCopied]=useState(false),[showAll,setShowAll]=useState(false),[sharing,setSharing]=useState(false);
- const seeAll=async()=>{if(sharing)return;if(typeof navigator.share==='function'){setSharing(true);try{await navigator.share({title:post.title,text:post.title,url:post.url});close();return}catch(e){if((e as Error).name==='AbortError')return}finally{setSharing(false)}}setShowAll(true)};
- const textBox=useRef<HTMLTextAreaElement>(null);
- const dialog=useRef<HTMLDivElement>(null);
- useEffect(()=>{const previous=document.activeElement as HTMLElement|null;dialog.current?.focus();return ()=>previous?.focus()},[]);
- const copy=async()=>{try{await navigator.clipboard.writeText(shareText(post));setCopied(true)}catch{textBox.current?.focus();textBox.current?.select();try{setCopied(document.execCommand('copy'))}catch{}}};
- return <div className="sw-create-overlay sw-share-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
-  <div ref={dialog} tabIndex={-1} className="sw-create-dialog sw-share-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-share-title" onKeyDown={e=>{if(e.key==='Escape')close();if(e.key==='Tab'){const elements=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button,a[href],textarea')||[]);if(e.shiftKey&&document.activeElement===elements[0]){e.preventDefault();elements.at(-1)?.focus()}else if(!e.shiftKey&&document.activeElement===elements.at(-1)){e.preventDefault();elements[0]?.focus()}}}}>
-   <div className="sw-row-between"><h2 id="sw-share-title">{t('Share post')}</h2><button className="sw-create-close" onClick={close} aria-label={t('Close')}>✕</button></div>
-   <p className="sw-share-title">{post.title}</p>
-   {!showAll?<div className="sw-share-choices">
-    {onChat&&<button type="button" className="sw-create-option" onClick={onChat}><span className="sw-create-option-icon"><MessageIcon/></span><strong>{t('Send in chat')}</strong></button>}
-    <button type="button" className="sw-create-option" onClick={()=>onCreate('post')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M16 3l5 5M10 14l-1 1 1-5L18 2l4 4-8 8z"/></svg></span><strong>{t('Create a post')}</strong></button>
-    <button type="button" className="sw-create-option" onClick={()=>onCreate('story')}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M8 5h8M8 19h8"/><circle cx="12" cy="11" r="2"/></svg></span><strong>{t('Create a story')}</strong></button>
-    <button type="button" className="sw-create-option" disabled={sharing} onClick={()=>void seeAll()}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg></span><strong>{t('See all')}</strong></button>
-   </div>:<>
-   <button type="button" className="sw-secondary" onClick={()=>setShowAll(false)}>{t('Back')}</button>
-   <div className="sw-share-destinations">
-    {shareDestinations(post).map(d=><a key={d.name} href={d.href} target="_blank" rel="noopener noreferrer">{d.name} ↗</a>)}
-   </div>
-   <label className="sw-share-copy-label">{t('Text and link')}<textarea ref={textBox} readOnly rows={3} value={shareText(post)}/></label>
-   <button type="button" className="sw-secondary" onClick={()=>void copy()}>{t('Copy text and link')}</button>
-   {copied&&<p role="status">{t('Copied to clipboard')}</p>}
-   <p className="sw-hint">{t('For Instagram and TikTok, copy the text and link, then create a post in the platform. Media uploads may be required.')}</p>
-   <div className="sw-share-destinations"><a href="https://www.tiktok.com/upload" target="_blank" rel="noopener noreferrer">TikTok ↗</a><a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div>
-   {post.image&&<a href={post.image} target="_blank" rel="noopener noreferrer">{t('Open original media')} ↗</a>}
-   </>}
-  </div>
- </div>;
 }
 function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<unknown>}){
  const [stats,setStats]=useState<Stats|undefined>(initial);
