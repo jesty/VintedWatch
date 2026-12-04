@@ -1,10 +1,11 @@
+import type {PersonalEnvelope} from './personal-enforcement.js';
 import {database,transaction,hasSocial,readSocial} from './sqlite-store.js';
 import {federationProfileIds,profileAge,urlBlocked,sameMessagingFamily} from './family-store.js';
 import {DEMO} from './demo.js';
 import {origin,blocked} from './comment-federation.js';
 import {profileId,profileUrl} from './profile-federation.js';
 import {randomUUID} from 'node:crypto';
-export type MessagePayload={id:string;sender:string;recipient:string;name:string;text:string;created:number;operation:'message'|'read'};
+export type MessagePayload={id:string;sender:string;recipient:string;name:string;text:string;created:number;operation:'message'|'read';personalProof?:PersonalEnvelope};
 export type MessageRow={id:string;owner:string;peer:string;sender:string;recipient:string;name:string;text:string;created:number;status:string;seen:number};
 export function initMessaging(){database().exec(`
 CREATE TABLE IF NOT EXISTS dm_threads(owner TEXT NOT NULL,peer TEXT NOT NULL,name TEXT NOT NULL,state TEXT NOT NULL,muted INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL,PRIMARY KEY(owner,peer));
@@ -52,14 +53,14 @@ function receiveInner(owner:string,p:MessagePayload){
 export function sendMessage(owner:string,peerInput:unknown,textInput:unknown,fallback:string,idInput?:unknown){
  return transaction(()=>sendMessageInTransaction(owner,peerInput,textInput,fallback,idInput));
 }
-export function sendMessageInTransaction(owner:string,peerInput:unknown,textInput:unknown,fallback:string,idInput?:unknown,created=Date.now()){
+export function sendMessageInTransaction(owner:string,peerInput:unknown,textInput:unknown,fallback:string,idInput?:unknown,created=Date.now(),personalProof?:PersonalEnvelope){
  assertEligible(owner);const peer=canonicalPeer(peerInput);checkPeer(owner,peer);if(typeof textInput!=='string'||!textInput.trim()||textInput.length>4000)throw Error('Invalid message');
  if(thread(owner,peer)?.state==='request')throw Error('Accept message request first');
  const local=new URL(peer).origin===origin(),recipient=local?profileId(peer,origin()):null;if(recipient)assertEligible(recipient);
  const id=typeof idInput==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(idInput)?idInput:randomUUID(),sender=profileUrl(owner,origin());
  const old=existing(owner,id);if(old){if(old.sender!==sender||old.recipient!==peer||old.text!==textInput.trim())throw Error('Message id conflict');return {id,status:old.status}}
  if(Number(db().prepare('SELECT count(*) AS n FROM dm_outbox WHERE owner=?').get(owner)?.n)>=500)throw Error('Message queue full');
- const p:MessagePayload={id,sender,recipient:peer,name:localName(owner,fallback),text:textInput.trim(),created,operation:'message'};
+ const p:MessagePayload={id,sender,recipient:peer,name:localName(owner,fallback),text:textInput.trim(),created,operation:'message',...(personalProof!==undefined?{personalProof}:{})};
  upsertThread(owner,peer,recipient?localName(recipient):thread(owner,peer)?.name||new URL(peer).hostname,'accepted',p.created);insert(owner,peer,p,local?'delivered':'queued',1);if(recipient)receiveInner(recipient,p);else queue(owner,p);bump(owner);return {id,status:local?'delivered':'queued'};
 }
 export function receiveMessage(owner:string,p:MessagePayload,issuer:string,nonce:string,issued:number){
