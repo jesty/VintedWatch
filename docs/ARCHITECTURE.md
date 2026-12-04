@@ -100,3 +100,7 @@ Theme persistence and cross-tab synchronization, demo expiry, menu viewport sizi
 ## Frontend bookmarks feature
 
 Bookmark transport, state hook and button are now owned by `social/features/bookmarks/`. Preserve selected profile, kind/URL matching, mutation/reload order and errors. Tests cover save/delete, kind matching, failure and initial rendering. Validate diff coverage before merge.
+
+## Frontend component boundaries
+
+Extracted image and disclosure components, sharing dialog and story viewer into dedicated modules. Preserve existing markup, callbacks, public story navigation and labels. Added server-render regression tests; interactive browser paths require additional coverage before merge.
