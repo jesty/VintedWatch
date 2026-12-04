@@ -1,3 +1,4 @@
+import {appendIdentityEvent,readIdentityPin,identityCheckpoint} from './personal-identity-store.js';
 import {enableNewPushSource} from './web-push.js';
 import {DEMO,DEMO_MAX_SOURCES,DEMO_MAX_POSTS,demoActive,requireDemoActive} from './demo.js';
 import {rm as removeDemoSocialFolder} from 'node:fs/promises';
@@ -623,6 +624,22 @@ async function publicationPreview(target:string):Promise<LinkPreview>{
  return {url:target,host:new URL(target).hostname,title:item.title,description:item.description.slice(0,500),image:item.mediaKind==='video'||item.mediaKind==='file'?'':item.image||'',quote:{author:user.profile.nick,authorUrl:baseUrl(ref.owner),avatar:user.profile.avatar||'',publishedAt:item.publishedAt,kind:item.type||'post',ageRating:item.ageRating,adv:item.adv,aiGenerated:item.aiGenerated}};
 }
 export async function publicComments(req:IncomingMessage,res:ServerResponse,url:URL):Promise<boolean>{
+ // Experimental identity transport. Policy enforcement is not yet enabled.
+ const personalMatch=/^\/social\/u\/([a-f0-9]{40})\/personal-identity\.json$/.exec(url.pathname);
+ if(personalMatch&&process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO){
+  if(req.method!=='GET'){send(res,405,{error:'Method not allowed'});return true}
+  try{
+   rateLimit('personal-identity:'+String(req.socket.remoteAddress),60);
+   const pin=readIdentityPin(baseUrl('u_'+personalMatch[1]));
+   if(!pin){send(res,404,{error:'Personal identity not found'});return true}
+   const after=Number(url.searchParams.get('after')||'0');
+   if(!Number.isSafeInteger(after)||after<0||after>pin.state.sequence)throw Error('Invalid identity cursor');
+   const events=pin.events.slice(after,after+16);
+   send(res,200,{checkpoint:identityCheckpoint(pin),events,next:after+events.length});
+  }catch{send(res,400,{error:'Personal identity unavailable'})}
+  return true;
+ }
+
  const embedMatch=/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})\/oembed$/.exec(url.pathname);
  if(embedMatch&&req.method==='GET'){
   try{
@@ -669,6 +686,21 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  if(DEMO&&/^(ad-providers|profile-ad-provider|adsense-settings)(?:\/|$)/.test(path)){send(res,403,{error:'Unavailable in demo mode'});return true}
  try{
+  if(path==='personal-identity'){
+   if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL!=='1'||DEMO||identity.provider==='local'||identity.profileScope){send(res,403,{error:'Personal identity unavailable'});return true}
+   const actor=baseUrl(id);
+   if(method==='GET'){const pin=readIdentityPin(actor);send(res,200,{state:pin?.state??null,experimental:true,enforcement:false});return true}
+   if(method==='POST'){
+    rateLimit('personal-identity-write:'+id,6);
+    const input=await body(req);
+    if(input?.event?.actor!==actor)throw Error('Personal identity actor mismatch');
+    // Do not publish policy promises until all mutation paths enforce them.
+    if(input.event.change?.type==='policy')throw Error('Personal signature policy enforcement not yet available');
+    const pin=await appendIdentityEvent(input);
+    send(res,200,{state:pin.state,experimental:true,enforcement:false});return true
+   }
+   send(res,405,{error:'Method not allowed'});return true
+  }
   if(path==='federation/key'){
    if(DEMO){send(res,403,{error:'Unavailable in demo mode'});return true}
    if(identity.provider==='local'){send(res,403,{error:'Authenticated account required'});return true}
