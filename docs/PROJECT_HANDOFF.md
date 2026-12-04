@@ -287,3 +287,7 @@ Follower graph, rolling 24-hour feed reads and their persistence now live in `sr
 ## Public publication rendering extraction
 
 Public profile HTML, individual publication pages and personal RSS/Atom/JSON generation now live in `src/modules/publications/render.ts`. Existing rendering, public URLs, XML namespaces, disclosure metadata, stale permalink cleanup and public profile version marker are preserved. Atomic text writes are shared via `src/infrastructure/atomic-text.ts`. The legacy generatePublicFiles export remains available. Added projection and escaping tests alongside existing public feed tests. CI pending before merge.
+
+## Social repository extraction
+
+Social record defaults, reads, transactional writes, legacy JSON fallback and per-user mutation serialization now live in `src/modules/profiles/repository.ts`. The existing publication regeneration and post-save graph/ad indexing order is preserved via a callback within the mutation queue. Demo cleanup still waits for pending mutations. No schema, filename or persistence format changes. Added two focused default/path regression tests; CI pending before merge.
