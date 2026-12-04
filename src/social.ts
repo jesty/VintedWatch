@@ -1,3 +1,4 @@
+import {blank,userPath,load,save,mutateSocial,waitForSocialMutation} from './modules/profiles/repository.js';
 import {postItems,publicProfileVersion,generatePublicFiles,escapeHtml} from './modules/publications/render.js';
 import {atomicText} from './infrastructure/atomic-text.js';
 export {generatePublicFiles} from './modules/publications/render.js';
@@ -22,7 +23,7 @@ import {profileAge,urlBlocked,blacklistFor,federationProfileIds} from './family-
 import {ageAllowed} from './age-rating.js';
 import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
 import {storyItems,timelineItems} from './publication-placement.js';
-import {storageReady,getRecord,putRecord,socialIds,hasSocial,readSocial,writeSocial,transaction} from './sqlite-store.js';
+import {storageReady,getRecord,putRecord,socialIds,hasSocial} from './sqlite-store.js';
 import {withArticleImages} from './rss-article-images.js';
 import {linkPreview,publicationReference,type LinkPreview} from './link-preview.js';
 /**
@@ -32,13 +33,13 @@ import {linkPreview,publicationReference,type LinkPreview} from './link-preview.
  */
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {randomUUID} from 'node:crypto';
-import {mkdir,readFile,rename,writeFile,readdir} from 'node:fs/promises';
-import {join,dirname} from 'node:path';
+import {readFile,readdir} from 'node:fs/promises';
+import {join} from 'node:path';
 import {assertPublicUrl} from './safe-http.js';
 import {ROOT} from './multi-store.js';
 import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
-import {defaultAlgorithm,normalizeAlgorithm} from './feed-algorithm.js';
+import {normalizeAlgorithm} from './feed-algorithm.js';
 import {validateGallery,validateStoryDesign} from './publication-design.js';
 import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,authenticateReactionEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
@@ -51,7 +52,6 @@ const AD_SETTINGS=join(DIR,'adsense-settings.json');
 type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
 let adSettings:AdSenseSettings={enabled:false,hostPublisherId:'',privacyUrl:'',googleCmpPublished:false,platformApproved:false};
 let adSettingsQueue=Promise.resolve();
-const queues=new Map<string,Promise<void>>();
 const adProfiles=new Map<string,{profile?:AdProvider;posts:Map<string,AdProvider>}>();
 function indexAds(id:string,user:SocialUser){const providers=new Map((user.adProviders||[]).map(p=>[p.id,p]));const posts=new Map<string,AdProvider>();for(const p of user.posts){const provider=p.adProviderId&&providers.get(p.adProviderId);if(provider&&!p.ageRating)posts.set(p.id,provider)}const profile=user.profileAdProviderId&&!user.posts.some(p=>p.ageRating)?providers.get(user.profileAdProviderId):undefined;if(profile||posts.size)adProfiles.set(id,{profile,posts});else adProfiles.delete(id)}
 let statsReady:Promise<void>|undefined;
@@ -64,28 +64,8 @@ export function initializeSocialStats(){
  return statsReady;
 }
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
-function blank(identity?:Identity):SocialUser{return {version:1,profile:{nick:identity?.name||'ownsfera user',bio:'',link:'',displayName:identity?.name||'ownsfera user'},posts:[],sources:[],seen:[],read:[],algorithm:defaultAlgorithm()}}
-const userPath=(id:string)=>{if(!validId(id))throw Error('Invalid user');return join(USERS,id+'.json')};
-async function load(id:string,identity?:Identity):Promise<SocialUser>{
- if(DEMO&&!demoActive(id))return blank();
- try{const parsed=storageReady()?(readSocial<SocialUser>(id)||blank(identity)):JSON.parse(await readFile(userPath(id),'utf8'));return { ...blank(identity),...parsed,algorithm:normalizeAlgorithm(parsed.algorithm),read:Array.isArray(parsed.read)?parsed.read.filter((x:unknown)=>typeof x==='string').slice(-5000):[] }}catch(error){if((error as NodeJS.ErrnoException).code==='ENOENT')return blank(identity);throw error}
-}
-async function save(id:string,record:SocialUser,regeneratePublic=true,previous?:SocialUser){
- requireDemoActive(id);if(storageReady())transaction(()=>writeSocial(id,record));else{const target=userPath(id);await mkdir(dirname(target),{recursive:true,mode:0o700});
- const tmp=target+'.'+randomUUID()+'.tmp';
- await writeFile(tmp,JSON.stringify(record),{mode:0o600});await rename(tmp,target);}
- if(regeneratePublic)await generatePublicFiles(id,record,previous);
-}
-async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
- const prior=queues.get(id)||Promise.resolve();
- let release:()=>void=()=>{};
- const next=new Promise<void>(resolve=>{release=resolve});
- const queued=prior.catch(()=>{}).then(()=>next);
- queues.set(id,queued);
- await prior.catch(()=>{});
- try{
-  const user=await load(id,identity);const previous=regeneratePublic?structuredClone(user):undefined;const result=await fn(user);await save(id,user,regeneratePublic,previous);syncEdges(id,targetIds(user));indexAds(id,user);return result;
- }finally{release();if(queues.get(id)===queued)queues.delete(id)}
+function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
+ return mutateSocial(id,identity,fn,regeneratePublic,(id,user)=>{syncEdges(id,targetIds(user));indexAds(id,user)});
 }
 function affiliateUrl(value:unknown):string|null{try{const u=new URL(clean(value,2048));return u.protocol==='https:'&&!u.username&&!u.password?u.href:null}catch{return null}}
 function validateAdSettings(input:any):AdSenseSettings{
@@ -485,5 +465,5 @@ export async function pushSourceKeys(owner:string){return (await load(owner)).so
 
 export async function seedDemoSocial(identity:Identity){if(hasSocial(identity.id))return;const user=blank(identity);user.sources=DEMO_FEEDS.map(f=>({...f,customName:true,bio:'',handle:'',type:'rss'}));await save(identity.id,user,false)}
 
-export async function purgeDemoSocial(id:string){await queues.get(id)?.catch(()=>{});purgeProfileStats(id);adProfiles.delete(id);await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
+export async function purgeDemoSocial(id:string){await waitForSocialMutation(id);purgeProfileStats(id);adProfiles.delete(id);await removeDemoSocialFolder(join(PUBLIC,id.slice(2)),{recursive:true,force:true});await removeDemoSocialFolder(userPath(id),{force:true})}
 
