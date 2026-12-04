@@ -311,3 +311,7 @@ User requires at least 80% changed executable line coverage for new PRs, not an 
 ## Frontend modularization: JSON API transport
 
 The existing social and watch JSON request helpers now share `social/api/client.ts`. Preserve endpoint prefixes, selected-profile header, request body serialization and error messages. Three regression tests exercise success, request defaults and server errors. Keep remaining frontend behavior unchanged. Validate changed-line coverage before merge.
+
+## Frontend model and browser helpers
+
+Frontend DTOs now live in `social/model/types.ts`; browser declarations, translation/date helpers, navigation and source initials have focused modules under `social/shared/`. Existing DTO shapes and navigation behavior are preserved. Added four regression tests for translations, delegated profiles, origin checks and Unicode initials. Validate diff coverage before merge.
