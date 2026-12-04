@@ -83,7 +83,7 @@ test('tutorial animations pause and resume on stage activation without restartin
  assert.match(html,/function togglePlayback\(index\)/);
  assert.match(html,/animation-play-state:paused!important/);
  assert.match(html,/feedbackTimer=setTimeout\(\(\)=>el.classList.remove\('visible'\),1000\)/);
- assert.match(html,/index===active&&!paused&&!reduced.matches/);
+ assert.match(html,/index===active&&visible&&!document.hidden&&!paused&&!reduced.matches/);
  assert.match(html,/stage.addEventListener\('keydown'/);
 });
 
@@ -105,4 +105,6 @@ test('homepage keeps messaging within the feature grid and removes the three-ste
 
 test('homepage hero uses original logo, responsive phone and minimal masthead',async()=>{const html=await publicHome();assert.match(html,/class="sw-hero-brand"[^>]*><img src="\.\/icon\.svg"/);assert.match(html,/class="sw-hero-highlight">Your algorithm,/);assert.match(html,/class="sw-hero-poster" src="\.\/hero-screen\.webp"/);assert.match(html,/class="sw-hero-video" muted loop playsinline/);assert.doesNotMatch(html,/<a class="sw-github-link"/);assert.match(html,/sw-minimal-top/);assert.match(html,/\.top \.nav a:not\(\.button\)\{display:inline-flex/);});
 
-test('homepage claim and social timeline description',async()=>{const html=await publicHome();const hero=html.match(/<section class="section" id="welcome"[\s\S]*?<\/section>/)?.[0]||'';assert.doesNotMatch(hero,/Everything in a good place\./);assert.ok(hero.includes("Follow news, creators, podcasts and searches in a single personal timeline.<br>Share your thoughts as on a social network."));});
+test('homepage claim and social timeline description',async()=>{const html=await publicHome();const hero=html.match(/<section class="section" id="welcome"[\s\S]*?<\/section>/)?.[0]||'';assert.doesNotMatch(hero,/Everything in a good place\./);assert.ok(hero.includes("Stop chasing updates. Follow what matters, without distractions.<br>Own your digital life."));});
+
+test('benefit-led preview preserves feature and tutorial sections',async()=>{const html=await publicHome();assert.ok(html.indexOf('id="welcome"')<html.indexOf('id="benefits"'));assert.ok(html.indexOf('id="benefits"')<html.indexOf('id="tutorials"'));assert.ok(html.includes('More than a reader'));assert.ok(html.includes('Make it yours, share it with others.'));for(const heading of ['Stop checking. Start living.','News, not otters.','Freedom by design.','Your content. Your rules.'])assert.ok(html.includes(heading));});
