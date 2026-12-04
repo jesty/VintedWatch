@@ -1,3 +1,7 @@
+import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,TimelinePage,SocialState,Stats,SocialPerson} from './model/types';
+import {t,date} from './shared/i18n';
+import {route,profilePath,privateImage,feedFromPath,localPublicProfile,publicationDetailPath} from './shared/navigation';
+import {sourceInitials} from './shared/source-initials';
 import {api,watchApi} from './api/client';
 import {Messages,MessageIcon,useMessageStatus,ShareToChat} from './messages';
 import StoryPlayer from './story-player';
@@ -26,15 +30,6 @@ import {classifyFollowLink,isExplicitFeedLink} from '../src/shared/share';
 import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/shared/post-share';
 import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/shared/feed-algorithm';
 
-type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
-type AgeRating=13|16|18;
-type Entry={reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentsUrl?:string;commentCount?:number;commentFeed?:string;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;slides?:Entry[];id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
-type Feed={ownsfera?:boolean;authorProfile?:{nick:string;displayName:string;link:string;avatar?:string;followers:number;following:number};watchId?:string;checkedAt?:string;expires?:number;slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky'|'auction';items:Entry[];avatar?:string;error?:string};
-type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string};
-type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
-type Source={ownsfera?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
-type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
-
 const interestOptions:{value:Priority;symbol:string;label:string}[]=[{value:'high',symbol:'↑',label:'High interest'},{value:'normal',symbol:'＝',label:'Medium interest'},{value:'low',symbol:'↓',label:'Low interest'}];
 function InterestPicker({value,name,disabled,onChange}:{value:Priority;name:string;disabled:boolean;onChange:(value:Priority)=>void}){
  const [open,setOpen]=useState(false);
@@ -54,16 +49,6 @@ function FollowedList({heading,searchLabel,empty,rows,working,onEdit,onRemove,on
  const filtered=rows.filter(row=>(!errorsOnly||!errorCount||row.error)&&[row.name,row.url,row.extra,row.error].some(v=>v?.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))).sort((a,b)=>Number(Boolean(b.error))-Number(Boolean(a.error)));
  return <div className="sw-card sw-followed-list"><div className="sw-followed-heading"><h2>{t(heading)}</h2></div><label className="sw-followed-search"><span className="sw-followed-search-label">{t(searchLabel)}</span><span className="sw-followed-search-field"><svg aria-hidden="true" focusable="false" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Search by name or URL')} autoComplete="off"/></span></label>{errorCount>0&&<label className="sw-followed-error-filter"><input type="checkbox" checked={errorsOnly} onChange={e=>setErrorsOnly(e.target.checked)}/>{t('Show errors only')} ({errorCount})</label>}{!rows.length&&<p>{t(empty)}</p>}{!!rows.length&&!filtered.length&&<p role="status">{t('No matching results')}</p>}{filtered.map(row=><div className={"sw-source sw-followed-row"+(row.error?" sw-followed-has-error":"")} key={row.id}><div className="sw-followed-title"><b className="sw-followed-name">{row.name}</b>{row.local&&<span className="sw-local-server" title={t('Same server')} aria-label={t('Same server')} role="img"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="8" rx="2"/><rect x="3" y="13" width="18" height="8" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></span>}</div><div className="sw-followed-info"><small>{/^https?:\/\//i.test(row.url)?<a href={localPublicProfile(row.url)?profilePath(row.url):row.url} target={localPublicProfile(row.url)?undefined:"_blank"} rel={localPublicProfile(row.url)?undefined:"noopener noreferrer"} title={t('Open')+' '+row.url}>{row.url} ↗</a>:row.url}</small><small>{t('Last fetch')}: {row.last?date(row.last):t('Not checked yet')}</small><small>{t('Estimated next fetch')}: {row.next||t('Not scheduled yet')}</small>{row.error&&<div className="sw-followed-error" role="status"><strong>⚠ {t('Update failed')}</strong><small>{row.error}</small></div>}{editing===row.id&&<form className="sw-followed-edit" onSubmit={e=>{e.preventDefault();onEdit(row.id,name.trim());setEditing(null)}}><input aria-label={t('Name')} value={name} onChange={e=>setName(e.target.value)} required maxLength={heading==='Followed searches'?80:100}/><button type="submit" disabled={working||!name.trim()}>{t('Save')}</button><button type="button" onClick={()=>setEditing(null)}>{t('Cancel')}</button></form>}</div><div className="sw-followed-actions">{renderBookmark?.(row)}<InterestPicker value={row.priority||'normal'} name={row.name} disabled={working} onChange={value=>onPriority(row.id,value)}/>{onNotify&&<NotificationBell enabled={!!row.notify} name={row.name} disabled={working} onToggle={()=>onNotify(row.id,!row.notify)}/>} {onBlacklist&&/^https?:\/\//i.test(row.url)&&<button type="button" className="sw-followed-block" disabled={working} title={t('Add to blacklist')} aria-label={t('Add to blacklist')+' · '+row.name} onClick={()=>{if(window.confirm(t('Add this URL to the blacklist?')+'\n'+row.url))onBlacklist(row.url)}}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></button>}<button className="sw-followed-edit-button" type="button" disabled={working} onClick={()=>{setEditing(row.id);setName(row.name)}}>{t('Edit')}</button><button type="button" disabled={working} onClick={()=>{if(window.confirm(t('Remove')+' '+row.name+'?'))onRemove(row.id)}}>{t('Remove')}</button></div></div>)}</div>;
 }
-type AdSenseSettings={enabled:boolean;hostPublisherId:string;privacyUrl:string;googleCmpPublished:boolean;platformApproved:boolean};
-type TimelinePage={cursor:string|null;token:string;total:number};
-type SocialState={updateKeys?:{key:string;at:string}[];notificationUnread?:number;timelinePage?:TimelinePage;canManageAds?:boolean;profileAdProviderId?:string|null;adProviders?:AdProvider[];adsEnabled?:boolean;stats?:Stats;commentPolicy?:CommentPolicy;profile:Profile;posts:Post[];sources:Source[];seen:string[];read?:string[];algorithm?:FeedAlgorithm;publicUrl:string;feeds:Feed[];timeline:{feedSlug:string;item:Entry}[]};
-declare global {interface Window{SW_I18N?:{t:(x:string)=>string;lang:string;date:(x:string)=>string;translateDOM:()=>void};__VW_ACCOUNT_ID__?:string;__VW_PRINCIPAL_ID__?:string;__VW_GUEST_MODE__?:boolean;__VW_RESTRICTED__?:boolean;__VW_DEMO__?:boolean;__VW_DEMO_EXPIRES__?:number}}
-const t=(v:string)=>window.SW_I18N?.t(v)||v;
-const date=(v:string)=>window.SW_I18N?.date(v)||new Date(v).toLocaleString();
-const route=()=>window.location.pathname;
-const profilePath=(path:string)=>{const u=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__&&window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)u.searchParams.set('profile',window.__VW_ACCOUNT_ID__);return u.pathname+u.search};
-const privateImage=(src:string)=>src.startsWith('/api/images/')?profilePath(src):src;
-const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
 /** Resize full-resolution camera photos before uploading them. The 15 MB limit is applied after compression. */
 async function preparePhoto(file:File):Promise<File>{
  if(!file.type.startsWith('image/'))return file;
@@ -94,10 +79,6 @@ const uploadError=(message:string):string=>{
  if(/image encoding failed|canvas is unavailable|could not be processed/i.test(message))return t('The photo could not be processed. Please choose another one.');
  return message;
 };
-function sourceInitials(name:string):string{
- const words=name.match(/[\p{L}\p{N}]+/gu)||[];
- return (words.length>1?words.slice(0,2).map(word=>Array.from(word)[0]).join(''):Array.from(words[0]||'').slice(0,2).join('')).toLocaleUpperCase()||'?';
-}
 function PeerTubePlayer({url,link}:{url:string;link:string}){const [playing,setPlaying]=useState(false);const safe=peerTubeEmbed(url,link);if(!safe||new URL(safe).origin===location.origin)return null;return <div className="sw-link-preview">{playing?<iframe className="sw-link-embed" src={safe} title={t('Embedded video')} loading="lazy" referrerPolicy="no-referrer" sandbox="allow-scripts allow-same-origin allow-presentation" allow="fullscreen; encrypted-media; picture-in-picture" allowFullScreen/>:<button type="button" className="sw-secondary" onClick={()=>setPlaying(true)}>▶ {t('Play video')}</button>}</div>}
 function Img({src,alt,wide=false,fallback,blankOnError=false}:{src?:string|null;alt:string;wide?:boolean;fallback?:string;blankOnError?:boolean}){
  const [failed,setFailed]=useState(false);
@@ -242,8 +223,6 @@ function ShareDialog({post,close,onCreate,onChat}:{post:SharePost;close:()=>void
   </div>
  </div>;
 }
-type Stats={followers:number;following:number;reads24h:number};
-type SocialPerson={id:string;name:string;avatar?:string;url:string;isFollowing:boolean};
 function SocialCounters({initial,refresh}:{initial?:Stats;refresh:()=>Promise<unknown>}){
  const [stats,setStats]=useState<Stats|undefined>(initial);
  const [kind,setKind]=useState<'followers'|'following'|null>(null);
@@ -294,8 +273,6 @@ function AdvertisingSettings({providers,profileProvider,enabled,refresh}:{provid
  return <div className="sw-card"><h2>{t('Ad providers')}</h2><div className="sw-form"><label>{t('Profile ad provider')}<select disabled={busy} value={profileProvider||''} onChange={e=>void selectProfile(e.target.value)}><option value="">{t('None')}</option>{providers.map(p=><option key={p.id} value={p.id}>{p.name} · {p.type==='adsense'?'Google AdSense':'Affiliate'}</option>)}</select></label><p className="sw-hint">{t('Show advertising on your public profile.')}</p></div><p>{enabled?t('Advertising configuration enabled'):t('Google AdSense is not enabled on this instance. Affiliate links are available.')}</p>{providers.map(p=><div key={p.id} className="sw-row-between"><div><strong>{p.name}</strong><p>{p.type==='adsense'?'Google AdSense · '+p.publisherId:'Affiliate · '+p.url}</p></div><button type="button" disabled={busy} onClick={()=>{if(window.confirm(t('Remove')+' '+p.name+'?'))void remove(p.id)}}>{t('Remove')}</button></div>)}<form className="sw-form" onSubmit={save}><h3>{t('Add provider')}</h3><label>Provider<select value={providerType} onChange={e=>setProviderType(e.target.value as 'adsense'|'affiliate')}><option value="adsense">Google AdSense</option><option value="affiliate">Affiliate</option></select></label><label>{t('Name')}<input required maxLength={80} value={name} onChange={e=>setName(e.target.value)}/></label>{providerType==='adsense'?<><label>Publisher ID<input required pattern="ca-pub-[0-9]{16}" placeholder="ca-pub-…" value={publisherId} onChange={e=>setPublisherId(e.target.value)}/></label><label>Ad Slot ID<input required pattern="[0-9]{10}" inputMode="numeric" value={slotId} onChange={e=>setSlotId(e.target.value)}/></label></>:<><label>Affiliate URL<input type="url" required value={affiliateLink} onChange={e=>setAffiliateLink(e.target.value)} placeholder="https://…"/></label><label>Banner text<input required maxLength={300} value={bannerText} onChange={e=>setBannerText(e.target.value)}/></label></>}{error&&<p role="alert">{error}</p>}<button className="sw-primary" disabled={busy}>{t('Save')}</button></form></div>
 }
 
-function localPublicProfile(url:string){try{const u=new URL(url,location.origin);return u.origin===location.origin&&/^\/social\/u\/[a-f0-9]{40}(?:\/index\.html|\/)?$/.test(u.pathname)}catch{return false}}
-function publicationDetailPath(url:string){try{const u=new URL(url,location.origin);const m=/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})\/?$/.exec(u.pathname);return u.origin===location.origin&&m?'/social/post/u_'+m[1]+'/'+m[2]:null}catch{return null}}
 function PublicationDetail({page,profile,onCount,renderBookmark}:{page:string;profile:string;onCount:(post:string,count:number)=>void;renderBookmark:(item:Entry)=>React.ReactNode}){
  const [data,setData]=useState<{item:Entry;profile:Profile;owner:string;adHtml:string}|null>(null),[error,setError]=useState('');
  useEffect(()=>{let active=true;setData(null);setError('');api('publication/'+page.slice('/social/post/'.length)).then(r=>{if(active)setData(r)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[page]);
