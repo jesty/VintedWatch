@@ -20,3 +20,7 @@ ownsfera is a modular monolith with one npm package and a self-hosted runtime. T
 ## Compatibility and checks
 
 Keep database filename, persistent volume, account IDs, environment variables, passkey origin, public paths and federation identifiers unchanged. No production migration is part of the shared-helper move. Run typecheck, check:social, build:social, npm test and smoke-social.mjs for each PR. Verify the exact CI commit before merging. Do not mix formatting-only changes with functional refactors.
+
+## Backend domain grouping — phase 2
+
+Twelve existing modules now live under `src/modules/{family,searches,publications,notifications}/` and `src/server/`. Root compatibility exports preserve existing consumers and test paths. No behavior, storage schema or process entry points are changed. Remaining route extraction, larger modules, dependency lockfile and frontend restructuring are separate steps. Validate the PR before merge.

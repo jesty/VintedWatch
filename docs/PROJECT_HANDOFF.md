@@ -243,3 +243,7 @@ On `feature/demo-mode`, the five preset news/YouTube feeds use the existing shar
 ## Modular architecture foundation
 
 The refactoring branch establishes `src/shared/` for nine browser-safe modules with compatibility re-exports and updates React imports. See `docs/ARCHITECTURE.md` for the staged plan. No runtime, data or deployment changes are intended. CI must be checked on the final PR commit; lockfile generation and further domain moves remain pending.
+
+## Backend domain grouping — phase 2
+
+Twelve existing modules now live under `src/modules/{family,searches,publications,notifications}/` and `src/server/`. Root compatibility exports preserve existing consumers and test paths. No behavior, storage schema or process entry points are changed. Remaining route extraction, larger modules, dependency lockfile and frontend restructuring are separate steps. Validate the PR before merge.
