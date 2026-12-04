@@ -15,7 +15,7 @@ async function main(){
    // Renew lease before each job; signed requests are idempotent on remote servers.
    for(const job of dueMessages()){
     if(abort.signal.aborted||!workerLease(owner))break;
-    try{if(!eligible(job.owner)||!familyPeerAllowed(job.owner,job.payload.recipient)){finishMessage(job,false,true);continue}checkPeer(job.owner,job.payload.recipient);await transmit(job.payload);if(workerLease(owner))finishMessage(job,true)}
+    try{if(!eligible(job.owner)||!familyPeerAllowed(job.owner,job.payload.recipient)||(job.payload.personalProof!==undefined&&Date.now()>job.payload.personalProof.activity.expiresAt)){finishMessage(job,false,true);continue}checkPeer(job.owner,job.payload.recipient);await transmit(job.payload);if(workerLease(owner))finishMessage(job,true)}
     catch(e){if(workerLease(owner))finishMessage(job,false);console.warn('Message delivery deferred')}
    }
    for(const job of dueMessagePush()){
