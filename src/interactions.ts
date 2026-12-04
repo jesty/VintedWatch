@@ -21,7 +21,10 @@ export function notify(post:string,kind:'comment'|'reaction',key:string,author:A
 }
 export function removeNotice(post:string,key:string){if(storageReady())database().prepare('DELETE FROM interaction_notifications WHERE owner=? AND id=?').run(ownerId(post),key)}
 export function setReaction(post:string,author:Author,value:Reaction|null,disabled=false,nonce?:string,issuer?:string,issued?:number){
- return transaction(()=>{
+ return transaction(()=>setReactionInTransaction(post,author,value,disabled,nonce,issuer,issued));
+}
+// For personal proof enforcement only: caller owns the SQLite transaction.
+export function setReactionInTransaction(post:string,author:Author,value:Reaction|null,disabled=false,nonce?:string,issuer?:string,issued?:number){
   const d=database();
   if(nonce){d.prepare('DELETE FROM reaction_nonces WHERE issued<?').run(Date.now()-240000);const r=d.prepare('INSERT OR IGNORE INTO reaction_nonces(id,issued) VALUES(?,?)').run(digest(issuer+':'+nonce),Date.now());if(!r.changes)throw Error('Repeated reaction request')}
   const old=d.prepare('SELECT id,reaction,updated FROM reactions WHERE post=? AND actor=?').get(post,author.profile);
@@ -34,7 +37,6 @@ export function setReaction(post:string,author:Author,value:Reaction|null,disabl
   d.prepare('INSERT INTO reactions(post,actor,id,reaction,updated) VALUES(?,?,?,?,?) ON CONFLICT(post,actor) DO UPDATE SET id=excluded.id,reaction=excluded.reaction,updated=excluded.updated').run(post,author.profile,id,value,now);
   notify(post,'reaction',key,author,value);
   return {...summary(post,author.profile),activity:activity(post,author.profile,value,id)};
- });
 }
 export function notifications(owner:string,offset=0){const d=database();return {items:d.prepare('SELECT id,post,kind,name,preview,created,seen FROM interaction_notifications WHERE owner=? ORDER BY created DESC,id LIMIT 50 OFFSET ?').all(owner,offset),unread:unread(owner)}}
 export function unread(owner:string){return storageReady()?Number(database().prepare('SELECT count(*) AS n FROM interaction_notifications WHERE owner=? AND seen=0').get(owner)?.n||0):0}
