@@ -56,3 +56,7 @@ External source normalization and discovery now live in `src/modules/feed/discov
 ## External feed cache extraction
 
 RSS and Bluesky fetches, bounded cache, in-flight deduplication and demo feed warming now live in `src/modules/feed/cache.ts`. Existing cache statistics and demo warming exports remain available through social.ts. Callers use a narrow cachedFeed lookup rather than the cache object. Existing five-minute success and one-minute failure refresh intervals, stale results and demo persistence are retained. CI pending before merge.
+
+## Social statistics extraction
+
+Follower graph, rolling 24-hour feed reads and their persistence now live in `src/modules/profiles/stats.ts`. Startup still loads advertising and profiles before initializing read counters; existing persistence keys, legacy paths and 30-second flush interval remain unchanged. Social routes use read-only graph accessors. Added a graph regression test. CI pending before merge.
