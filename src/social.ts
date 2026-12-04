@@ -1,3 +1,6 @@
+import {requirePersonalFederation,refreshPersonalSender,requireOutgoingProof,verifyOutgoingPersonal} from './personal-federation.js';
+import {reactionContentDigest} from './personal-reactions.js';
+import {personalContentDigest} from './personal-proof.js';
 import {enforceFollow} from './personal-follows.js';
 import {synchronizeRemotePersonalIdentity} from './personal-identity-sync.js';
 import {publicationProofBundle,encodePublicationProof,decodePublicationProof,verifyPublicationBundle,type PublicationProofBundle} from './personal-publication-feed.js';
@@ -748,7 +751,7 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
   }catch{send(res,404,{error:'Post not found'})}return true
  }
 
- if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey,profileKeys:true,...(!DEMO?{messaging:1}:{})});return true}
+ if(url.pathname==='/.well-known/secondwatch.json'&&req.method==='GET'){send(res,200,{version:1,origin:origin(),publicKey:instanceKeys().publicKey,profileKeys:true,...(!DEMO?{messaging:1,...(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'?{personalSignatures:1}:{})}:{})});return true}
  const keyMatch=/^\/social\/u\/([a-f0-9]{40})\/federation-key\.json$/.exec(url.pathname);
  if(keyMatch&&req.method==='GET'){
   try{rateLimit('profile-key:'+String(req.socket.remoteAddress),120);const id='u_'+keyMatch[1];requireDemoActive(id);const key=readProfileKey(id);if(!key){send(res,404,{error:'Profile key not found'});return true}send(res,200,certifyProfileKey(baseUrl(id),origin(),key,instanceKeys().privateKey))}catch{send(res,400,{error:'Profile key unavailable'})}return true
@@ -771,6 +774,7 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
    const current=await existingPublication(post);
    const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
    if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+   if(experimental)await refreshPersonalSender(intent.author.profile,input.personalProof);
    const result=experimental?await applyPersonalReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,input.personalProof,{nonce:intent.nonce,issuer:intent.issuer,issued:intent.issued}):setReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,intent.nonce,intent.issuer,intent.issued);
    send(res,200,{...result,disabled:!!current.policy.reactionsDisabled});
   }catch(e){send(res,400,{error:e instanceof Error?e.message:'Reactions unavailable'})}
@@ -779,7 +783,7 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
  if(!/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}\/comments$/.test(url.pathname))return false;
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type');
  if(req.method==='OPTIONS'){res.writeHead(204);res.end();return true}
- try{const post=new URL(url.pathname.slice(0,-9),origin()).href;rateLimit('public:'+String(req.socket.remoteAddress),120);const publication=await existingPublication(post);if(req.method==='GET'){send(res,200,{comments:await listComments(post),policy:publication.policy});return true}if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Invalid comment request'});return true}const input=await body(req);if(DEMO&&!input.envelope)throw Error('Signed interaction required in demo mode');if(input.envelope){const intent=await authenticateEnvelope(input.envelope,post);rateLimit('author:'+intent.author.profile);const current=await existingPublication(post);if(intent.operation==='add')enforceCommentPolicy(current.policy,false);send(res,200,{...await changeComments(post,current.owner,intent.operation,intent.text,intent.comment,intent.author,undefined,intent,input.personalProof),policy:current.policy})}else{rateLimit('anonymous:'+String(req.socket.remoteAddress));if(input.operation!=='add'&&input.operation!=='delete')throw Error('Invalid comment request');const current=await existingPublication(post);if(input.operation==='add')enforceCommentPolicy(current.policy,true);send(res,200,{...await changeComments(post,current.owner,input.operation,input.text,input.comment,null,typeof input.token==='string'?input.token:undefined,undefined,input.personalProof),policy:current.policy})}}catch(e){send(res,400,{error:e instanceof Error?e.message:'Comments unavailable'})}return true
+ try{const post=new URL(url.pathname.slice(0,-9),origin()).href;rateLimit('public:'+String(req.socket.remoteAddress),120);const publication=await existingPublication(post);if(req.method==='GET'){send(res,200,{comments:await listComments(post),policy:publication.policy});return true}if(req.method!=='POST'||!String(req.headers['content-type']).startsWith('application/json')){send(res,405,{error:'Invalid comment request'});return true}const input=await body(req);if(DEMO&&!input.envelope)throw Error('Signed interaction required in demo mode');if(input.envelope){const intent=await authenticateEnvelope(input.envelope,post);if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO)await refreshPersonalSender(intent.author.profile,input.personalProof);rateLimit('author:'+intent.author.profile);const current=await existingPublication(post);if(intent.operation==='add')enforceCommentPolicy(current.policy,false);send(res,200,{...await changeComments(post,current.owner,intent.operation,intent.text,intent.comment,intent.author,undefined,intent,input.personalProof),policy:current.policy})}else{rateLimit('anonymous:'+String(req.socket.remoteAddress));if(input.operation!=='add'&&input.operation!=='delete')throw Error('Invalid comment request');const current=await existingPublication(post);if(input.operation==='add')enforceCommentPolicy(current.policy,true);send(res,200,{...await changeComments(post,current.owner,input.operation,input.text,input.comment,null,typeof input.token==='string'?input.token:undefined,undefined,input.personalProof),policy:current.policy})}}catch(e){send(res,400,{error:e instanceof Error?e.message:'Comments unavailable'})}return true
 }
 export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[],canManageAds=false):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
@@ -895,8 +899,16 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
       if(DEMO&&input.operation==='set')throw Error('Remote interaction unavailable in demo mode');
       if(input.operation==='set'){
        // Until remote proof support is negotiated, refuse rather than silently drop personal signatures.
-       if(input.personalProof!==undefined||(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&readIdentityPin(author.profile)?.state.policy.outgoing.reaction))throw Error('Personal signatures for remote reactions are not yet available');
-       result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove')))});
+       const proof=input.personalProof as PersonalEnvelope|undefined;
+       if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'){
+        requireOutgoingProof(author.profile,'reaction',proof);
+        if(proof!==undefined){
+         await requirePersonalFederation(post);
+         const a=proof.activity,recipient=post.split('/post/')[0]+'/';
+         await verifyOutgoingPersonal({...a,version:1,actor:author.profile,kind:'reaction',target:post,audience:recipient,contentDigest:reactionContentDigest(input.value)},proof);
+        }
+       }else if(proof!==undefined)throw Error('Personal signatures unavailable');
+       result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove'))),...(proof!==undefined?{personalProof:proof}:{})});
       }
       else result[post]=await remoteJson(endpoint);
      }
@@ -914,7 +926,18 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(!local&&profileAge(id)<18){const user=await load(id,identity);const feeds=await feedsFor(user,id);if(!feeds.some(f=>f.items.some(i=>i.commentsUrl===endpoint&&ageAllowed(profileAge(id),i))))throw Error('Comments unavailable')}
    if(operation==='list'){const result=local?{comments:await listComments(post),policy:(await existingPublication(post)).policy}:await remoteJson(endpoint);if(input.limit!==undefined){const limit=Math.max(1,Math.min(100,Number(input.limit)||30));const offset=Math.max(0,Math.floor(Number(input.offset)||0));const total=result.comments.length;send(res,200,{...result,comments:result.comments.slice(offset,offset+limit),total,hasMore:offset+limit<total})}else send(res,200,result);return true}
    if(operation!=='add'&&operation!=='delete')throw Error('Invalid comment request');const text=operation==='add'?input.text:'';if(operation==='add'&&(typeof text!=='string'||!text.trim()||text.length>2000))throw Error('Invalid comment');const comment=operation==='delete'?clean(input.comment,36):'';const user=await load(id,identity);const author:Author={profile:baseUrl(id),name:clean(user.profile.nick,100)||'ownsfera user'};const token=typeof input.token==='string'?input.token:undefined;const anonymous=!DEMO&&(input.anonymous===true||!!token);
-   if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...await changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token,undefined,input.personalProof),policy:publication.policy})}else{if(DEMO)throw Error('Remote interaction unavailable in demo mode');if(input.personalProof!==undefined||(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&readIdentityPin(author.profile)?.state.policy.outgoing.comment))throw Error('Personal signatures for remote comments are not yet available');const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment))};send(res,200,await remoteJson(endpoint,payload))}return true;
+   if(local){const publication=await existingPublication(post);if(operation==='add')enforceCommentPolicy(publication.policy,anonymous);send(res,200,{...await changeComments(post,publication.owner,operation,text,comment,anonymous?null:author,token,undefined,input.personalProof),policy:publication.policy})}else{if(DEMO)throw Error('Remote interaction unavailable in demo mode');const proof=input.personalProof as PersonalEnvelope|undefined;
+   if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'){
+    requireOutgoingProof(author.profile,'comment',proof);
+    if(proof!==undefined){
+     if(anonymous)throw Error('Personal signature cannot be anonymous');
+     await requirePersonalFederation(post);
+     const a=proof.activity,recipient=post.split('/post/')[0]+'/';
+     const moderation=operation==='delete'&&author.profile===recipient;
+     await verifyOutgoingPersonal({...a,version:1,actor:author.profile,kind:'comment',target:post,audience:recipient,contentDigest:personalContentDigest(Buffer.from(JSON.stringify(['ownsfera:comment:v1',operation,operation==='add'?text.trim():'',operation==='delete'?comment:'',moderation])))},proof);
+    }
+   }else if(proof!==undefined)throw Error('Personal signatures unavailable');
+   const payload=anonymous?{operation,text,comment,token}:{envelope:signedIntent(makeIntent(post,author,operation,text,comment)),...(proof!==undefined?{personalProof:proof}:{})};send(res,200,await remoteJson(endpoint,payload))}return true;
   }
   if(method==='GET'&&path==='ad-providers'){const user=await load(id,identity);send(res,200,{providers:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null});return true}
   if(method==='PUT'&&path==='profile-ad-provider'){const input=await body(req);const target=input.providerId;if(target!==null&&typeof target!=='string')throw Error('Invalid advertising provider');await mutate(id,identity,user=>{if(target&&!user.adProviders?.some(p=>p.id===target))throw Error('Invalid advertising provider');user.profileAdProviderId=target||undefined},false);send(res,200,{ok:true});return true}
