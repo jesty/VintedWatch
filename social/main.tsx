@@ -1,3 +1,4 @@
+import {api,watchApi} from './api/client';
 import {Messages,MessageIcon,useMessageStatus,ShareToChat} from './messages';
 import StoryPlayer from './story-player';
 import {storyEmbed} from '../src/shared/story-embed';
@@ -33,7 +34,7 @@ type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:b
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type Source={ownsfera?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type FollowedWatch={id:string;name:string;url:string;lastChecked?:string;estimatedNextFetchMinutes:number|null;error?:string};
-async function watchApi<T=unknown>(path:string,method='GET',body?:unknown):Promise<T>{const res=await fetch('/api/'+path,{method,headers:{'Content-Type':'application/json','X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:body===undefined?undefined:JSON.stringify(body)});const value=await res.json();if(!res.ok)throw Error(value.error||'Request failed');return value as T;}
+
 const interestOptions:{value:Priority;symbol:string;label:string}[]=[{value:'high',symbol:'↑',label:'High interest'},{value:'normal',symbol:'＝',label:'Medium interest'},{value:'low',symbol:'↓',label:'Low interest'}];
 function InterestPicker({value,name,disabled,onChange}:{value:Priority;name:string;disabled:boolean;onChange:(value:Priority)=>void}){
  const [open,setOpen]=useState(false);
@@ -63,12 +64,6 @@ const route=()=>window.location.pathname;
 const profilePath=(path:string)=>{const u=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__&&window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)u.searchParams.set('profile',window.__VW_ACCOUNT_ID__);return u.pathname+u.search};
 const privateImage=(src:string)=>src.startsWith('/api/images/')?profilePath(src):src;
 const feedFromPath=(p:string)=>/^\/social\/f\/([a-z0-9-]{1,100})$/.exec(p)?.[1]||null;
-const api=async<T=any>(path:string,method='GET',body?:unknown):Promise<T>=>{
- const res=await fetch('/api/social/'+path,{method,headers:{'Content-Type':'application/json','X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:body===undefined?undefined:JSON.stringify(body)});
- const value=await res.json();
- if(!res.ok)throw Error(value.error||'Request failed');
- return value as T;
-};
 /** Resize full-resolution camera photos before uploading them. The 15 MB limit is applied after compression. */
 async function preparePhoto(file:File):Promise<File>{
  if(!file.type.startsWith('image/'))return file;

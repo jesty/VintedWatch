@@ -80,3 +80,7 @@ Public federation endpoints, key rotation, notifications, comments and reactions
 ## Social domain routing — backend extraction milestone
 
 `social.ts` is now a compatibility facade and ordered dispatcher. Bookmark, profile, publication, source and timeline handlers live in domain modules; feed aggregation, public files and coordinated profile mutation have dedicated modules. Preserve existing route precedence, outer error mapping, authentication boundary, age/blacklist checks, storage and public exports. Added three focused routing regression tests; CI pending before merge. Remaining backend maintenance includes removing transitional entry points, migrations and build reproducibility; no deployment changes.
+
+## Frontend modularization: JSON API transport
+
+The existing social and watch JSON request helpers now share `social/api/client.ts`. Preserve endpoint prefixes, selected-profile header, request body serialization and error messages. Three regression tests exercise success, request defaults and server errors. Keep remaining frontend behavior unchanged. Validate changed-line coverage before merge.

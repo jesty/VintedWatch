@@ -307,3 +307,7 @@ Public federation endpoints, key rotation, notifications, comments and reactions
 ## PR coverage quality gate
 
 User requires at least 80% changed executable line coverage for new PRs, not an immediate global legacy threshold. c8 reports total coverage and diff-cover compares PR changes against the base SHA. Reports are uploaded by CI. Existing Node tests remain in use; browser-specific tests will be needed for new UI code. Verify CI before enabling any required branch-protection check. No production changes.
+
+## Frontend modularization: JSON API transport
+
+The existing social and watch JSON request helpers now share `social/api/client.ts`. Preserve endpoint prefixes, selected-profile header, request body serialization and error messages. Three regression tests exercise success, request defaults and server errors. Keep remaining frontend behavior unchanged. Validate changed-line coverage before merge.
