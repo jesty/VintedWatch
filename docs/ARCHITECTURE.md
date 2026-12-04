@@ -24,3 +24,7 @@ Keep database filename, persistent volume, account IDs, environment variables, p
 ## Backend domain grouping — phase 2
 
 Twelve existing modules now live under `src/modules/{family,searches,publications,notifications}/` and `src/server/`. Root compatibility exports preserve existing consumers and test paths. No behavior, storage schema or process entry points are changed. Remaining route extraction, larger modules, dependency lockfile and frontend restructuring are separate steps. Validate the PR before merge.
+
+## HTTP boundary — phase 3
+
+HTTP response helpers, bounded JSON parsing, security headers and health reporting are extracted into `src/server/http.ts` and `src/server/health.ts`. Existing route order and authorization remain unchanged. Added focused HTTP boundary tests. Validate the PR before merge; route handlers and larger social modules remain pending.
