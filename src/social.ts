@@ -1,3 +1,4 @@
+import {applyPersonalReaction,personalReactionContext} from './personal-reactions.js';
 import {appendIdentityEvent,readIdentityPin,identityCheckpoint} from './personal-identity-store.js';
 import {enableNewPushSource} from './web-push.js';
 import {DEMO,DEMO_MAX_SOURCES,DEMO_MAX_POSTS,demoActive,requireDemoActive} from './demo.js';
@@ -672,7 +673,10 @@ export async function publicComments(req:IncomingMessage,res:ServerResponse,url:
    const raw=intent.text.slice('ownsfera-reaction:'.length);
    if(raw!=='remove'&&!validReaction(raw))throw Error('Invalid reaction');
    const current=await existingPublication(post);
-   send(res,200,{...setReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,intent.nonce,intent.issuer,intent.issued),disabled:!!current.policy.reactionsDisabled});
+   const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+   if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+   const result=experimental?await applyPersonalReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,input.personalProof,{nonce:intent.nonce,issuer:intent.issuer,issued:intent.issued}):setReaction(post,intent.author,raw==='remove'?null:raw,!!current.policy.reactionsDisabled,intent.nonce,intent.issuer,intent.issued);
+   send(res,200,{...result,disabled:!!current.policy.reactionsDisabled});
   }catch(e){send(res,400,{error:e instanceof Error?e.message:'Reactions unavailable'})}
   return true;
  }
@@ -784,13 +788,20 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
       const publication=await existingPublication(post);
       if(!ageAllowed(profileAge(id),publication))throw Error('Reactions unavailable');
       const disabled=!!publication.policy.reactionsDisabled;
-      result[post]={...(input.operation==='set'?setReaction(post,author,input.value,disabled):reactionSummary(post,author.profile)),disabled};
+      const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+      if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+      const changed=input.operation==='set'?(experimental?await applyPersonalReaction(post,author,input.value,disabled,input.personalProof):setReaction(post,author,input.value,disabled)):reactionSummary(post,author.profile);
+      result[post]={...changed,disabled,...(experimental?{personalContext:personalReactionContext(post,author.profile)}:{})};
      }else{
       // Remote writes require an advertised source and the same age checks as comments.
       const source=user.sources.find(source=>rssCache.get(source.url)?.items.some(i=>i.reactionsUrl===endpoint&&ageAllowed(profileAge(id),i)));
       if(!source)throw Error('Reactions unavailable');
       if(DEMO&&input.operation==='set')throw Error('Remote interaction unavailable in demo mode');
-      if(input.operation==='set')result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove')))});
+      if(input.operation==='set'){
+       // Until remote proof support is negotiated, refuse rather than silently drop personal signatures.
+       if(input.personalProof!==undefined||(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&readIdentityPin(author.profile)?.state.policy.outgoing.reaction))throw Error('Personal signatures for remote reactions are not yet available');
+       result[post]=await remoteJson(endpoint,{envelope:signedIntent(makeIntent(post,author,'add','ownsfera-reaction:'+(input.value??'remove')))});
+      }
       else result[post]=await remoteJson(endpoint);
      }
     }catch(e){if(input.operation==='set')throw e}
