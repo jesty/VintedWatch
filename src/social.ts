@@ -1,3 +1,4 @@
+import {enforceFollow} from './personal-follows.js';
 import {synchronizeRemotePersonalIdentity} from './personal-identity-sync.js';
 import {publicationProofBundle,encodePublicationProof,decodePublicationProof,verifyPublicationBundle,type PublicationProofBundle} from './personal-publication-feed.js';
 import {enforcePublication} from './personal-publications.js';
@@ -39,7 +40,7 @@ import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,a
 
 import {ensureProfileKey,readProfileKey,rotateProfileKey,rotateAllProfileKeys,publicKeyStatus,certifyProfileKey} from './profile-federation.js';
 import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPolicy} from './comment-policy.js';
-type Source={ownsfera?:boolean;customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
+type Source={personalActivityId?:string;ownsfera?:boolean;customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
 type AgeRating=13|16|18;
 type Post={personalActivityId?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
@@ -250,6 +251,30 @@ async function mutatePersonalPublication(id:string,identity:Identity,post:Post,o
   });
   syncEdges(id,targetIds(user));indexAds(id,user);
   await generatePublicFiles(id,user,previous);
+ }finally{release();if(queues.get(id)===queued)queues.delete(id)}
+}
+// Follow mutations share the profile queue with publication and legacy mutations.
+async function mutatePersonalFollow(id:string,identity:Identity,source:Source,operation:'follow'|'unfollow',proof?:PersonalEnvelope){
+ const prior=queues.get(id)||Promise.resolve();
+ let release:()=>void=()=>{};
+ const next=new Promise<void>(resolve=>{release=resolve});
+ const queued=prior.catch(()=>{}).then(()=>next);
+ queues.set(id,queued);await prior.catch(()=>{});
+ try{
+  if(!storageReady())throw Error('Personal signature storage unavailable');
+  const user=await load(id,identity),existing=user.sources.find(s=>s.url===source.url);
+  if(operation==='follow'&&existing)throw Error('Already following this feed');
+  if(operation==='unfollow'&&!existing)throw Error('Source not found');
+  const target=source.url;
+  await enforceFollow(baseUrl(id),target,operation,existing?.personalActivityId??null,proof,activityId=>{
+   if(operation==='follow'){
+    if(user.sources.length>=100)throw Error('Too many followed sources');
+    if(proof)source.personalActivityId=activityId;
+    user.sources.push(source);
+   }else user.sources=user.sources.filter(s=>s.url!==target);
+   writeSocial(id,user);
+  });
+  syncEdges(id,targetIds(user));indexAds(id,user);
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -650,7 +675,8 @@ async function personalFeedItems(items:Item[],sourceUrl:string,recipient?:string
  const result:Item[]=[];
  for(const item of items){
   const kind=item.type==='story'?'story':'post';
-  const required=!!receiver?.state.policy.incoming[kind]||!!pin?.state.policy.outgoing[kind];
+  const share=!!item.externalUrl||!!item.personalProof?.publication.link;
+  const required=!!receiver?.state.policy.incoming[kind]||!!pin?.state.policy.outgoing[kind]||(share&&(!!receiver?.state.policy.incoming.share||!!pin?.state.policy.outgoing.share));
   if(!item.personalProofPresent&&!item.personalProof){
    if(!required)result.push({...item,personalProofStatus:'absent'});
    continue;
@@ -1032,7 +1058,10 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    }
    const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(['ownsfera author','SecondWatch author'].includes(requestedName)||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
    Object.assign(source,normalizeRssSource(source));
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources')},false);
+   const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+   if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+   if(experimental)await mutatePersonalFollow(id,identity,source,'follow',input.personalProof);
+   else await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources')},false);
    enableNewPushSource(id,'source:'+source.slug);send(res,201,{source});return true;
   }
   if(method==='POST'&&path==='follow'){
@@ -1040,7 +1069,11 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(!validId(target)||target===id||urlBlocked(id,baseUrl(target)))throw Error('Invalid profile');
    const other=await load(target);if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
    const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
-   let added=false;await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources');user.sources.push(source);added=true},false);if(added)enableNewPushSource(id,'source:'+source.slug);
+   let added=false;
+   const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+   if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+   if(experimental){await mutatePersonalFollow(id,identity,source,'follow',input.personalProof);added=true}
+   else await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources');user.sources.push(source);added=true},false);if(added)enableNewPushSource(id,'source:'+source.slug);
    send(res,201,{source,stats:socialStats(id),targetStats:socialStats(target)});return true;
   }
   if(method==='PATCH'&&/^sources\/[^/]+$/.test(path)){
@@ -1049,7 +1082,11 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    send(res,200,{ok:true});return true;
   }
   if(method==='DELETE'&&path.startsWith('sources/')){
-   const slug=path.slice(8);await mutate(id,identity,user=>{user.sources=user.sources.filter(s=>s.slug!==slug)},false);
+   const slug=path.slice(8);
+   if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO){
+    const input=await body(req),source=(await load(id,identity)).sources.find(s=>s.slug===slug);
+    if(source)await mutatePersonalFollow(id,identity,source,'unfollow',input.personalProof);
+   }else await mutate(id,identity,user=>{if(user.sources.some(s=>s.slug===slug&&s.personalActivityId))throw Error('Personal signature required');user.sources=user.sources.filter(s=>s.slug!==slug)},false);
    send(res,200,{ok:true});return true;
   }
   if(method==='POST'&&path==='seen'){
@@ -1064,7 +1101,7 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
 }
 
 export async function managedSources(id:string){return (await load(id)).sources.map(s=>({id:s.slug,name:s.name,url:s.url,kind:'feed' as const}))}
-export async function removeManagedSource(id:string,slug:string){await mutate(id,{id,name:'Family member',provider:'passkey'},user=>{user.sources=user.sources.filter(s=>s.slug!==slug)},false)}
+export async function removeManagedSource(id:string,slug:string){await mutate(id,{id,name:'Family member',provider:'passkey'},user=>{if(user.sources.some(s=>s.slug===slug&&s.personalActivityId))throw Error('Personal signature required');user.sources=user.sources.filter(s=>s.slug!==slug)},false)}
 
 export async function pushSourceFeeds(owner:string,enabled:Set<string>){const user=await load(owner);const sources=user.sources.filter(s=>enabled.has('source:'+s.slug));const feeds=await feedsFor({...user,sources},owner);return feeds.map(f=>({key:'source:'+f.slug,name:f.name,error:f.error,ids:f.items.filter(i=>ageAllowed(profileAge(owner),i)&&!urlBlocked(owner,i.link,i.externalUrl,i.image,...(i.images||[]))).map(i=>i.id)}))}
 export async function pushSourceKeys(owner:string){return (await load(owner)).sources.map(s=>'source:'+s.slug)}
