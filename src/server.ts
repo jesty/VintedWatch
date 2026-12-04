@@ -31,7 +31,7 @@ import {fileURLToPath} from 'node:url';
 import {randomUUID,createHash} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
-import {Resvg} from '@resvg/resvg-js';
+import {loadStaticAssets,handleStaticRoute} from './server/static-routes.js';
 import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
 import {listSessions,renameSession,revokeSession,revokeOtherSessions,confirmSensitiveAction,consumeSensitiveAction} from './device-sessions.js';
 import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
@@ -147,10 +147,8 @@ async function main(){ensureAuthConfig();
  if(process.env.RAILWAY_ENVIRONMENT&&!process.env.RAILWAY_VOLUME_MOUNT_PATH&&!process.env.WATCH_DATA_DIR&&!process.env.VINTED_WATCH_DATA_DIR){console.warn('WARNING: No Railway volume detected. Searches, users and photos stored in the container may disappear after redeploy. Attach a volume at /data.');}
  if(GUEST&&HOST!=='127.0.0.1'&&HOST!=='localhost'&&HOST!=='::1'&&process.env.VINTED_WATCH_ALLOW_GUEST_REMOTE!=='1')throw Error('Guest mode only listens on localhost by default. Configure OAuth for public access.');if(!Number.isInteger(PORT)||PORT<1||PORT>65535)throw Error('Invalid PORT');if(!Number.isInteger(ENV_POLL_MS)||ENV_POLL_MS<MIN_POLL_MS||ENV_POLL_MS>MAX_POLL_MS||!Number.isInteger(ENV_BETWEEN_MS)||ENV_BETWEEN_MS<MIN_BETWEEN_MS||ENV_BETWEEN_MS>MAX_BETWEEN_MS)throw Error('Invalid SCAN_INTERVAL_SECONDS or SCAN_DELAY_SECONDS');await openStorage(ROOT);await migrateJson(ROOT);initMessaging();shared=await loadShared();shared.settings={pollMs:ENV_POLL_MS,betweenSearchMs:ENV_BETWEEN_MS};await saveSharedOrdered();await knownUsers();if(!GUEST&&!DEMO){initializeFamilies([...await listUserIds(),...await listPasskeyPrincipals(),...socialIds()])}if(!GUEST&&!DEMO&&signupAllowed()&&!setupTokenValid(process.env.SETUP_TOKEN))console.warn('First registration disabled: configure a random SETUP_TOKEN of at least 32 characters');if(GUEST){users.set(LOCAL_USER_ID,await loadUser(LOCAL_USER_ID));await importLegacyGuest()}await mkdir(IMAGE_DIR,{recursive:true,mode:0o700});startPerformanceMonitor(()=>({rss:rssCacheStats(),imageCache:imageCacheStats(),scanning,users:users.size,watches:shared.watches.length}));
  await initializeSocialStats();
- const socialTemplate=await readFile(join(WEB_DIR,'social.html'),'utf8');const homeTemplate=await readFile(join(WEB_DIR,'home.html'),'utf8');const passkeyScript=await readFile(join(WEB_DIR,'passkeys.js'),'utf8');const deviceAddTemplate=await readFile(join(WEB_DIR,'device-add.html'),'utf8');const deviceLinkScript=await readFile(join(WEB_DIR,'device-link.js'),'utf8');const i18nScript=await readFile(join(WEB_DIR,'i18n.js'),'utf8');const installScript=await readFile(join(WEB_DIR,'install-app.js'),'utf8');const manifest=await readFile(join(WEB_DIR,'manifest.webmanifest'));const sw=await readFile(join(WEB_DIR,'sw.js'));const iconSvg=await readFile(join(WEB_DIR,'icon.svg'));
- // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
- const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
- const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
+ const assets=await loadStaticAssets(WEB_DIR);const {socialTemplate,homeTemplate}=assets;
+ const server=http.createServer(async(req,res)=>{
  applySecurityHeaders(res);
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
@@ -169,24 +167,7 @@ async function main(){ensureAuthConfig();
   }
   // Android PWA sharing routes searches and public links to the unified Feed.
   // The GET endpoint only routes a URL; following always requires an authenticated POST.
-  if(req.method==='GET'&&url.pathname==='/manifest.webmanifest'){res.writeHead(200,{'Content-Type':'application/manifest+json','Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(manifest);return}
-  if(req.method==='GET'&&url.pathname==='/device-link.js'){
-   res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(deviceLinkScript);return;
-  }
-  if(req.method==='GET'&&url.pathname==='/devices/add'){
-   socialHtml(res,deviceAddTemplate);return;
-  }
-  if(req.method==='GET'&&url.pathname==='/passkeys.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'});res.end(passkeyScript);return}
-  if(req.method==='GET'&&['/social.css','/social-app.js'].includes(url.pathname)){
-   const content=await readFile(join(WEB_DIR,url.pathname.slice(1)));
-   res.writeHead(200,{'Content-Type':url.pathname.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8','Cache-Control':'no-store, max-age=0','X-Content-Type-Options':'nosniff'});
-   res.end(content);return;
-  }
-  if(req.method==='GET'&&url.pathname==='/install-app.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(installScript);return}
-  if(req.method==='GET'&&url.pathname==='/i18n.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'public, max-age=300','X-Content-Type-Options':'nosniff'});res.end(i18nScript);return}
-  if(req.method==='GET'&&url.pathname==='/sw.js'){res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','Service-Worker-Allowed':'/','X-Content-Type-Options':'nosniff'});res.end(sw);return}
-  if(req.method==='GET'&&url.pathname==='/icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(iconSvg);return}
-  if(req.method==='GET'&&['/icon-192.png','/icon-512.png','/secondwatch-192.png','/secondwatch-512.png'].includes(url.pathname)){res.writeHead(200,{'Content-Type':'image/png','Cache-Control':'public, max-age=86400','X-Content-Type-Options':'nosniff'});res.end(url.pathname.endsWith('192.png')?icon192:icon512);return}
+  if(await handleStaticRoute(req,res,url,assets))return;
   if(req.method==='GET'&&url.pathname==='/share-target'){
    const target=classifyFollowLink(url.searchParams);
    const note=sharedPostText(url.searchParams);
