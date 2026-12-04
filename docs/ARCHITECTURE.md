@@ -44,3 +44,7 @@ Push settings/subscriptions and authenticated device/session/passkey management 
 ## Family HTTP routes — phase 7
 
 Family management, blacklist and parental controls are extracted into `src/server/family-routes.ts`. The existing principal/profile resolution and sensitive-action guards remain upstream, and search removals retain the shared user cache and ordered persistence callback. Four regression tests cover unauthenticated, restricted and non-admin access, unsupported methods and fallthrough. CI pending before merge. No storage or deployment changes.
+
+## Social feed parser extraction
+
+RSS/Atom parsing and backend social data types are extracted into `src/modules/feed/parser.ts` and `types.ts`. Existing exports from social.ts remain compatible. Parser security options, federation marker recognition and media URL validation are unchanged. Existing social tests plus three new focused parser tests validate the extraction. CI pending before merge; source discovery, cache and persistence remain in social.ts.
