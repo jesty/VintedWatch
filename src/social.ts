@@ -1,4 +1,5 @@
-import {publicationProofBundle,encodePublicationProof,decodePublicationProof,type PublicationProofBundle} from './personal-publication-feed.js';
+import {synchronizeRemotePersonalIdentity} from './personal-identity-sync.js';
+import {publicationProofBundle,encodePublicationProof,decodePublicationProof,verifyPublicationBundle,type PublicationProofBundle} from './personal-publication-feed.js';
 import {enforcePublication} from './personal-publications.js';
 import type {PersonalEnvelope} from './personal-enforcement.js';
 import {applyPersonalReaction,personalReactionContext} from './personal-reactions.js';
@@ -44,7 +45,7 @@ type AgeRating=13|16|18;
 type Post={personalActivityId?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
-type Item={personalProof?:PublicationProofBundle;reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
+type Item={personalProof?:PublicationProofBundle;personalProofPresent?:boolean;personalProofStatus?:'valid'|'absent';reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
 type Feed={ownsfera?:boolean;authorProfile?:{nick:string;displayName:string;link:string;avatar?:string;followers:number;following:number};slug:string;name:string;handle:string;bio:string;url:string;type:'rss'|'user'|'bluesky';items:Item[];avatar?:string;error?:string};
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
@@ -180,7 +181,7 @@ function parseFeedDocument(doc:any,feedUrl:string):Item[]{
   try{if(commentsUrl&&val(v['secondwatch:reactions'])===reactionEndpoint(link)&&new URL(feedUrl).origin===new URL(link).origin)reactionsUrl=reactionEndpoint(link)}catch{}
   const rawCount=val(v['slash:comments']||v['thr:total']);if(/^\d+$/.test(rawCount)&&Number.isSafeInteger(Number(rawCount)))commentCount=Number(rawCount);
   try{const raw=val(v['wfw:commentRss'])||val(arr(v.link).find(x=>x?.['@_rel']==='replies'&&/xml/.test(x?.['@_type']||'')));if(raw)commentFeed=validMedia(new URL(raw,feedUrl||link).href)||undefined}catch{}
-  return {personalProof:decodePublicationProof(val(v['ownsfera:personalProof'])),externalUrl:commentsUrl?validMedia(val(v['secondwatch:sharedLink']))||undefined:undefined,reactionsUrl,embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
+  return {personalProofPresent:Object.hasOwn(v,'ownsfera:personalProof'),personalProof:decodePublicationProof(val(v['ownsfera:personalProof'])),externalUrl:commentsUrl?validMedia(val(v['secondwatch:sharedLink']))||undefined:undefined,reactionsUrl,embedUrl,ageRating:peerTubeFeed(feedUrl)&&val(v['media:rating'])==='adult'?18:([18,16,13] as const).find(age=>arr(v.category).some(c=>val(c)===age+'+'||c?.['@_term']===age+'+')),aiGenerated:arr(v.category).some(c=>val(c)==='AI Generated'||c?.['@_term']==='AI Generated'),adv:arr(v.category).some(c=>val(c)==='ADV'||c?.['@_term']==='ADV'),commentsUrl,commentCount,commentFeed,type,id:clean(val(v.guid)||val(v.id)||link||'item-'+i,400),title:plain(val(v.title)).slice(0,300)||'Untitled',description:plain(val(v.description)||val(v.summary)||val(v['content:encoded'])).slice(0,1000),image,link:validMedia(link)||'',publishedAt:Number.isFinite(ts)?new Date(ts).toISOString():new Date(0).toISOString(),author:plain(val(v['dc:creator'])||val(v.author)).slice(0,100)};
  }).sort((a,b)=>b.publishedAt.localeCompare(a.publishedAt));
 }
 function cachedExternalFeed(url:string){const cached=rssCache.get(url);if(cached)return cached;if(DEMO&&storageReady()&&isDemoSystemFeed(url)){const saved=getRecord<FetchResult>('demo-system-feed',url);if(saved){rssCache.set(url,saved);return saved}}return undefined}
@@ -636,20 +637,53 @@ async function discoverSources(input:string):Promise<{url:string;name:string}[]>
  return [...out].map(([url,name])=>({url,name}));
 }
 function normalizeRssSource(source:Source):Source{return source.type==='rss'?{...source,name:decodeHtmlEntities(source.name),handle:decodeHtmlEntities(source.handle),bio:decodeHtmlEntities(source.bio)}:source}
+// Filter for each recipient, never cache a recipient-specific policy in the shared RSS cache.
+async function personalFeedItems(items:Item[],sourceUrl:string,recipient?:string):Promise<Item[]>{
+ if(process.env.PERSONAL_SIGNATURES_EXPERIMENTAL!=='1'||DEMO||!storageReady())return items;
+ const receiver=recipient?readIdentityPin(baseUrl(recipient)):undefined;
+ let actor:string|undefined;
+ try{const u=new URL(sourceUrl);if(/^\/social\/u\/[a-f0-9]{40}\/(?:rss\.xml|atom\.xml)?$/.test(u.pathname))actor=new URL(u.pathname.replace(/(?:rss\.xml|atom\.xml)$/,''),u.origin).href}catch{}
+ let pin=actor?readIdentityPin(actor):undefined;
+ if(actor&&(pin||items.some(i=>i.personalProofPresent))){
+  try{pin=await synchronizeRemotePersonalIdentity(actor)}catch{return []}
+ }
+ const result:Item[]=[];
+ for(const item of items){
+  const kind=item.type==='story'?'story':'post';
+  const required=!!receiver?.state.policy.incoming[kind]||!!pin?.state.policy.outgoing[kind];
+  if(!item.personalProofPresent&&!item.personalProof){
+   if(!required)result.push({...item,personalProofStatus:'absent'});
+   continue;
+  }
+  const bundle=item.personalProof;
+  if(!bundle||!actor||!pin||!await verifyPublicationBundle(bundle,actor,item.link,pin.state))continue;
+  const p=bundle.publication;
+  // Do not display unsigned feed text or media as personally authenticated.
+  if(p.type!==kind||typeof p.title!=='string'||typeof p.text!=='string'||p.title.length>200||p.text.length>5000)continue;
+  if(p.image!==null&&validMedia(p.image)!==p.image||p.link!==null&&validMedia(p.link)!==p.link)continue;
+  if(p.images?.some(image=>validMedia(image)!==image))continue;
+  if(p.ageRating!==undefined&&p.ageRating!==13&&p.ageRating!==16&&p.ageRating!==18)continue;
+  if(p.mediaKind!==undefined&&!['image','video','file'].includes(p.mediaKind))continue;
+  let design:StoryDesign|undefined;
+  try{if(p.storyDesign!==undefined)design=validateStoryDesign(p.storyDesign)}catch{continue}
+  result.push({...item,title:p.title||p.text.slice(0,90)||'Update',description:p.text,image:p.image,externalUrl:p.link||undefined,images:p.images,storyDesign:design,mediaKind:p.mediaKind as Item['mediaKind'],ageRating:p.ageRating as AgeRating|undefined,adv:p.adv===true,aiGenerated:p.aiGenerated===true,personalProofStatus:'valid'});
+ }
+ return result;
+}
 async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
  const sources=user.sources.map(normalizeRssSource).filter(s=>!id||!urlBlocked(id,s.url));
  const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
  return Promise.all(unique.map(async source=>{try{
   if(source.type==='bluesky'){
-   const result=await blueskyItems(source);return {...source,...result};
+   const result=await blueskyItems(source);return {...source,...result,items:await personalFeedItems(result.items,source.url,id)};
   }
   if(source.type==='user'){
    const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
    if(!match)return {...source,items:[],error:'Invalid profile'};
    const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,authorProfile:{nick:other.profile.nick,displayName:other.profile.displayName,link:other.profile.link,avatar:other.profile.avatar,followers:followers.get(otherId)?.size||0,following:following.get(otherId)?.size||0},items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
+   return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,authorProfile:{nick:other.profile.nick,displayName:other.profile.displayName,link:other.profile.link,avatar:other.profile.avatar,followers:followers.get(otherId)?.size||0,following:following.get(otherId)?.size||0},items:await personalFeedItems(postItems(otherId,other).slice(0,40).map(item=>{const p=other.posts.find(p=>p.id===item.id);return p?.personalActivityId?{...item,personalProofPresent:true,personalProof:publicationProofBundle(baseUrl(otherId),p)}:item}),baseUrl(otherId),id),checkedAt:new Date().toISOString()};
   }
-  const result=await externalItems(source);const ownsfera=result.ownsfera??source.ownsfera??false;return {...source,...result,ownsfera,items:withArticleImages(result.items.filter(i=>!id||!urlBlocked(id,i.link,i.externalUrl))),...(ownsfera||result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
+  const result=await externalItems(source);const ownsfera=result.ownsfera??source.ownsfera??false;return {...source,...result,ownsfera,items:await personalFeedItems(withArticleImages(result.items.filter(i=>!id||!urlBlocked(id,i.link,i.externalUrl))),source.url,id),...(ownsfera||result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
  }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
 }
 async function existingPublication(post:string){const u=new URL(canonicalPost(post));if(u.origin!==origin())throw Error('Invalid local publication');const [, , ,owner,,pid]=u.pathname.split('/');const user=await load('u_'+owner);const publication=user.posts.find(p=>p.id===pid);if(!publication)throw Error('Post not found');return {ageRating:publication.ageRating,owner:baseUrl('u_'+owner),policy:effectiveCommentPolicy(user.commentPolicy,publication.commentPolicy)}}
