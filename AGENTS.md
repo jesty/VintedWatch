@@ -12,7 +12,7 @@
 
 ## Stack and main entry points
 
-- Node.js **22+**, TypeScript, `tsx`, built-in Node HTTP server; persistent JSON files, serialized writes.
+- Node.js **22+**, TypeScript, `tsx`, built-in Node HTTP server; SQLite persistence with legacy JSON migration/fallback and serialized writes. The supervisor runs separate HTTP, scraper and messaging processes.
 - Backend/routes: `src/server.ts`. OAuth/sessions: `src/auth.ts`. Passkeys/WebAuthn: `src/passkeys.ts`. Device pairing: `src/device-link.ts`. Persistent user data: `src/multi-store.ts`.
 - Search monitoring and storage (no separate UI), scanner: `src/scraper.ts`, subscription logic in `src/server.ts`.
 - Feed API, discovery, follow, public feeds and posts: `src/social.ts`. Feed React UI: `social/main.tsx`; styling: `web/social.css`; HTML shell: `web/social.html`; image editor: `social/photo-editor.tsx`; QR tools: `social/qr-tools.tsx`; Devices UI: `social/devices.tsx`.
@@ -75,3 +75,7 @@ node scripts/smoke-social.mjs
 ## ownsfera rebranding (2026-12-01)
 
 The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.
+
+## Modular architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Browser-safe shared helpers live in `src/shared/`; keep server-only dependencies out of this directory. Preserve legacy entry points during the incremental migration.

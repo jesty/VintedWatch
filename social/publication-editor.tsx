@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {MAX_POST_IMAGES,MAX_STORY_SECONDS,defaultImageTransform,transformStoryImage,type StoryDesign,type StoryLayer,type StoryImageTransform,type GesturePoint} from '../src/publication-design';
+import {MAX_POST_IMAGES,MAX_STORY_SECONDS,defaultImageTransform,transformStoryImage,type StoryDesign,type StoryLayer,type StoryImageTransform,type GesturePoint} from '../src/shared/publication-design';
 type Translate=(s:string)=>string;
 export function Gallery({images,t}:{images:string[];t:Translate}){
  const rail=useRef<HTMLDivElement>(null),[index,setIndex]=useState(0);
