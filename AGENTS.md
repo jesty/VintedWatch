@@ -76,6 +76,41 @@ node scripts/smoke-social.mjs
 
 The official brand is `ownsfera` and the public GitHub Pages site is https://ownsfera.com. The repository is to be renamed to `jesty/ownsfera` after the rebrand is merged. The existing Railway application hostname (`https://secondwatch.up.railway.app`), persistent volume, credentials, database filename, browser storage keys and federation protocol identifiers must remain compatible. GitHub Pages hosts only the static website, not the authenticated backend. Do not change the production `PUBLIC_URL` without an explicit passkey migration plan. The new GHCR package may need to be made public separately. Verify CI, Pages deployment and existing instance sign-in before declaring the migration complete.
 
-## Modular architecture
+## Mandatory architecture and engineering principles
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Browser-safe shared helpers live in `src/shared/`; keep server-only dependencies out of this directory. Preserve legacy entry points during the incremental migration.
+These rules apply to **every future code change**, including bug fixes, new features, frontend, backend, workers and infrastructure. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) before choosing where code belongs.
+
+### Modular architecture by domain
+
+- Continue the incremental modular-monolith approach. Extend the existing domain module rather than adding unrelated responsibilities to a central file or creating a parallel subsystem.
+- Backend domain logic belongs in `src/modules/<domain>/`; HTTP transport and cross-cutting request guards in `src/server/`; technical persistence and infrastructure helpers in `src/infrastructure/`. Keep entry points and dispatchers such as `src/server.ts` and `src/social.ts` focused on orchestration, not business logic.
+- Organize React changes by feature, with focused components, hooks, API clients and styles; progressively extract responsibilities from `social/main.tsx` rather than expanding it into another monolith.
+- Browser-safe shared contracts, types and deterministic helpers belong in `src/shared/`. Do not introduce Node-only dependencies, storage or network side effects there. Avoid duplicating frontend/backend contracts or domain rules.
+- Keep module boundaries explicit: narrow public interfaces, clear ownership of state, directional dependencies, and no circular imports. Separate transport, business rules and persistence where useful. Prefer composition and existing abstractions over new frameworks or speculative layers.
+- A module should have one coherent responsibility. Split growing files when they mix responsibilities; do not enforce arbitrary file-size limits or split cohesive code just to increase file count.
+- Preserve API contracts, authorization, account identity, persisted data, public URLs and federation compatibility. Keep transitional entry points only as needed; remove them in verified, deliberate migrations. Do not introduce microservices or new runtime dependencies merely to achieve modularity.
+
+### SOLID principles (mandatory for new and changed code)
+
+Apply SOLID pragmatically to TypeScript functions, modules, interfaces and React components, not only to classes:
+
+- **S — Single Responsibility:** each unit has one coherent purpose and reason to change; separate rendering, validation, orchestration, business rules and persistence as appropriate.
+- **O — Open/Closed:** make anticipated extensions possible through composition and stable contracts, without repeatedly modifying unrelated core logic. Avoid speculative abstractions.
+- **L — Liskov Substitution:** interchangeable implementations must honor the same contracts, invariants, error semantics and observable behavior.
+- **I — Interface Segregation:** expose small, consumer-specific interfaces and DTOs; avoid broad service objects and dependencies on unused capabilities.
+- **D — Dependency Inversion:** high-level policy should not depend directly on incidental implementation details. Use explicit dependencies and narrow interfaces at meaningful boundaries; avoid global mutable state and heavyweight dependency-injection frameworks where simple composition is enough.
+
+Favor readable, strongly typed code, explicit error handling, low coupling, high cohesion and minimal duplication. SOLID does not justify unnecessary indirection, classes, abstractions or dependencies.
+
+### Boy Scout Rule (mandatory on every change)
+
+**Always leave the code you touch better than you found it.** While making a feature or fix, improve nearby code where the improvement is safe, relevant and proportionate: clarify names, remove verified dead code or duplication, tighten types, simplify control flow, extract misplaced responsibilities, improve tests and update misleading documentation.
+
+- Do not add new technical debt or extend an existing architectural violation just because the surrounding code already does so. Where feasible, correct the affected boundary as part of the change.
+- Keep cleanup local, behavior-preserving and reviewable. Do not turn a small fix into a repository-wide rewrite or mix unrelated formatting changes with functional changes. Record larger deferred improvements in the handoff or a follow-up issue.
+- Preserve existing behavior unless a functional change is explicitly intended. Add or update regression tests for changed behavior and important invariants, especially security, persistence and compatibility.
+- For substantial changes, use small focused commits and PRs; validate the exact final commit with the existing checks before merging or claiming success. Update architecture documentation and the project handoff when boundaries or decisions change.
+
+### Definition of done for code changes
+
+Before considering a change complete, verify that it belongs to the correct domain, respects SOLID and the Boy Scout Rule, introduces no avoidable duplication or circular dependencies, preserves compatibility and security invariants, and has appropriate tests and documentation. Run the existing validation commands and report any failures or checks that could not be run.
