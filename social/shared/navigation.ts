@@ -1,4 +1,4 @@
-import './browser-globals';
+import './browser-globals.js';
 export const route=()=>window.location.pathname;
 export const profilePath=(path:string)=>{const u=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__&&window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)u.searchParams.set('profile',window.__VW_ACCOUNT_ID__);return u.pathname+u.search};
 export const privateImage=(src:string)=>src.startsWith('/api/images/')?profilePath(src):src;
