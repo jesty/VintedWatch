@@ -1,56 +1,37 @@
-import {publicationPreview} from './modules/publications/preview.js';
 import {handleFederationKeys,handleInteractions} from './modules/federation/routes.js';
 export {publicComments} from './modules/federation/routes.js';
-import {initializeAdvertising,indexAds,purgeAdIndex,publicAdMarkup,adDeliveryEnabled,handleAdSettings,handleAdProviders} from './modules/advertising/service.js';
+import {initializeAdvertising,indexAds,purgeAdIndex,handleAdSettings,handleAdProviders} from './modules/advertising/service.js';
 export {adSenseAdsTxt} from './modules/advertising/service.js';
-import {send,body} from './server/social-http.js';
-import {blank,userPath,load,save,mutateSocial,waitForSocialMutation} from './modules/profiles/repository.js';
-import {postItems,publicProfileVersion,generatePublicFiles,escapeHtml} from './modules/publications/render.js';
+import {send} from './server/social-http.js';
+import {blank,userPath,load,save,waitForSocialMutation} from './modules/profiles/repository.js';
+import {mutate} from './modules/profiles/mutations.js';
 import {atomicText} from './infrastructure/atomic-text.js';
 export {generatePublicFiles} from './modules/publications/render.js';
-import {targetIds,syncEdges,socialStats,followersOf,followingOf,initializeFeedReads,purgeProfileStats} from './modules/profiles/stats.js';
+export {publicFile} from './modules/publications/public-files.js';
+import {targetIds,syncEdges,initializeFeedReads,purgeProfileStats} from './modules/profiles/stats.js';
 export {recordFeedRead} from './modules/profiles/stats.js';
-import {externalItems,blueskyItems,cachedFeed} from './modules/feed/cache.js';
 export {rssCacheStats,refreshDemoSystemFeeds} from './modules/feed/cache.js';
-import {publicBase,baseUrl} from './modules/feed/public-urls.js';
-import {readHttp} from './modules/feed/http-client.js';
-import {sourceFromUrl,discoverSources} from './modules/feed/discovery.js';
 export {sourceFromUrl,applePodcastFeed,spotifyMatches,verifiedSpotifyAppleShow,youtubeChannelIdFromHtml} from './modules/feed/discovery.js';
-import type {Source,AdProvider,AgeRating,Post,Profile,SocialUser,Item,Feed} from './modules/feed/types.js';
-import {clean,validMedia,parseFeed,decodeHtmlEntities} from './modules/feed/parser.js';
 export {parseFeed,isOwnsferaFeedDocument,decodeHtmlEntities} from './modules/feed/parser.js';
-import {enableNewPushSource} from './web-push.js';
-import {DEMO,DEMO_MAX_SOURCES,DEMO_MAX_POSTS,demoActive,requireDemoActive} from './demo.js';
-import {rm as removeDemoSocialFolder} from 'node:fs/promises';
+import {feedsFor} from './modules/feed/service.js';
+import {handleBookmarks} from './modules/bookmarks/routes.js';
+import {handleProfileGraph,handleProfileUpdate} from './modules/profiles/routes.js';
+import {handlePublicationDetail,handlePublicationWrites} from './modules/publications/routes.js';
+import {handleTimeline,handleSeen} from './modules/feed/timeline-routes.js';
+import {handleSources} from './modules/feed/source-routes.js';
+import {DEMO} from './demo.js';
 import {DEMO_FEEDS} from './demo-presets.js';
-import {reactionEndpoint,validReaction,summary as reactionSummary,setReaction,notifications,unread,markNotifications,deletePostInteractions} from './interactions.js';
-import {listBookmarks,saveBookmark,deleteBookmark,type Bookmark,type BookmarkInput} from './bookmarks.js';
-import {profileAge,urlBlocked,blacklistFor,federationProfileIds} from './family-store.js';
+import {profileAge,urlBlocked} from './family-store.js';
 import {ageAllowed} from './age-rating.js';
-import {createTimeline,timelinePage,parseCursor} from './timeline-pages.js';
-import {storyItems,timelineItems} from './publication-placement.js';
-import {storageReady,getRecord,putRecord,socialIds,hasSocial} from './sqlite-store.js';
-import {withArticleImages} from './rss-article-images.js';
-import {linkPreview,publicationReference,type LinkPreview} from './link-preview.js';
-/**
- * ownsfera Social: multi-user microblogging + external RSS/Atom reader.
- * Personal feeds and public profile HTML are materialized on write, not generated per request.
- * All private endpoints are already gated by ownsfera's shared session in server.ts.
- */
-import type {IncomingMessage,ServerResponse} from 'node:http';
-import {randomUUID} from 'node:crypto';
-import {readFile,readdir} from 'node:fs/promises';
+import {storageReady,socialIds,hasSocial} from './sqlite-store.js';
+import {readdir,rm as removeDemoSocialFolder} from 'node:fs/promises';
 import {join} from 'node:path';
-import {assertPublicUrl} from './safe-http.js';
 import {ROOT} from './multi-store.js';
+import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {Identity} from './auth.js';
 import type {AuctionFeed} from './auction-feed.js';
-import {normalizeAlgorithm} from './feed-algorithm.js';
-import {validateGallery,validateStoryDesign} from './publication-design.js';
-import {instanceKeys,origin,canonicalPost,commentEndpoint,authenticateEnvelope,authenticateReactionEnvelope,makeIntent,signedIntent,remoteJson,listComments,changeComments,rateLimit,type Author} from './comment-federation.js';
 
-import {ensureProfileKey,readProfileKey,rotateProfileKey,rotateAllProfileKeys,publicKeyStatus,certifyProfileKey} from './profile-federation.js';
-import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy} from './comment-policy.js';
+// Social facade: preserve public exports and dispatch authenticated routes in their original order.
 const DIR=join(ROOT,'social');
 const USERS=join(DIR,'users');
 const PUBLIC=join(DIR,'public');
@@ -64,255 +45,23 @@ export function initializeSocialStats(){
  return statsReady;
 }
 const validId=(id:string)=>/^u_[a-f0-9]{40}$/.test(id);
-function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<T>|T,regeneratePublic=true):Promise<T>{
- return mutateSocial(id,identity,fn,regeneratePublic,(id,user)=>{syncEdges(id,targetIds(user));indexAds(id,user)});
-}
-async function publicPostComments(id:string,pid:string){
- const post=new URL('post/'+pid,baseUrl(id)).href;
- const items=await listComments(post);
- const detail='/social/post/'+id+'/'+pid;
- return '<section aria-label="Comments" style="border-top:1px solid #dfd6ed;padding:16px 0;margin-top:16px"><h2>Comments · '+items.length+'</h2>'+(items.length?items.map(c=>'<div style="border-bottom:1px solid #dfd6ed;padding:8px 0"><strong>'+escapeHtml(c.author?.name||'Anonymous')+'</strong> <small>'+escapeHtml(new Date(c.createdAt).toLocaleString('en-GB'))+'</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">'+escapeHtml(c.text)+'</p></div>').join(''):'<p>No comments yet</p>')+'<p><a href="'+escapeHtml(detail)+'">Open in ownsfera to comment</a></p></section>';
-}
-export async function publicFile(pathname:string):Promise<{content:Buffer,type:string}|null>{
- const match=/^\/social\/u\/([a-f0-9]{40})(?:\/(rss\.xml|atom\.xml|feed\.json|index\.html|post\/[a-f0-9-]{36})?)?\/?$/.exec(pathname);
- if(!match)return null;
- const id='u_'+match[1];const name=match[2]||'index.html';
- const file=join(PUBLIC,match[1],name.startsWith('post/')?name+'.html':name);
- try{
-  let content=await readFile(file);
-  if(name==='index.html'&&!content.toString('utf8').includes(publicProfileVersion)){const user=await load(id);await generatePublicFiles(id,user,user);content=await readFile(file)}
-  if(name==='index.html'){const stats=socialStats(id);const controls='<p aria-label="Profile statistics">'+stats.followers+' Followers · '+stats.following+' Following · '+stats.reads24h+' Feed reads / 24h</p><p><a href="/social/follow?add='+encodeURIComponent(baseUrl(id))+'">Follow on ownsfera</a></p>';content=Buffer.from(content.toString('utf8').replace('</header>',controls+'</header>'))}
-
-  if(name.startsWith('post/')){const canonical=new URL(name,baseUrl(id)).href;content=Buffer.from(content.toString('utf8').replace('</head>','<link rel="alternate" type="application/json+oembed" href="'+escapeHtml(canonical+'/oembed')+'"></head>'))}
-  if(name==='index.html'||name.startsWith('post/')){const markup=publicAdMarkup(id,name==='index.html'?undefined:name.slice(5));const comments=name.startsWith('post/')?await publicPostComments(id,name.slice(5)):'';if(markup||comments)content=Buffer.from(content.toString('utf8').replace('</main>',markup+comments+'</main>'))}
-  const type=name==='rss.xml'?'application/rss+xml':name==='atom.xml'?'application/atom+xml':name==='feed.json'?'application/feed+json':'text/html';
-  return {content,type};
- }catch(error){
-  if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;
-  // Repair a missing generated page from the persistent source record, never generate per normal read.
-  try{const user=await load(id);if(!user.posts.length&&!user.sources.length&&user.profile.nick==='ownsfera user')return null;await generatePublicFiles(id,user);await readFile(file);return publicFile(pathname)}catch{return null}
- }
-}
-/** Normalize native profiles and supported networks to a single source model. */
-/** Reuse Social Engine's RSS autodiscovery UX, but validate each URL server-side. */
-function normalizeRssSource(source:Source):Source{return source.type==='rss'?{...source,name:decodeHtmlEntities(source.name),handle:decodeHtmlEntities(source.handle),bio:decodeHtmlEntities(source.bio)}:source}
-async function feedsFor(user:SocialUser,id?:string):Promise<Feed[]>{
- const sources=user.sources.map(normalizeRssSource).filter(s=>!id||!urlBlocked(id,s.url));
- const unique=[...new Map(sources.map(s=>[s.url,s])).values()];
- return Promise.all(unique.map(async source=>{try{
-  if(source.type==='bluesky'){
-   const result=await blueskyItems(source);return {...source,...result};
-  }
-  if(source.type==='user'){
-   const match=/\/social\/u\/([a-f0-9]{40})\//.exec(source.url);
-   if(!match)return {...source,items:[],error:'Invalid profile'};
-   const otherId='u_'+match[1];const other=await load(otherId);
-   return {...source,name:source.customName&&!['ownsfera author','SecondWatch author'].includes(source.name)?source.name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,avatar:other.profile.avatar,authorProfile:{nick:other.profile.nick,displayName:other.profile.displayName,link:other.profile.link,avatar:other.profile.avatar,followers:followersOf(otherId)?.size||0,following:followingOf(otherId)?.size||0},items:postItems(otherId,other).slice(0,40),checkedAt:new Date().toISOString()};
-  }
-  const result=await externalItems(source);const ownsfera=result.ownsfera??source.ownsfera??false;return {...source,...result,ownsfera,items:withArticleImages(result.items.filter(i=>!id||!urlBlocked(id,i.link,i.externalUrl))),...(ownsfera||result.items.some(i=>i.commentsUrl)?{type:'user' as const}:{})};
- }catch(error){return {...source,items:[],error:error instanceof Error?error.message:'Source unavailable'};}}));
-}
 export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:URL,identity:Identity,auctions:AuctionFeed[]=[],canManageAds=false):Promise<boolean>{
  if(!url.pathname.startsWith('/api/social/'))return false;
  const id=identity.id;const method=req.method||'GET';const path=url.pathname.slice('/api/social/'.length);
  if(DEMO&&/^(ad-providers|profile-ad-provider|adsense-settings)(?:\/|$)/.test(path)){send(res,403,{error:'Unavailable in demo mode'});return true}
  try{
   if(await handleFederationKeys(req,res,path,method,identity,canManageAds))return true;
-  if(path==='bookmarks'||path.startsWith('bookmarks/')){
-   const allowed=(b:Bookmark)=>ageAllowed(profileAge(id),b)&&!urlBlocked(id,b.url,b.sourceUrl,b.externalUrl,b.image);
-   if(method==='GET'&&path==='bookmarks'){
-    const saved=listBookmarks(id),visible:Bookmark[]=[];
-    for(const b of saved){
-     if(!allowed(b))continue;
-     if(b.kind==='post'){
-      const u=new URL(b.url);const m=/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})$/.exec(u.pathname);
-      if(u.origin===origin()&&m){const owner='u_'+m[1],user=await load(owner);const current=postItems(owner,user).find(p=>p.id===m[2]);if(!current||!ageAllowed(profileAge(id),current)||urlBlocked(id,current.link,current.externalUrl,current.image,...(current.images||[])))continue;visible.push({...b,title:current.title,description:current.description,image:current.image,ageRating:current.ageRating,externalUrl:current.externalUrl});continue}
-     }
-     visible.push(b);
-    }
-    send(res,200,{bookmarks:visible});return true;
-   }
-   if(method==='DELETE'&&/^bookmarks\/[a-f0-9]{64}$/.test(path)){deleteBookmark(id,path.slice(10));send(res,200,{ok:true});return true}
-   if(method==='POST'&&path==='bookmarks'){
-    const input=await body(req);
-    let value:BookmarkInput|undefined;
-    if(input.kind==='search'){
-     const feed=auctions.find(f=>f.watchId===input.watchId);
-     if(feed)value={kind:'search',title:feed.name,url:feed.url,sourceUrl:feed.url,sourceName:'Vinted',feedSlug:feed.slug};
-    }else if(input.kind==='post'){
-     const user=await load(id,identity);
-     const local=typeof input.url==='string'?validMedia(input.url):null;
-     const m=local&&new URL(local).origin===origin()?/^\/social\/u\/([a-f0-9]{40})\/post\/([a-f0-9-]{36})$/.exec(new URL(local).pathname):null;
-     if(m){const owner='u_'+m[1],author=await load(owner);const item=postItems(owner,author).find(i=>i.id===m[2]);if(item&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:baseUrl(owner),sourceName:author.profile.nick,ageRating:item.ageRating,image:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id}}
-     else{const feeds=await feedsFor(user,id);const feed=[...feeds,...auctions].find(f=>f.slug===input.feedSlug);const item=feed?.items.flatMap(i=>('slides' in i&&Array.isArray(i.slides)?[i,...i.slides]:[i])).find(i=>i.id===input.itemId&&i.link===input.url) as Item|undefined;if(feed&&item&&validMedia(item.link)&&ageAllowed(profileAge(id),item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[])))value={kind:'post',title:item.title,url:item.link,sourceUrl:feed.url,sourceName:feed.name,ageRating:item.ageRating,image:item.image?.startsWith('/api/images/')?null:item.image,description:item.description.slice(0,1000),externalUrl:item.externalUrl,itemId:item.id,feedSlug:feed.slug}}
-    }
-    if(!value||urlBlocked(id,value.url,value.sourceUrl,value.externalUrl,value.image)){send(res,404,{error:'Content unavailable'});return true}
-    send(res,201,{bookmark:saveBookmark(id,value)});return true;
-   }
-   send(res,405,{error:'Method not allowed'});return true;
-  }
+  if(await handleBookmarks(req,res,url,path,method,identity,mutate,auctions))return true;
   if(await handleAdSettings(req,res,path,method,canManageAds))return true;
-  if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
-   const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item||!ageAllowed(profileAge(id),item)||urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))){send(res,404,{error:'Post not found'});return true}
-   send(res,200,{item,profile:user.profile,owner,adHtml:publicAdMarkup(owner,pid)});return true
-  }
-  if(method==='GET'&&path==='stats'){send(res,200,socialStats(id));return true}
-  if(method==='GET'&&/^profiles\/u_[a-f0-9]{40}\/stats$/.test(path)){const target=path.split('/')[1];send(res,200,{...socialStats(target),isFollowing:followingOf(id)?.has(target)||false,followsYou:followersOf(id)?.has(target)||false});return true}
-  if(method==='GET'&&(path==='followers'||path==='following')){
-   const ids=path==='followers'?followersOf(id):followingOf(id);
-   const offset=Math.max(0,Number.parseInt(url.searchParams.get('offset')||'0',10)||0);
-   const page=[...(ids||[])].slice(offset,offset+30);
-   const profiles=await Promise.all(page.map(async target=>{const user=await load(target);return {id:target,name:user.profile.nick,avatar:user.profile.avatar,url:baseUrl(target),isFollowing:followingOf(id)?.has(target)||false}}));
-   send(res,200,{profiles,total:ids?.size||0});return true;
-  }
-  if(method==='DELETE'&&/^follow\/u_[a-f0-9]{40}$/.test(path)){const target=path.slice(7);await mutate(id,identity,user=>{user.sources=user.sources.filter(source=>!(source.type==='user'&&source.url===baseUrl(target)))},false);send(res,200,{ok:true,stats:socialStats(id),targetStats:socialStats(target)});return true}
+  if(await handlePublicationDetail(req,res,url,path,method,identity,mutate))return true;
+  if(await handleProfileGraph(req,res,url,path,method,identity,mutate))return true;
   if(await handleInteractions(req,res,url,path,method,identity,mutate,feedsFor))return true;
   if(await handleAdProviders(req,res,path,method,identity,mutate))return true;
-  if(method==='GET'&&path==='timeline'){
-   const scope=JSON.stringify([url.searchParams.get('feed')||'',url.searchParams.get('feeds')!=='0',url.searchParams.get('auctions')!=='0',profileAge(id),blacklistFor(id)]);
-   const cursor=parseCursor(url.searchParams.get('cursor')||'');
-   const result=cursor&&timelinePage<Item>(id,scope,cursor.token,cursor.offset);
-   if(!result){send(res,409,{error:'Timeline expired',reset:true});return true}send(res,200,result);return true;
-  }
-  if(method==='GET'&&path==='state'){
-   // An account's first visit creates its publicly subscribable, static RSS/Atom profile.
-   if(storageReady()){if(!hasSocial(id))await mutate(id,identity,()=>{});}else try{await readFile(userPath(id))}catch(error){
-    if((error as NodeJS.ErrnoException).code==='ENOENT')await mutate(id,identity,()=>{});
-    else throw error;
-   }
-   const user=await load(id,identity);const feeds=await feedsFor(user,id);
-   const resolvedSources=user.sources.map(normalizeRssSource).map(source=>{const feed=feeds.find(f=>f.slug===source.slug);return {...source,ownsfera:source.type==='user'||(feed?.ownsfera??source.ownsfera??false),...(source.type==='user'&&feed&&!feed.error?{name:feed.name,handle:feed.handle,bio:feed.bio}:{})}});
-   const classified=resolvedSources.filter(source=>source.type==='rss'&&source.ownsfera!==user.sources.find(old=>old.slug===source.slug)?.ownsfera&&feeds.some(feed=>feed.slug===source.slug&&!feed.error&&feed.ownsfera!==undefined));
-   if(classified.length)await mutate(id,identity,current=>{for(const source of classified){const saved=current.sources.find(old=>old.slug===source.slug&&old.url===source.url);if(saved)saved.ownsfera=source.ownsfera}},false);
-   const personal:Feed={slug:'me',name:user.profile.nick,handle:user.profile.nick,bio:user.profile.bio,avatar:user.profile.avatar,url:baseUrl(id),type:'user',items:postItems(id,user)};
-   const age=profileAge(id);const all=[personal,...feeds,...auctions].filter(f=>!urlBlocked(id,f.url)).map(f=>({...f,items:f.items.filter(raw=>{const item:Item=raw;return ageAllowed(age,item)&&!urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))})}));
-   if(storageReady()&&url.searchParams.get('paged')==='1'){
-    const slug=url.searchParams.get('feed')||'',showFeeds=url.searchParams.get('feeds')!=='0',showAuctions=url.searchParams.get('auctions')!=='0';
-    const scope=JSON.stringify([slug,showFeeds,showAuctions,age,blacklistFor(id)]);
-    const selected=all.filter(f=>(!slug||f.slug===slug)&&(f.type==='auction'?showAuctions:showFeeds));
-    const entries=selected.flatMap(f=>timelineItems<Item>(f.type,f.items).map(item=>({feed:{slug:f.slug},item})));
-    const checking=url.searchParams.get('updates')==='1';
-    const token=checking?'':createTimeline(id,scope,entries,user.algorithm,user.read);
-    const page=checking?{items:[],cursor:null,token:'',total:entries.length}:timelinePage<Item>(id,scope,token,0)!;
-    const preview=all.map(f=>({...f,items:f.type==='auction'?f.items:storyItems(f.type,f.items)}));
-    send(res,200,{updateKeys:entries.map(({feed,item})=>({key:feed.slug+':'+item.id,at:item.publishedAt})),notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:preview,timeline:page.items,timelinePage:{cursor:page.cursor,token:page.token,total:page.total}});return true;
-   }
-   send(res,200,{notificationUnread:unread(id),adProviders:user.adProviders||[],profileAdProviderId:user.profileAdProviderId||null,adsEnabled:adDeliveryEnabled(),canManageAds,stats:socialStats(id),commentPolicy:commentPolicy(user.commentPolicy),profile:user.profile,posts:user.posts.filter(post=>ageAllowed(age,post)&&!urlBlocked(id,post.link,post.image,...(post.images||[]))),sources:resolvedSources,seen:user.seen,read:user.read,algorithm:user.algorithm,publicUrl:baseUrl(id),feeds:all,timeline:url.searchParams.get('compact')==='1'?[]:all.flatMap(f=>f.items.map(item=>({feedSlug:f.slug,item}))).sort((a,b)=>b.item.publishedAt.localeCompare(a.item.publishedAt)||a.feedSlug.localeCompare(b.feedSlug)||a.item.id.localeCompare(b.item.id))});return true;
-  }
-  if(method==='PUT'&&path==='algorithm'){
-   const input=await body(req);
-   if(!input||typeof input!=='object'||Array.isArray(input))throw Error('Invalid algorithm settings');
-   const algorithm=normalizeAlgorithm(input);
-   await mutate(id,identity,user=>{user.algorithm=algorithm},false);
-   send(res,200,{algorithm});return true;
-  }
-  if(method==='POST'&&path==='read'){
-   const input=await body(req);
-   const keys=(Array.isArray(input.ids)?input.ids:[input.id]).map((v:unknown)=>clean(v,500));
-   if(!keys.length||keys.length>100||keys.some((key:string)=>!key||!key.includes(':'))||typeof input.read!=='boolean')throw Error('Invalid read state');
-   await mutate(id,identity,user=>{const values=new Set(user.read);for(const key of keys){if(input.read)values.add(key);else values.delete(key)}user.read=[...values].slice(-5000)},false);
-   send(res,200,{ok:true});return true;
-  }
-  if(method==='PUT'&&path==='profile'){
-   const input=await body(req);
-   if(input.avatar!==undefined&&input.avatar!==null&&input.avatar!==''){
-    const avatar=validMedia(input.avatar);
-    if(!avatar||new URL(avatar).origin!==publicBase().origin||!/^\/social\/media\/[a-f0-9]{40}\/[a-f0-9]{64}\.webp$/.test(new URL(avatar).pathname)||!new URL(avatar).pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid profile photo');
-   }
-   const profile=await mutate(id,identity,user=>{
-    const nick=clean(input.nick,60);if(!nick)throw Error('Nickname is required');
-    user.profile={nick,bio:clean(input.bio,500),displayName:clean(input.displayName,100)||nick,link:validMedia(input.link)||'',avatar:input.avatar===null?'':(validMedia(input.avatar)||user.profile.avatar||'')};
-    return user.profile;
-   });send(res,200,{profile});return true;
-  }
-  if(method==='POST'&&path==='posts'){
-   const input=await body(req);const type=input.type==='story'?'story':'post';
-   const text=clean(input.text,5000),title=clean(input.title,200);
-   const images=input.images===undefined?undefined:validateGallery(input.images,id,publicBase().origin);
-   const storyDesign=input.storyDesign===undefined?undefined:validateStoryDesign(input.storyDesign);
-   if(type==='story'&&images&&images.length>1)throw Error('A story supports one image or video');
-   if(type==='post'&&storyDesign)throw Error('Invalid story design for post');
-   if(type==='story'&&input.mediaKind==='file')throw Error('Invalid story attachment');
-   if(images&&input.mediaKind&&input.mediaKind!=='image')throw Error('Invalid gallery media type');
-   const image=images?.[0]||validMedia(input.image);
-   for(const value of [image,...(images||[])])if(value){const u=new URL(value);if(u.origin===publicBase().origin&&u.pathname.startsWith('/social/media/')&&!u.pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid media owner')}
-   if(!text&&!title&&!image&&!validMedia(input.link)&&!storyDesign?.layers.length)throw Error('Post cannot be empty');
-   if(input.adv!==undefined&&typeof input.adv!=='boolean')throw Error('Invalid ADV flag');
-   if(input.aiGenerated!==undefined&&typeof input.aiGenerated!=='boolean')throw Error('Invalid AI Generated flag');
-   if(input.adProviderId!==undefined&&input.adProviderId!==null&&typeof input.adProviderId!=='string')throw Error('Invalid advertising provider');
-   const adProviderId=clean(input.adProviderId,36)||undefined;
-   if(input.ageRating!==undefined&&input.ageRating!==null&&![13,16,18].includes(input.ageRating))throw Error('Invalid age rating');
-   const post:Post={ageRating:input.ageRating??undefined,aiGenerated:input.aiGenerated===true,adProviderId,adv:input.adv===true||!!adProviderId,id:randomUUID(),type,title,text,image,link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':input.mediaKind==='file'?'file':'image',images,storyDesign,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-   await mutate(id,identity,user=>{if(adProviderId&&!user.adProviders?.some(p=>p.id===adProviderId))throw Error('Invalid advertising provider');if(DEMO&&user.posts.length>=DEMO_MAX_POSTS)throw Error('Too many demo posts and stories');user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
-   send(res,201,{post});return true;
-  }
-  if(method==='DELETE'&&path.startsWith('posts/')){
-   const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
-   deletePostInteractions(baseUrl(id)+'post/'+pid);
-   send(res,200,{ok:true});return true;
-  }
-  if(method==='POST'&&path==='preview'){
-   const input=await body(req);
-   const target=clean(input.url,2048);
-   if(urlBlocked(id,target))throw Error('URL blocked by blacklist');
-   const ref=publicationReference(target);
-   // A chat link from a family member must not bypass a minor's content policy.
-   if(input.chat===true&&profileAge(id)<18&&ref?.origin!==origin()){send(res,404,{error:'Preview unavailable'});return true}
-   const preview=ref?.origin===origin()?await publicationPreview(target):await linkPreview(target);
-   if(ref&&!preview.quote||preview.quote&&!ageAllowed(profileAge(id),preview.quote)||urlBlocked(id,preview.quote?.authorUrl,preview.image)){send(res,404,{error:'Preview unavailable'});return true}
-   send(res,200,{...preview,quote:preview.quote?{...preview.quote,avatar:urlBlocked(id,preview.quote.avatar)?'':preview.quote.avatar}:undefined});return true;
-  }
-  if(method==='POST'&&path==='discover'){
-   const input=await body(req);
-   const target=clean(input.url,2048);
-   const normalized=sourceFromUrl(target);if(urlBlocked(id,normalized.url))throw Error('URL blocked by blacklist');
-   if(normalized.type==='rss')await assertPublicUrl(normalized.url);
-   const candidates=await discoverSources(target,async id=>(await load(id)).profile.nick);
-   send(res,200,{candidates:candidates.filter(c=>!urlBlocked(id,c.url))});return true;
-  }
-  if(method==='POST'&&path==='sources'){
-   const input=await body(req);const source=sourceFromUrl(input.url);if(urlBlocked(id,input.url,source.url))throw Error('URL blocked by blacklist');
-   if(source.type==='user'){
-    const target='u_'+source.url.match(/\/social\/u\/([a-f0-9]{40})\//)![1];
-    if(target===id)throw Error('Cannot follow your own profile');
-    const other=await load(target);
-    if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
-    source.name=other.profile.nick;source.handle=other.profile.nick;source.bio=other.profile.bio;
-   }else if(source.type==='bluesky'){
-    const feed=await blueskyItems(source,false);if(feed.error)throw Error(feed.error);
-   }else{
-    await assertPublicUrl(source.url);
-    const fetchResult=await externalItems(source,false);if(fetchResult.error)throw Error(fetchResult.error);source.ownsfera=!!fetchResult.ownsfera;
-   }
-   const requestedName=clean(input.name,100);const customName=requestedName&&!(source.type==='user'&&(['ownsfera author','SecondWatch author'].includes(requestedName)||requestedName===source.name));source.customName=Boolean(customName);source.name=customName?requestedName:source.name;source.handle=source.type==='user'?source.handle:source.name;source.bio=clean(input.bio,500)||source.bio;
-   Object.assign(source,normalizeRssSource(source));
-   await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))throw Error('Already following this feed');user.sources.push(source);if(user.sources.length>(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources')},false);
-   enableNewPushSource(id,'source:'+source.slug);send(res,201,{source});return true;
-  }
-  if(method==='POST'&&path==='follow'){
-   const input=await body(req);const target=clean(input.userId,42);
-   if(!validId(target)||target===id||urlBlocked(id,baseUrl(target)))throw Error('Invalid profile');
-   const other=await load(target);if(!other.posts.length&&other.profile.nick==='ownsfera user')throw Error('Profile not found');
-   const source:Source={slug:'user-'+target.slice(2),name:other.profile.nick,handle:other.profile.nick,bio:other.profile.bio,url:baseUrl(target),type:'user'};
-   let added=false;await mutate(id,identity,user=>{if(user.sources.some(s=>s.url===source.url))return;if(user.sources.length>=(DEMO?DEMO_MAX_SOURCES:100))throw Error('Too many followed sources');user.sources.push(source);added=true},false);if(added)enableNewPushSource(id,'source:'+source.slug);
-   send(res,201,{source,stats:socialStats(id),targetStats:socialStats(target)});return true;
-  }
-  if(method==='PATCH'&&/^sources\/[^/]+$/.test(path)){
-   const input=await body(req);if(typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>100)throw Error('Invalid source name');
-   const slug=path.slice(8);await mutate(id,identity,user=>{const source=user.sources.find(s=>s.slug===slug);if(!source)throw Error('Source not found');source.name=input.name.trim();source.customName=true;},false);
-   send(res,200,{ok:true});return true;
-  }
-  if(method==='DELETE'&&path.startsWith('sources/')){
-   const slug=path.slice(8);await mutate(id,identity,user=>{user.sources=user.sources.filter(s=>s.slug!==slug)},false);
-   send(res,200,{ok:true});return true;
-  }
-  if(method==='POST'&&path==='seen'){
-   const input=await body(req);
-   const keys=(Array.isArray(input.ids)?input.ids:[input.id]).map((v:unknown)=>clean(v,500));
-   if(!keys.length||keys.length>1000||keys.some((key:string)=>!key||!key.includes(':')))throw Error('Invalid story seen state');
-   await mutate(id,identity,user=>{user.seen=[...new Set([...user.seen,...keys])].slice(-20000)},false);
-   send(res,200,{ok:true});return true;
-  }
+  if(await handleTimeline(req,res,url,path,method,identity,mutate,auctions,canManageAds))return true;
+  if(await handleProfileUpdate(req,res,url,path,method,identity,mutate))return true;
+  if(await handlePublicationWrites(req,res,url,path,method,identity,mutate))return true;
+  if(await handleSources(req,res,url,path,method,identity,mutate))return true;
+  if(await handleSeen(req,res,url,path,method,identity,mutate))return true;
   send(res,404,{error:'Social endpoint not found'});return true;
  }catch(error){const message=error instanceof Error?error.message:'Social request failed';send(res,/invalid|empty|required|already|not found|url|feed|source|private|too many|exceeds|unavailable/i.test(message)?400:500,{error:message});return true}
 }

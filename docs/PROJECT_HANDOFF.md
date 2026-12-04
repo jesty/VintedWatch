@@ -299,3 +299,7 @@ Advertising settings, provider management, rendering and profile index now live 
 ## Federation and interaction routes extraction
 
 Public federation endpoints, key rotation, notifications, comments and reactions now live in `src/modules/federation/routes.ts`. Publication preview is shared via `src/modules/publications/preview.ts`. Preserve route ordering, caller error handling, signatures, rate limits, age and blacklist checks, and existing mutation queue. Three focused route regression tests added; CI pending before merge.
+
+## Social domain routing — backend extraction milestone
+
+`social.ts` is now a compatibility facade and ordered dispatcher. Bookmark, profile, publication, source and timeline handlers live in domain modules; feed aggregation, public files and coordinated profile mutation have dedicated modules. Preserve existing route precedence, outer error mapping, authentication boundary, age/blacklist checks, storage and public exports. Added three focused routing regression tests; CI pending before merge. Remaining backend maintenance includes removing transitional entry points, migrations and build reproducibility; no deployment changes.
