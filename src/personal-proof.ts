@@ -14,8 +14,8 @@ const operations=['create','update','delete','undo'] as const;
 function exact(value:unknown,keys:string[]):asserts value is Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length!==keys.length||keys.some(k=>!Object.hasOwn(value,k)))throw Error('Invalid personal signature payload');
 }
-function text(value:unknown,max=2048):value is string{return typeof value==='string'&&value.length>0&&value.length<=max&&!/[\\u0000-\\u001f\\u007f]/.test(value)}
-function actorValid(actor:string){try{const u=new URL(actor);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\\/social\\/u\\/[a-f0-9]{40}\\/$/.test(u.pathname)&&u.href===actor}catch{return false}}
+function text(value:unknown,max=2048):value is string{return typeof value==='string'&&value.length>0&&value.length<=max&&!/[\u0000-\u001f\u007f]/.test(value)}
+function actorValid(actor:string){try{const u=new URL(actor);return ['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/social\/u\/[a-f0-9]{40}\/$/.test(u.pathname)&&u.href===actor}catch{return false}}
 function timeWindow(issued:number,expires:number,max:number){return Number.isSafeInteger(issued)&&Number.isSafeInteger(expires)&&issued>0&&expires>issued&&expires-issued<=max}
 function encode(domain:string,fields:unknown[]){return Buffer.from(JSON.stringify([domain,...fields]),'utf8')}
 export function personalContentDigest(bytes:Uint8Array){return hash(bytes)}
