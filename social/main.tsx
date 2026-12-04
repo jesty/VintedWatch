@@ -1,3 +1,5 @@
+import {useBookmarks} from './features/bookmarks/use-bookmarks';
+import {BookmarkButton} from './features/bookmarks/bookmark-button';
 import {useTheme} from './hooks/use-theme';
 import {useDemoSession} from './hooks/use-demo-session';
 import {useMenuViewport} from './hooks/use-menu-viewport';
@@ -29,7 +31,6 @@ import {ProfileQr,QrScanner} from './qr-tools';
 import LinkPreview from './link-preview';
 import Devices from './devices';
 import SystemHealth from './system-health';
-import type {Bookmark} from '../src/bookmarks';
 import FamilySettings from './family-settings';
 import Blacklist,{blacklistRequest} from './blacklist';
 import {classifyFollowLink,isExplicitFeedLink} from '../src/shared/share';
@@ -256,10 +257,6 @@ function PublicationDetail({page,profile,onCount,renderBookmark}:{page:string;pr
  return <>{error&&<p role="alert">{error}</p>}{!data&&!error&&<p role="status">{t('Loading…')}</p>}{data&&item&&<><article className="sw-card sw-post-detail"><div className="sw-entry-head"><span className="sw-avatar">{data.profile.avatar?<img className="sw-feed-avatar-image" src={data.profile.avatar} alt=""/>:data.profile.nick.slice(0,2).toUpperCase()}</span><div className="sw-entry-identity"><strong>{data.profile.nick}</strong><span className="sw-entry-date">{new Date(item.publishedAt).toLocaleString()}</span></div></div><div className="sw-post-detail-title"><h1>{item.title}</h1>{renderBookmark(item)}</div><AdvMedia age={item.ageRating} ai={item.aiGenerated} adv={item.adv} visual={Boolean(item.storyDesign||item.images?.length||item.image&&item.mediaKind!=='file')}>{item.storyDesign?<StoryArt design={item.storyDesign} src={item.image} video={item.mediaKind==='video'}/>:item.images?.length?<Gallery images={item.images} t={t}/>:item.image&&(item.mediaKind==='file'?<a href={item.image} target="_blank" rel="noopener noreferrer">{t('Download attachment')}</a>:item.mediaKind==='video'?<video className="sw-video" src={item.image} controls playsInline/>:<Img src={item.image} alt={item.title} wide/>)}</AdvMedia><p>{item.description}</p>{!window.__VW_GUEST_MODE__&&<ReactionButton key={item.link} post={item.link} api={api} t={t}/>} {item.embedUrl&&<PeerTubePlayer key={item.embedUrl} url={item.embedUrl} link={item.link}/>} {item.externalUrl&&<LinkPreview url={item.externalUrl} t={t}/>}</article>{data.adHtml&&item.adProvider?.type==='affiliate'?<aside className="sw-card sw-affiliate-ad" aria-label={t('Advertisement')}><small>ADV · Affiliate</small><p>{item.adProvider.bannerText}</p><a href={item.adProvider.url} target="_blank" rel="sponsored noopener noreferrer">{item.adProvider.name} ↗</a></aside>:data.adHtml&&<iframe title={t('Advertisement')} className="sw-post-ad-frame" srcDoc={'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"></head><body style="margin:0;font:14px system-ui">'+data.adHtml+'</body></html>'} sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"/>}<CommentsPanel inline key={item.link} target={{post:item.link,readOnly:false,title:item.title}} api={api} profile={profile} close={()=>{}} t={t} onCount={count=>onCount(item.link,count)}/></>}</>
 }
 
-function BookmarkButton({saved,busy,onClick}:{saved:boolean;busy:boolean;onClick:()=>void}){
- const label=t(saved?'Remove bookmark':'Add bookmark');
- return <button type="button" className="sw-share-button" disabled={busy} aria-label={label} aria-pressed={saved} title={label} onClick={onClick}><svg width="20" height="20" viewBox="0 0 24 24" fill={saved?'currentColor':'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 4h12v17l-6-4-6 4z"/></svg></button>
-}
 function FederationKeySettings({admin=false}:{admin?:boolean}){
  const [key,setKey]=useState<{keyId:string;createdAt:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  useEffect(()=>{if(admin)return;let active=true;setKey(null);api<{keyId:string;createdAt:number}>('federation/key').then(value=>{if(active)setKey(value)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[admin,window.__VW_ACCOUNT_ID__]);
@@ -268,10 +265,7 @@ function FederationKeySettings({admin=false}:{admin?:boolean}){
 }
 function App(){
  const [state,setState]=useState<SocialState|null>(null);
- const [bookmarks,setBookmarks]=useState<Bookmark[]>([]),[bookmarkBusy,setBookmarkBusy]=useState(false),[bookmarkError,setBookmarkError]=useState('');
- const loadBookmarks=async()=>{const result=await api<{bookmarks:Bookmark[]}>('bookmarks');setBookmarks(result.bookmarks)};
- useEffect(()=>{void loadBookmarks().catch(e=>setBookmarkError(e.message))},[]);
- const changeBookmark=async(kind:'post'|'search',url:string,input:object)=>{if(bookmarkBusy)return;setBookmarkBusy(true);setBookmarkError('');try{const saved=bookmarks.find(b=>b.kind===kind&&b.url===url);if(saved)await api('bookmarks/'+saved.id,'DELETE');else await api('bookmarks','POST',{kind,...input});await loadBookmarks()}catch(e){setBookmarkError((e as Error).message)}finally{setBookmarkBusy(false)}};
+ const {bookmarks,bookmarkBusy,bookmarkError,setBookmarkError,loadBookmarks,changeBookmark}=useBookmarks();
  const postBookmark=(item:Entry,feedSlug?:string)=><BookmarkButton saved={bookmarks.some(b=>b.kind==='post'&&b.url===item.link)} busy={bookmarkBusy} onClick={()=>void changeBookmark('post',item.link,{url:item.link,itemId:item.id,feedSlug})}/>;
 
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
