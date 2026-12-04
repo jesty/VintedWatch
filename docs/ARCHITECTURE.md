@@ -60,3 +60,7 @@ RSS and Bluesky fetches, bounded cache, in-flight deduplication and demo feed wa
 ## Social statistics extraction
 
 Follower graph, rolling 24-hour feed reads and their persistence now live in `src/modules/profiles/stats.ts`. Startup still loads advertising and profiles before initializing read counters; existing persistence keys, legacy paths and 30-second flush interval remain unchanged. Social routes use read-only graph accessors. Added a graph regression test. CI pending before merge.
+
+## Public publication rendering extraction
+
+Public profile HTML, individual publication pages and personal RSS/Atom/JSON generation now live in `src/modules/publications/render.ts`. Existing rendering, public URLs, XML namespaces, disclosure metadata, stale permalink cleanup and public profile version marker are preserved. Atomic text writes are shared via `src/infrastructure/atomic-text.ts`. The legacy generatePublicFiles export remains available. Added projection and escaping tests alongside existing public feed tests. CI pending before merge.
