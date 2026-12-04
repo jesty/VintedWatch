@@ -255,3 +255,7 @@ HTTP response helpers, bounded JSON parsing, security headers and health reporti
 ## Static HTTP routes — phase 4
 
 Static asset loading and PWA/device-page routes now live in `src/server/static-routes.ts`. The handler is called at the same point after demo and authentication rate guards; URL allowlist, response headers, cache policy and legacy icon aliases are preserved. Added focused regression tests. No changes to public site or persistent state. CI pending before merge.
+
+## Public HTTP routes — phase 5
+
+Public media, ads.txt, federation dispatch and public profile/feed responses now live in `src/server/public-routes.ts`. The handler remains after demo guards and before authenticated routing. Existing media ownership checks, federation ordering, ETags, cache behavior and successful-feed read tracking are retained. Added focused regression tests; CI pending before merge. No storage or deployment changes.

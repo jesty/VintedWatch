@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import type {IncomingMessage,ServerResponse} from 'node:http';
+import {handlePublicRoutes} from './server/public-routes.js';
+type Dependencies=NonNullable<Parameters<typeof handlePublicRoutes>[5]>;
+const id='a'.repeat(40);
+const path='/social/u/'+id+'/rss.xml';
+function fixture(overrides:Partial<Dependencies>={}){
+ const reads:string[]=[];const calls:string[]=[];
+ const deps:Dependencies={
+ localIdentity:()=>({id:'u_'+id,name:'Local',provider:'local'}),
+ session:()=>null,profileAllowed:()=>false,serveMedia:async()=>false,
+ federationMessages:async()=>{calls.push('messages');return false},
+ publicComments:async()=>{calls.push('comments');return false},
+ publicFile:async()=>({content:Buffer.from('<rss/>'),type:'application/rss+xml'}),
+ recordFeedRead:(owner)=>{reads.push(owner)},adSenseAdsTxt:()=>'',...overrides};
+ async function call(urlPath:string,method='GET',headers:Record<string,string>={},guest=false,demo=false){
+  const res=new EventEmitter();let status=0;let responseHeaders:Record<string,string>={};let payload:unknown;
+  Object.assign(res,{writeHead:(code:number,h:Record<string,string>)=>{status=code;responseHeaders=h},end:(value:unknown)=>{payload=value;res.emit('finish')}});
+  const handled=await handlePublicRoutes({method,headers} as IncomingMessage,res as unknown as ServerResponse,new URL(urlPath,'http://localhost'),guest,demo,deps);
+  return {handled,status,headers:responseHeaders,payload};
+ }
+ return {call,reads,calls};
+}
+test('public feeds preserve cache validators and count only successful reads',async()=>{
+ const f=fixture();const first=await f.call(path);assert.equal(first.status,200);assert.equal(first.headers['Content-Type'],'application/rss+xml; charset=utf-8');assert.deepEqual(f.reads,['u_'+id]);
+ const cached=await f.call(path,'GET',{'if-none-match':first.headers.ETag});assert.equal(cached.status,304);assert.equal(cached.payload,undefined);assert.equal(f.reads.length,1);
+ const demo=await f.call(path,'GET',{'if-none-match':first.headers.ETag},false,true);assert.equal(demo.headers['Cache-Control'],'no-store');
+});
+test('public routing preserves federation order and missing profile responses',async()=>{
+ const f=fixture({publicFile:async()=>null});assert.equal((await f.call(path)).status,404);assert.deepEqual(f.calls,['messages','comments']);assert.equal((await f.call('/api/state')).handled,false);
+});
+test('media ownership is not granted to anonymous callers or another guest',async()=>{
+ const allowed:boolean[]=[];const f=fixture({serveMedia:async(_req,_res,_path,own)=>{allowed.push(!!own);return false}});
+ await f.call('/social/media/'+id+'/photo');await f.call('/social/media/'+id+'/photo','GET',{},true);await f.call('/social/media/'+'b'.repeat(40)+'/photo','GET',{},true);assert.deepEqual(allowed,[false,true,false]);
+});
