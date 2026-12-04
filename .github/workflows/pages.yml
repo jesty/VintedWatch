@@ -21,6 +21,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cp web/i18n.js site/i18n.js && touch site/.nojekyll
+      - name: Check out benefit-led homepage preview
+        uses: actions/checkout@v4
+        with:
+          ref: preview/benefit-led-homepage
+          path: .homepage-preview
+          persist-credentials: false
+      - name: Stage preview alongside production website
+        run: |
+          mkdir -p site/preview
+          cp -a .homepage-preview/site/. site/preview/
+          cp .homepage-preview/web/i18n.js site/preview/i18n.js
+          rm -f site/preview/CNAME
+          touch site/preview/.nojekyll
+          test -f site/preview/index.html
       - uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         id: upload
