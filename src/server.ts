@@ -1,3 +1,5 @@
+import {handlePushRoutes} from './server/push-routes.js';
+import {handleDeviceRoutes} from './server/device-routes.js';
 import {handlePublicRoutes} from './server/public-routes.js';
 import {json,body,html,socialHtml,redirect,applySecurityHeaders} from './server/http.js';
 import {healthReport} from './server/health.js';
@@ -18,8 +20,8 @@ import {DEMO,DEMO_TTL,demoActive,demoExpiry,demoRetryAfterSeconds,registerDemo,e
 import {deleteDemoPasskeys} from './passkeys.js';
 import {deleteDemoSessions} from './device-sessions.js';
 import {rm as removeDemoFolder} from 'node:fs/promises';
-import {enableNewPushSource,pushSettings,setPushPreference,subscribePush,unsubscribePush,pollPush,testPush} from './web-push.js';
-import {pushSourceFeeds,pushSourceKeys} from './social.js';
+import {enableNewPushSource,pollPush} from './web-push.js';
+import {pushSourceFeeds} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
 import {openStorage,hasSocial,socialIds} from './sqlite-store.js';
@@ -34,8 +36,8 @@ import QRCode from 'qrcode';
 import open from 'open';
 import {loadStaticAssets,handleStaticRoute} from './server/static-routes.js';
 import {session,logout,passkeySignIn,ensureAuthConfig,correctOrigin,guestMode,localIdentity,LOCAL_USER_ID,type Identity} from './auth.js';
-import {listSessions,renameSession,revokeSession,revokeOtherSessions,confirmSensitiveAction,consumeSensitiveAction} from './device-sessions.js';
-import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication,listPasskeys,deletePasskey,renamePasskey} from './passkeys.js';
+import {confirmSensitiveAction,consumeSensitiveAction} from './device-sessions.js';
+import {listPasskeyPrincipals,registrationOptions,verifyRegistration,standaloneRegistrationOptions,finishStandaloneRegistration,authenticationOptions,verifyAuthentication} from './passkeys.js';
 import {startDeviceLink,deviceLinkStatus,approveDeviceLink,linkRegistrationOwner,linkExistingCredentialOwner,finishDeviceLink,resetDeviceLink} from './device-link.js';
 import type {RegistrationResponseJSON,AuthenticationResponseJSON} from '@simplewebauthn/server';
 import {loadShared,saveShared,loadUser,saveUser,listUserIds,userFolder,userWatches,entriesFor,SHARED_DIR,ROOT,type Shared,type UserData} from './multi-store.js';
@@ -400,16 +402,7 @@ async function main(){ensureAuthConfig();
    if(!identity){json(res,401,{error:'Sign in required'});return}
    if(req.method!=='GET'&&!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
    if(url.pathname.startsWith('/api/social/messages')){if(GUEST||!principal){json(res,403,{error:'Messaging unavailable'});return}if(await handleMessaging(req,res,url,identity,principal))return}
-   if(url.pathname.startsWith('/api/social/push')){
-    if(GUEST||!principal||!principal.sessionId){json(res,403,{error:'Authenticated device required'});return}
-    const path=url.pathname;
-    if(path==='/api/social/push'&&req.method==='GET'){json(res,200,pushSettings(identity.id));return}
-    if(path==='/api/social/push/preferences'&&req.method==='PUT'){const account=await loadUser(identity.id);const allowed=new Set([...await pushSourceKeys(identity.id),...account.subscriptions.map(s=>'watch:'+s.id)]);json(res,200,setPushPreference(identity.id,await body(req,16384),allowed));return}
-    if(path==='/api/social/push/subscribe'&&req.method==='POST'){json(res,200,subscribePush(identity.id,principal,await body(req,16384)));return}
-    if(path==='/api/social/push/test'&&req.method==='POST'){const input=await body(req,16384);const result=await testPush(identity.id,principal,input.endpoint);json(res,result.ok?200:409,result);return}
-    if(path==='/api/social/push/unsubscribe'&&req.method==='POST'){const input=await body(req,16384);json(res,200,unsubscribePush(principal,input.endpoint));return}
-    json(res,405,{error:'Invalid push request'});return
-   }
+   if(await handlePushRoutes(req,res,url,identity,principal,GUEST))return;
    if(url.pathname==='/api/social/media'&&req.method==='POST'){await uploadMedia(req,res,identity.id);return}
    let auctions:ReturnType<typeof auctionFeeds>=[];
    if(req.method==='GET'&&url.pathname==='/api/social/state'||req.method==='POST'&&url.pathname==='/api/social/bookmarks'){
@@ -443,48 +436,7 @@ async function main(){ensureAuthConfig();
   if(!identity){json(res,401,{error:'Sign in required'});return}
   let user=users.get(identity.id);if(!user){user=await loadUser(identity.id);users.set(identity.id,user)}
   const id=identity.id;
-  // Browser sessions are distinct from WebAuthn passkeys: a synced passkey may
-  // authorize several laptops/phones while remaining a single credential.
-  if(!GUEST&&identity.profileScope&&(url.pathname.startsWith('/api/passkeys')||url.pathname.startsWith('/api/devices'))){json(res,403,{error:'Restricted passkey cannot manage devices'});return}
-  if(!GUEST&&req.method==='DELETE'&&url.pathname==='/api/devices/sessions'){if(!correctOrigin(req)||!identity.sessionId){json(res,403,{error:'Current session required'});return}json(res,200,{revoked:revokeOtherSessions(identity.id,identity.sessionId)});return}
-  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/devices/sessions'){
-   json(res,200,{sessions:listSessions(id,identity.sessionId)});return;
-  }
-  if(!GUEST&&/^\/api\/devices\/sessions\/[a-zA-Z0-9_-]{32}$/.test(url.pathname)){
-   if(!correctOrigin(req)){json(res,403,{error:'Request origin not allowed'});return}
-   const sid=url.pathname.split('/').pop()!;
-   if(req.method==='PATCH'){
-    const input=await body(req);
-    json(res,200,{session:renameSession(id,sid,String(input.name||''))});return;
-   }
-   if(req.method==='DELETE'){
-    revokeSession(id,sid,identity.sessionId);
-    json(res,200,{ok:true});return;
-   }
-  }
-  if(!GUEST&&req.method==='GET'&&url.pathname==='/api/passkeys'){
-   json(res,200,{passkeys:await listPasskeys(id,identity.credentialId)});return;
-  }
-  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/options'){
-   json(res,200,await registrationOptions(identity,res));return;
-  }
-  if(!GUEST&&req.method==='POST'&&url.pathname==='/api/passkeys/register/verify'){
-   await verifyRegistration(identity,req,res,await body(req,256*1024) as RegistrationResponseJSON);
-   json(res,200,{ok:true});return;
-  }
-  if(!GUEST&&req.method==='PATCH'&&url.pathname.startsWith('/api/passkeys/')){
-   const credentialId=url.pathname.slice('/api/passkeys/'.length);
-   if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
-   const input=await body(req);
-   json(res,200,{passkey:await renamePasskey(id,credentialId,String(input.name||''))});return;
-  }
-  if(!GUEST&&req.method==='DELETE'&&url.pathname.startsWith('/api/passkeys/')){
-   const credentialId=url.pathname.slice('/api/passkeys/'.length);
-   if(!credentialId||credentialId.length>1024||!/^[a-zA-Z0-9_-]+$/.test(credentialId)){json(res,400,{error:'Invalid passkey'});return}
-   if(identity.provider==='passkey'&&!identity.credentialId){json(res,403,{error:'Please sign in with your passkey again before removing another device.'});return}
-   if(!await deletePasskey(id,credentialId,identity.credentialId)){json(res,404,{error:'Passkey not found'});return}
-   json(res,200,{ok:true});return;
-  }
+  if(await handleDeviceRoutes(req,res,url,identity,GUEST))return;
   if(req.method==='GET'&&url.pathname==='/api/me'){json(res,200,identity);return}
   if(req.method==='GET'&&url.pathname.startsWith('/api/images/')){const key=url.pathname.slice('/api/images/'.length);const relevant=entriesFor(user,shared,null).some(({item})=>item.imagePath===`/api/images/${key}`);if(!relevant){json(res,404,{error:'Not found'});return}const data=await readCachedImage(key);if(!data){json(res,404,{error:'Image not found'});return}res.writeHead(200,{'Content-Type':cachedImageMime(data),'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'});res.end(data);return}
   if(req.method==='GET'&&url.pathname==='/api/state'){json(res,200,snapshot(id,user,identity));return}
