@@ -1,0 +1,9 @@
+import React,{useEffect,useState} from 'react';
+import {api} from '../../api/client';
+import {t,date} from '../../shared/i18n';
+export function FederationKeySettings({admin=false}:{admin?:boolean}){
+ const [key,setKey]=useState<{keyId:string;createdAt:number}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ useEffect(()=>{if(admin)return;let active=true;setKey(null);api<{keyId:string;createdAt:number}>('federation/key').then(value=>{if(active)setKey(value)}).catch(e=>{if(active)setError(e.message)});return()=>{active=false}},[admin,window.__VW_ACCOUNT_ID__]);
+ const rotate=async()=>{if(busy||!window.confirm(t(admin?'Rotate federation keys for all profiles?':'Rotate the federation key for this profile?')))return;setBusy(true);setError('');setNotice('');try{if(admin){const result=await api<{rotated:number}>('federation/rotate-all','POST',{});setNotice(t('Profiles rotated')+': '+result.rotated)}else{setKey(await api('federation/key','POST',{}));setNotice(t('Federation key rotated'))}}catch(e){setError((e as Error).message)}finally{setBusy(false)}};
+ return <section className="sw-card sw-algorithm"><h2>{t('Federation security')}</h2><p>{t(admin?'Rotate all profile signing keys. The instance key and passkeys are not changed.':'Your profile key signs cross-server comments, reactions and messages. Rotating it does not change your passkey or profile URL.')}</p>{!admin&&key&&<><label>{t('Key fingerprint')}<code style={{overflowWrap:'anywhere',whiteSpace:'normal'}}>{key.keyId}</code></label><p>{t('Key created')}: {date(new Date(key.createdAt).toISOString())}</p></>}<button type="button" className="sw-secondary" disabled={busy||(!admin&&!key)} onClick={()=>void rotate()}>{t(admin?'Rotate all profile keys':'Rotate profile key')}</button>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>
+}
