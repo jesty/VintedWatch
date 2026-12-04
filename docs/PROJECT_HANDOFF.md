@@ -335,3 +335,7 @@ Extracted image and disclosure components, sharing dialog and story viewer into 
 ## Frontend followed sources
 
 Followed list, priority picker, notification bell and filtering now live in `social/features/sources/`. Preserve source ordering, error filtering, labels, accessibility and navigation. Added filtering and React rendering regression tests. Validate final CI and changed-line coverage before merge.
+
+## Frontend advertising and federation settings
+
+Extracted advertising platform/provider settings and federation key settings into domain modules. Preserve existing API calls, passkey confirmation, administrator checks in the app, confirmation dialogs and error handling. Added interactive regression tests for provider creation, selection, removal, platform approval and key rotation. Require 80% changed-line coverage before merge.
