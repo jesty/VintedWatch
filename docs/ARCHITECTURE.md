@@ -36,3 +36,7 @@ Static asset loading and PWA/device-page routes now live in `src/server/static-r
 ## Public HTTP routes — phase 5
 
 Public media, ads.txt, federation dispatch and public profile/feed responses now live in `src/server/public-routes.ts`. The handler remains after demo guards and before authenticated routing. Existing media ownership checks, federation ordering, ETags, cache behavior and successful-feed read tracking are retained. Added focused regression tests; CI pending before merge. No storage or deployment changes.
+
+## Authenticated HTTP routes — phase 6
+
+Push settings/subscriptions and authenticated device/session/passkey management now live in `src/server/push-routes.ts` and `src/server/device-routes.ts`. Their call sites retain the existing upstream origin, profile authorization and sensitive-action guards. Route matching, storage calls and status codes are unchanged. Four focused regression tests cover guard behavior and fallthrough. CI pending before merge. Family settings and pairing/signup routes remain in the main server.
