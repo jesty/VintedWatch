@@ -1,3 +1,4 @@
+import {requirePersonalFederation} from './personal-federation.js';
 import {randomUUID} from 'node:crypto';
 import {enforcePersonalActivity,type PersonalEnvelope} from './personal-enforcement.js';
 import {personalContentDigest,type PersonalActivity} from './personal-proof.js';
@@ -19,10 +20,10 @@ export async function sendPersonalMessage(owner:string,peerInput:unknown,textInp
  if(typeof textInput!=='string'||!textInput.trim()||textInput.length>4000)throw Error('Invalid message');
  const text=textInput.trim();
  const id=typeof idInput==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(idInput)?idInput:randomUUID();
- // The existing asynchronous outbox does not yet transport expiring proofs.
- if(new URL(peer).origin!==origin()&&(proof!==undefined||readIdentityPin(sender)?.state.policy.outgoing.message||readIdentityPin(peer)?.state.policy.incoming.message))throw Error('Personal signatures for remote messages unavailable');
+ // Negotiate before enqueueing; the worker rechecks before every delivery.
+ if(new URL(peer).origin!==origin()&&proof!==undefined)await requirePersonalFederation(peer);
  const expected=expectedMessage(sender,peer,id,text,proof);
- return enforcePersonalActivity(expected,peer,proof,()=>sendMessageInTransaction(owner,peer,text,fallback,id,expected.issuedAt));
+ return enforcePersonalActivity(expected,peer,proof,()=>sendMessageInTransaction(owner,peer,text,fallback,id,expected.issuedAt,proof));
 }
 export async function receivePersonalMessage(owner:string,p:MessagePayload,issuer:string,nonce:string,issued:number,proof?:PersonalEnvelope){
  // Automatic read receipts are transport metadata, not authored messages.
