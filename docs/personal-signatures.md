@@ -1,6 +1,6 @@
 # Personal signatures — implementation plan
 
-Status: policy foundation only; **not an enabled security feature**. Do not display a verified badge or expose active settings until all relevant enforcement paths are wired and tested.
+Status: experimental policy, proof and identity-chain primitives; **not an enabled security feature**. Do not display a verified badge or expose active settings until all relevant enforcement paths are wired and tested.
 
 ## User preferences
 Independent opt-in outgoing and incoming flags for posts, stories, comments, reactions, shares, follows and private messages. Defaults remain off for compatibility. Update/Delete/Undo inherit the original activity's protection in addition to the current category policy. Invalid proofs are rejected, not treated as missing. Existing server signatures remain mandatory.
@@ -18,3 +18,6 @@ OwnSfera currently has server-held instance and profile signing keys. The person
 7. Test forged/substituted keys, policy rollback, removed proofs, replay, altered payload, wrong actor/audience, expiry/revocation, multi-device recovery, unauthorized edits/deletions, all transport paths and compatibility. Review cryptography before merge.
 
 No changes to main, existing passkey login, or production enforcement in the foundation commits.
+
+## Identity continuity implementation
+`personal-identity.ts` defines canonical, domain-separated WebAuthn challenges for genesis, credential addition/revocation, recovery and signed policy updates. `personal-identity-store.ts` stores a verifier's pinned chain with atomic head comparison. First contact is TOFU unless the genesis fingerprint is confirmed independently. Recovery currently uses a pre-authorized WebAuthn recovery credential (for example a spare hardware security key stored offline), not a portable recovery phrase. Recovery invalidates all active device credentials and preserves policy. A malicious origin may still deceive a browser user into approving changes; independent clients, client-side pins, cross-verifier gossip/fork detection, proof-of-possession for newly enrolled credentials, bounded chain synchronization and revocation enforcement in the activity path remain necessary. These modules are not wired into production routes. Tests cover transition logic, not successful real authenticator ceremonies yet.
