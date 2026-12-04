@@ -339,3 +339,7 @@ Followed list, priority picker, notification bell and filtering now live in `soc
 ## Frontend advertising and federation settings
 
 Extracted advertising platform/provider settings and federation key settings into domain modules. Preserve existing API calls, passkey confirmation, administrator checks in the app, confirmation dialogs and error handling. Added interactive regression tests for provider creation, selection, removal, platform approval and key rotation. Require 80% changed-line coverage before merge.
+
+## Frontend profile, publication and feed components
+
+Extracted PeerTube player, auction carousel, social counters and publication detail from the app entry point. Preserve API contracts, media restrictions, profile navigation and advertising disclosures. Added interactive regression tests for video activation, carousel controls, profile pagination and publication rendering. Require 80% changed-line coverage before merge.
