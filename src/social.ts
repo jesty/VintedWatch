@@ -1,3 +1,5 @@
+import {enforcePublication} from './personal-publications.js';
+import type {PersonalEnvelope} from './personal-enforcement.js';
 import {applyPersonalReaction,personalReactionContext} from './personal-reactions.js';
 import {appendIdentityEvent,readIdentityPin,identityCheckpoint} from './personal-identity-store.js';
 import {enableNewPushSource} from './web-push.js';
@@ -38,7 +40,7 @@ import {commentPolicy,effectiveCommentPolicy,enforceCommentPolicy,type CommentPo
 type Source={ownsfera?:boolean;customName?:boolean;slug:string;name:string;url:string;bio:string;handle:string;type:'rss'|'user'|'bluesky'};
 type AdProvider={id:string;name:string}&({type:'adsense';publisherId:string;slotId:string}|{type:'affiliate';url:string;bannerText:string});
 type AgeRating=13|16|18;
-type Post={ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
+type Post={personalActivityId?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProviderId?:string;adv?:boolean;commentPolicy?:CommentPolicy;images?:string[];storyDesign?:StoryDesign;id:string;type:'post'|'story';title:string;text:string;image:string|null;link:string|null;mediaKind?:'image'|'video'|'file';createdAt:string;updatedAt:string};
 type Profile={nick:string;bio:string;link:string;displayName:string;avatar?:string};
 type SocialUser={profileAdProviderId?:string;adProviders?:AdProvider[];commentPolicy?:CommentPolicy;version:1;profile:Profile;posts:Post[];sources:Source[];seen:string[];read:string[];algorithm:FeedAlgorithm};
 type Item={reactionsUrl?:string;embedUrl?:string;ageRating?:AgeRating;aiGenerated?:boolean;adProvider?:AdProvider;adv?:boolean;commentPolicy?:CommentPolicy;commentsUrl?:string;commentCount?:number;commentFeed?:string;images?:string[];storyDesign?:StoryDesign;id:string;title:string;description:string;image:string|null;link:string;externalUrl?:string;publishedAt:string;author?:string;type?:'post'|'story';mediaKind?:'image'|'video'|'file'};
@@ -220,6 +222,32 @@ async function mutate<T>(id:string,identity:Identity,fn:(x:SocialUser)=>Promise<
  await prior.catch(()=>{});
  try{
   const user=await load(id,identity);const previous=regeneratePublic?structuredClone(user):undefined;const result=await fn(user);await save(id,user,regeneratePublic,previous);syncEdges(id,targetIds(user));indexAds(id,user);return result;
+ }finally{release();if(queues.get(id)===queued)queues.delete(id)}
+}
+// Serialize with normal profile mutations; proof and SQLite profile change commit together.
+async function mutatePersonalPublication(id:string,identity:Identity,post:Post,operation:'create'|'delete',proof?:PersonalEnvelope){
+ const prior=queues.get(id)||Promise.resolve();
+ let release:()=>void=()=>{};
+ const next=new Promise<void>(resolve=>{release=resolve});
+ const queued=prior.catch(()=>{}).then(()=>next);
+ queues.set(id,queued);await prior.catch(()=>{});
+ try{
+  if(!storageReady())throw Error('Personal signature storage unavailable');
+  const user=await load(id,identity),previous=structuredClone(user);
+  const target=operation==='delete'?user.posts.find(p=>p.id===post.id):post;
+  if(!target)throw Error('Post not found');
+  await enforcePublication(baseUrl(id),target,operation,proof,activityId=>{
+   if(operation==='create'){
+    if(user.posts.some(p=>p.id===target.id))throw Error('Publication already exists');
+    if(target.adProviderId&&!user.adProviders?.some(p=>p.id===target.adProviderId))throw Error('Invalid advertising provider');
+    if(user.posts.length>=500&&user.posts.slice(499).some(p=>p.personalActivityId))throw Error('Delete a protected publication explicitly before creating another');
+    if(proof)target.personalActivityId=activityId;
+    user.posts.unshift(target);user.posts=user.posts.slice(0,500);
+   }else user.posts=user.posts.filter(p=>p.id!==target.id);
+   writeSocial(id,user);
+  });
+  syncEdges(id,targetIds(user));indexAds(id,user);
+  await generatePublicFiles(id,user,previous);
  }finally{release();if(queues.get(id)===queued)queues.delete(id)}
 }
 function postUrl(id:string,p:Post){return new URL('post/'+encodeURIComponent(p.id),baseUrl(id)).href}
@@ -909,12 +937,21 @@ export async function handleSocial(req:IncomingMessage,res:ServerResponse,url:UR
    if(input.adProviderId!==undefined&&input.adProviderId!==null&&typeof input.adProviderId!=='string')throw Error('Invalid advertising provider');
    const adProviderId=clean(input.adProviderId,36)||undefined;
    if(input.ageRating!==undefined&&input.ageRating!==null&&![13,16,18].includes(input.ageRating))throw Error('Invalid age rating');
-   const post:Post={ageRating:input.ageRating??undefined,aiGenerated:input.aiGenerated===true,adProviderId,adv:input.adv===true||!!adProviderId,id:randomUUID(),type,title,text,image,link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':input.mediaKind==='file'?'file':'image',images,storyDesign,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
-   await mutate(id,identity,user=>{if(adProviderId&&!user.adProviders?.some(p=>p.id===adProviderId))throw Error('Invalid advertising provider');if(DEMO&&user.posts.length>=DEMO_MAX_POSTS)throw Error('Too many demo posts and stories');user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
+   const post:Post={ageRating:input.ageRating??undefined,aiGenerated:input.aiGenerated===true,adProviderId,adv:input.adv===true||!!adProviderId,id:input.personalProof!==undefined&&process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO&&typeof input.publicationId==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(input.publicationId)?input.publicationId:randomUUID(),type,title,text,image,link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':input.mediaKind==='file'?'file':'image',images,storyDesign,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+   const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+   if(input.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+   if(experimental)await mutatePersonalPublication(id,identity,post,'create',input.personalProof);
+   else await mutate(id,identity,user=>{if(adProviderId&&!user.adProviders?.some(p=>p.id===adProviderId))throw Error('Invalid advertising provider');if(DEMO&&user.posts.length>=DEMO_MAX_POSTS)throw Error('Too many demo posts and stories');if(user.posts.length>=500&&user.posts.slice(499).some(p=>p.personalActivityId))throw Error('Personal signature required');user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
    send(res,201,{post});return true;
   }
   if(method==='DELETE'&&path.startsWith('posts/')){
-   const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
+   const pid=path.slice(6);
+   const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+   if(experimental){
+    const input=await body(req),post=(await load(id,identity)).posts.find(p=>p.id===pid);
+    if(!post)throw Error('Post not found');
+    await mutatePersonalPublication(id,identity,post,'delete',input.personalProof);
+   }else await mutate(id,identity,user=>{const post=user.posts.find(p=>p.id===pid);if(!post)throw Error('Post not found');if(post.personalActivityId)throw Error('Personal signature required');user.posts=user.posts.filter(p=>p.id!==pid)});
    deletePostInteractions(baseUrl(id)+'post/'+pid);
    send(res,200,{ok:true});return true;
   }
