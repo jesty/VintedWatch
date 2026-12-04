@@ -1,0 +1,68 @@
+import type {IncomingMessage,ServerResponse} from 'node:http';
+import type {Identity} from '../../auth.js';
+import {send,body} from '../../server/social-http.js';
+import type {SocialMutate} from '../profiles/mutations.js';
+import {randomUUID} from 'node:crypto';
+import {DEMO,DEMO_MAX_POSTS} from '../../demo.js';
+import {profileAge,urlBlocked} from '../../family-store.js';
+import {ageAllowed} from '../../age-rating.js';
+import {load} from '../profiles/repository.js';
+import {postItems} from './render.js';
+import {publicAdMarkup} from '../advertising/service.js';
+import {baseUrl,publicBase} from '../feed/public-urls.js';
+import {clean,validMedia} from '../feed/parser.js';
+import {validateGallery,validateStoryDesign} from '../../shared/publication-design.js';
+import {deletePostInteractions} from '../../interactions.js';
+import {origin} from '../../comment-federation.js';
+import {publicationReference,linkPreview} from '../../link-preview.js';
+import {publicationPreview} from './preview.js';
+import type {Post} from '../feed/types.js';
+export async function handlePublicationDetail(req:IncomingMessage,res:ServerResponse,url:URL,path:string,method:string,identity:Identity,mutate:SocialMutate):Promise<boolean>{
+ const id=identity.id;
+  if(method==='GET'&&/^publication\/u_[a-f0-9]{40}\/[a-f0-9-]{36}$/.test(path)){
+   const [,owner,pid]=path.split('/');const user=await load(owner);const item=postItems(owner,user).find(p=>p.id===pid);if(!item||!ageAllowed(profileAge(id),item)||urlBlocked(id,item.link,item.externalUrl,item.image,item.embedUrl,...(item.images||[]))){send(res,404,{error:'Post not found'});return true}
+   send(res,200,{item,profile:user.profile,owner,adHtml:publicAdMarkup(owner,pid)});return true
+  }
+ return false;
+}
+export async function handlePublicationWrites(req:IncomingMessage,res:ServerResponse,url:URL,path:string,method:string,identity:Identity,mutate:SocialMutate):Promise<boolean>{
+ const id=identity.id;
+  if(method==='POST'&&path==='posts'){
+   const input=await body(req);const type=input.type==='story'?'story':'post';
+   const text=clean(input.text,5000),title=clean(input.title,200);
+   const images=input.images===undefined?undefined:validateGallery(input.images,id,publicBase().origin);
+   const storyDesign=input.storyDesign===undefined?undefined:validateStoryDesign(input.storyDesign);
+   if(type==='story'&&images&&images.length>1)throw Error('A story supports one image or video');
+   if(type==='post'&&storyDesign)throw Error('Invalid story design for post');
+   if(type==='story'&&input.mediaKind==='file')throw Error('Invalid story attachment');
+   if(images&&input.mediaKind&&input.mediaKind!=='image')throw Error('Invalid gallery media type');
+   const image=images?.[0]||validMedia(input.image);
+   for(const value of [image,...(images||[])])if(value){const u=new URL(value);if(u.origin===publicBase().origin&&u.pathname.startsWith('/social/media/')&&!u.pathname.startsWith('/social/media/'+id.slice(2)+'/'))throw Error('Invalid media owner')}
+   if(!text&&!title&&!image&&!validMedia(input.link)&&!storyDesign?.layers.length)throw Error('Post cannot be empty');
+   if(input.adv!==undefined&&typeof input.adv!=='boolean')throw Error('Invalid ADV flag');
+   if(input.aiGenerated!==undefined&&typeof input.aiGenerated!=='boolean')throw Error('Invalid AI Generated flag');
+   if(input.adProviderId!==undefined&&input.adProviderId!==null&&typeof input.adProviderId!=='string')throw Error('Invalid advertising provider');
+   const adProviderId=clean(input.adProviderId,36)||undefined;
+   if(input.ageRating!==undefined&&input.ageRating!==null&&![13,16,18].includes(input.ageRating))throw Error('Invalid age rating');
+   const post:Post={ageRating:input.ageRating??undefined,aiGenerated:input.aiGenerated===true,adProviderId,adv:input.adv===true||!!adProviderId,id:randomUUID(),type,title,text,image,link:validMedia(input.link),mediaKind:input.mediaKind==='video'?'video':input.mediaKind==='file'?'file':'image',images,storyDesign,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
+   await mutate(id,identity,user=>{if(adProviderId&&!user.adProviders?.some(p=>p.id===adProviderId))throw Error('Invalid advertising provider');if(DEMO&&user.posts.length>=DEMO_MAX_POSTS)throw Error('Too many demo posts and stories');user.posts.unshift(post);user.posts=user.posts.slice(0,500);});
+   send(res,201,{post});return true;
+  }
+  if(method==='DELETE'&&path.startsWith('posts/')){
+   const pid=path.slice(6);await mutate(id,identity,user=>{if(!user.posts.some(p=>p.id===pid))throw Error('Post not found');user.posts=user.posts.filter(p=>p.id!==pid)});
+   deletePostInteractions(baseUrl(id)+'post/'+pid);
+   send(res,200,{ok:true});return true;
+  }
+  if(method==='POST'&&path==='preview'){
+   const input=await body(req);
+   const target=clean(input.url,2048);
+   if(urlBlocked(id,target))throw Error('URL blocked by blacklist');
+   const ref=publicationReference(target);
+   // A chat link from a family member must not bypass a minor's content policy.
+   if(input.chat===true&&profileAge(id)<18&&ref?.origin!==origin()){send(res,404,{error:'Preview unavailable'});return true}
+   const preview=ref?.origin===origin()?await publicationPreview(target):await linkPreview(target);
+   if(ref&&!preview.quote||preview.quote&&!ageAllowed(profileAge(id),preview.quote)||urlBlocked(id,preview.quote?.authorUrl,preview.image)){send(res,404,{error:'Preview unavailable'});return true}
+   send(res,200,{...preview,quote:preview.quote?{...preview.quote,avatar:urlBlocked(id,preview.quote.avatar)?'':preview.quote.avatar}:undefined});return true;
+  }
+ return false;
+}
