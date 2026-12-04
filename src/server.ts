@@ -1,3 +1,5 @@
+import {json,body,html,socialHtml,redirect,applySecurityHeaders} from './server/http.js';
+import {healthReport} from './server/health.js';
 import {initMessaging} from './messaging-store.js';
 import {federationMessages,handleMessaging} from './messaging.js';
 import {normalizeListenHost,listenOrigin} from './listen-host.js';
@@ -19,14 +21,14 @@ import {enableNewPushSource,pushSettings,setPushPreference,subscribePush,unsubsc
 import {pushSourceFeeds,pushSourceKeys} from './social.js';
 import {scanTiming,saveScanTiming} from './scan-settings.js';
 import {RateLimiter,setupTokenValid,authRequestAllowed} from './security.js';
-import {database,openStorage,hasSocial,socialIds} from './sqlite-store.js';
+import {openStorage,hasSocial,socialIds} from './sqlite-store.js';
 import {migrateJson} from './migrate-json.js';
-import {startPerformanceMonitor,rssGate,imageGate,uploadGate} from './performance.js';
-import http,{type IncomingMessage,type ServerResponse} from 'node:http';
-import {readFile,mkdir,rm,stat,readdir,statfs} from 'node:fs/promises';
+import {startPerformanceMonitor,uploadGate} from './performance.js';
+import http,{type ServerResponse} from 'node:http';
+import {readFile,mkdir,rm,readdir} from 'node:fs/promises';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {randomUUID,createHash,randomBytes} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import QRCode from 'qrcode';
 import open from 'open';
 import {Resvg} from '@resvg/resvg-js';
@@ -105,16 +107,6 @@ async function refreshWorker(){
  const entries=notices.get(uid)||[];for(const item of event.items)entries.unshift({id:randomUUID(),at:new Date(event.created).toISOString(),watchId:sub.id,watchName:sub.name,item});notices.set(uid,entries.slice(0,50))
  }eventCursor=event.seq}
 }
-function json(res:ServerResponse,status:number,body:unknown){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(body))}
-async function body(req:IncomingMessage,limit=16_384){let size=0;const chunks:Buffer[]=[];for await(const part of req){const b=Buffer.from(part);size+=b.length;if(size>limit)throw Error('Request too large');chunks.push(b)}const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!parsed||Array.isArray(parsed)||typeof parsed!=='object')throw Error('Invalid JSON body');return parsed}
-function nonceHtml(content:string,nonce:string){return content.replace(/<script(?=[\\s>])/gi,'<script nonce="'+nonce+'"')}
-function html(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content)}
-function socialHtml(res:ServerResponse,content:string){const nonce=randomBytes(18).toString('base64');content=nonceHtml(content,nonce);
- res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' 'nonce-"+nonce+"'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; connect-src 'self'; frame-src https://www.youtube.com https://*/videos/embed/; base-uri 'none'; frame-ancestors 'none'; object-src 'none'; form-action 'self'"});
- res.end(content);
-}
-function redirect(res:ServerResponse,path:string){res.writeHead(302,{Location:path,'Cache-Control':'no-store'});res.end()}
 function snapshot(id:string,user:UserData,identity:Identity){const watches=userWatches(user,shared).filter(w=>!urlBlocked(id,w.url));return {watches:watches.map(({latest,seenIds,...watch})=>({...watch,cachedCount:latest.length,estimatedNextFetchMinutes:estimatedFetchMinutes(watch.url)})),scanning,status:message,nextCheck,betweenSearchMs:scanTiming().sameDomainSeconds*1000,notices:notices.get(id)||[],dataFile:join(ROOT,'secondwatch.db'),build:'pwa-share-target-v1',user:identity}}
 function helpPage(template:string,identity:Identity|null):string{
  const signedIn=Boolean(identity)||GUEST;
@@ -130,14 +122,6 @@ function helpPage(template:string,identity:Identity|null):string{
  return (DEMO?template.replace('</head>','<script>window.__VW_DEMO__=true;</script></head>'):template).replace('<!--NAV_ACTION-->',nav)
   .replace('<!--HERO_ACTIONS-->',action)
   .replace('<!--FOOTER_ACTIONS-->',action);
-}
-async function healthReport(){
- const readMetric=async(name:string)=>{try{const v=(await readFile('/sys/fs/cgroup/'+name,'utf8')).trim();return /^\d+$/.test(v)?Number(v):null}catch{return null}};
- const disk=await statfs(ROOT);const fileSize=async(name:string)=>(await stat(join(ROOT,name)).catch(()=>null))?.size||0;
- const scan=scannerStatus();const cpu=await readFile('/sys/fs/cgroup/cpu.stat','utf8').catch(()=> '');
- const quota=await readFile('/sys/fs/cgroup/cpu.max','utf8').catch(()=> '');
- const count=(table:'profiles'|'sources'|'publications')=>Number(database().prepare('SELECT count(*) AS n FROM '+table).get()?.n||0);
- return {sampledAt:new Date().toISOString(),uptimeSeconds:Math.floor(process.uptime()),cpuUsageMicroseconds:Number(/usage_usec (\d+)/.exec(cpu)?.[1])||null,cpuQuota:quota.trim()||null,containerMemoryBytes:await readMetric('memory.current'),containerMemoryLimitBytes:await readMetric('memory.max'),webRssBytes:process.memoryUsage().rss,diskTotalBytes:disk.blocks*disk.bsize,diskAvailableBytes:disk.bavail*disk.bsize,databaseBytes:await fileSize('secondwatch.db')+await fileSize('secondwatch.db-wal'),profiles:count('profiles'),sources:count('sources'),publications:count('publications'),searches:watchedUrls().size,rssCache:rssCacheStats(),imageCache:imageCacheStats(),queues:{rss:rssGate.stats(),image:imageGate.stats(),upload:uploadGate.stats()},scraper:{alive:!!scan&&Date.now()-scan.heartbeat<30000,scanning:!!scan?.scanning,nextCheck:scan?.nextCheck||null,paused:SCAN_PAUSED,sandbox:process.env.CHROMIUM_SANDBOX!=='false'},security:{nonRoot:typeof process.getuid==='function'?process.getuid()!==0:null,manualScraping:false}};
 }
 async function importLegacyGuest(){
  if(!GUEST)return;
@@ -167,8 +151,7 @@ async function main(){ensureAuthConfig();
  // PNG icons are rendered from the canonical SVG so PWA, iOS and favicon stay consistent.
  const icon192=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:192}}).render().asPng());
  const icon512=Buffer.from(new Resvg(iconSvg,{fitTo:{mode:'width',value:512}}).render().asPng());const server=http.createServer(async(req,res)=>{
- res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('Permissions-Policy','geolocation=(), microphone=()');
- if(process.env.PUBLIC_URL?.startsWith('https:'))res.setHeader('Strict-Transport-Security','max-age=31536000');
+ applySecurityHeaders(res);
  try{
   const url=new URL(req.url||'/',process.env.PUBLIC_URL||`http://${req.headers.host||`127.0.0.1:${PORT}`}`);
   if(!GUEST&&req.method!=='GET'&&/^\/api\/(passkeys|devices)(?:\/|$)/.test(url.pathname)&&!authRequestAllowed(req,url.pathname)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many authentication requests. Try again shortly.'});return}
@@ -371,7 +354,7 @@ async function main(){ensureAuthConfig();
    if(req.method!=='GET'){json(res,405,{error:'Read only'});return}
    if(url.pathname==='/admin/health'){redirect(res,'/social/settings/system');return}
    if(!actionLimits.allow('health:'+principal!.id,12,60000)){json(res,429,{error:'Too many requests'});return}
-   json(res,200,await healthReport());return;
+   json(res,200,await healthReport(watchedUrls().size,SCAN_PAUSED));return;
   }
   if(principal&&req.method!=='GET'&&url.pathname.startsWith('/api/')&&!actionLimits.allow('write:'+principal.id,120,60000)){res.setHeader('Retry-After','60');json(res,429,{error:'Too many requests'});return}
 
