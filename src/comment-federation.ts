@@ -1,3 +1,6 @@
+import {enforcePersonalActivity,type PersonalEnvelope} from './personal-enforcement.js';
+import {personalContentDigest,type PersonalActivity} from './personal-proof.js';
+import {readIdentityPin} from './personal-identity-store.js';
 import {DEMO,requireDemoActive} from './demo.js';
 import {WorkGate,ByteLru} from './performance.js';
 import {RateLimiter} from './security.js';
@@ -70,7 +73,7 @@ async function authenticateSignatures(env:Envelope){
 export async function authenticateEnvelope(env:Envelope,post:string){if(!env||!intentValid(env.intent,post)||env.intent.text.startsWith('ownsfera-reaction:')||blocked(env.intent.issuer))throw Error('Invalid signed comment');await authenticateSignatures(env);return env.intent}
 export async function authenticateReactionEnvelope(env:Envelope,post:string){if(!env||!intentValid(env.intent,post)||env.intent.operation!=='add'||!env.intent.text.startsWith('ownsfera-reaction:')||blocked(env.intent.issuer))throw Error('Invalid signed reaction');await authenticateSignatures(env);return env.intent}
 export function makeIntent(post:string,author:Author,operation:'add'|'delete',text='',comment=''):Intent{return {issuer:origin(),audience:new URL(post).origin,post,author,operation,text,comment,issued:Date.now(),nonce:randomUUID()}}
-export type StoredComment={id:string;text:string;createdAt:string;author:Author|null;tokenHash?:string};
+export type StoredComment={id:string;text:string;createdAt:string;author:Author|null;tokenHash?:string;personalActivityId?:string};
 type Ledger={comments:StoredComment[];nonces:Record<string,number>};
 export function canDelete(c:StoredComment,actor:string|undefined,owner:string,token?:string){return !!(actor&&(actor===owner||actor===c.author?.profile)||token&&c.tokenHash===digest(token))}
 const ledgerPath=(post:string)=>join(dir(),'comments',digest(post)+'.json');
@@ -79,7 +82,43 @@ async function save(post:string,data:Ledger){if(storageReady()){transaction(()=>
 export async function listComments(post:string){return (await load(post)).comments.map(({tokenHash,...c})=>c)}
 const limits=new Map<string,{count:number;until:number}>();
 export function rateLimit(key:string,max=12){const now=Date.now();for(const [k,v] of limits)if(v.until<=now)limits.delete(k);const v=limits.get(key)||{count:0,until:now+60000};if(v.count>=max||limits.size>=10000&&!limits.has(key))throw Error('Too many comment requests');v.count++;limits.set(key,v)}
-async function changeCommentsInternal(post:string,owner:string,operation:'add'|'delete',text:string,comment:string,author:Author|null,token?:string,intent?:Intent){
+async function changeCommentsInternal(post:string,owner:string,operation:'add'|'delete',text:string,comment:string,author:Author|null,token?:string,intent?:Intent,proof?:PersonalEnvelope){
+ const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1'&&!DEMO;
+ if(proof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+ if(experimental){
+  if(!storageReady())throw Error('Personal signature storage unavailable');
+  const data=readLedger<Ledger>(digest(post));
+  const existing=operation==='delete'?data.comments.find(c=>c.id===comment):undefined;
+  if(operation==='delete'&&(!existing||!canDelete(existing,author?.profile,owner,token)))throw Error('Comment deletion not authorized');
+  const mutate=()=>{
+   const fresh=readLedger<Ledger>(digest(post)),now=Date.now();
+   for(const [k,v] of Object.entries(fresh.nonces))if(v<now-240000)delete fresh.nonces[k];
+   if(intent){const k=digest(intent.issuer+':'+intent.nonce);if(fresh.nonces[k])throw Error('Repeated comment request');fresh.nonces[k]=now}
+   if(operation==='add'){
+    if(typeof text!=='string'||!text.trim()||text.length>2000||fresh.comments.length>=500)throw Error('Invalid comment or comment limit reached');
+    const secret=author?undefined:randomBytes(32).toString('base64url');
+    const c:StoredComment={id:randomUUID(),text:text.trim(),createdAt:new Date().toISOString(),author,...(secret?{tokenHash:digest(secret)}:{}),...(proof?{personalActivityId:proof.activity.activityId}:{})};
+    fresh.comments.push(c);writeLedger(digest(post),fresh);notify(post,'comment','comment:'+c.id,author,c.text);
+    return {comments:fresh.comments.map(({tokenHash,...c})=>c),id:c.id,token:secret};
+   }
+   const c=fresh.comments.find(c=>c.id===comment);
+   if(!c||!canDelete(c,author?.profile,owner,token)||c.personalActivityId!==existing?.personalActivityId||c.author?.profile!==existing?.author?.profile)throw Error('Comment changed or deletion not authorized');
+   fresh.comments=fresh.comments.filter(c=>c.id!==comment);writeLedger(digest(post),fresh);removeNotice(post,'comment:'+comment);
+   return {comments:fresh.comments.map(({tokenHash,...c})=>c)};
+  };
+  if(!author){
+   if(proof!==undefined||existing?.personalActivityId||readIdentityPin(owner)?.state.policy.incoming.comment)throw Error('Personal signature required');
+   return transaction(mutate);
+  }
+  // Owner moderation is not an impersonated author deletion. Keep it separate
+  // from the author's signed lifecycle; do not erase the personal receipt.
+  const moderation=operation==='delete'&&author.profile===owner&&existing?.author?.profile!==author.profile;
+  const originalId=moderation?null:existing?.personalActivityId??null;
+  const a=proof?.activity,now=Date.now();
+  const expected:PersonalActivity={version:1,actor:author.profile,kind:'comment',operation:originalId?'delete':'create',activityId:a?.activityId??randomUUID(),target:post,audience:owner,contentDigest:personalContentDigest(Buffer.from(JSON.stringify(['ownsfera:comment:v1',operation,operation==='add'?text.trim():'',operation==='delete'?comment:'',moderation]))),originalId,nonce:a?.nonce??randomUUID(),issuedAt:a?.issuedAt??now,expiresAt:a?.expiresAt??now+120000};
+  return enforcePersonalActivity(expected,owner,proof,mutate);
+ }
+
  if(DEMO){requireDemoActive('u_'+new URL(owner).pathname.split('/')[3]);if(!author)throw Error('Anonymous public comments unavailable in demo mode');if(new URL(author.profile).origin===origin())requireDemoActive('u_'+new URL(author.profile).pathname.split('/')[3]);else if(!intent||intent.author.profile!==author.profile)throw Error('Signed remote interaction required')}
  const data=await load(post);const now=Date.now();
  for(const [k,v] of Object.entries(data.nonces))if(v<now-240000)delete data.nonces[k];
