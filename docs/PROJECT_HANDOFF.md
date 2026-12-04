@@ -263,3 +263,7 @@ Public media, ads.txt, federation dispatch and public profile/feed responses now
 ## Authenticated HTTP routes — phase 6
 
 Push settings/subscriptions and authenticated device/session/passkey management now live in `src/server/push-routes.ts` and `src/server/device-routes.ts`. Their call sites retain the existing upstream origin, profile authorization and sensitive-action guards. Route matching, storage calls and status codes are unchanged. Four focused regression tests cover guard behavior and fallthrough. CI pending before merge. Family settings and pairing/signup routes remain in the main server.
+
+## Social feed parser extraction
+
+RSS/Atom parsing and backend social data types are extracted into `src/modules/feed/parser.ts` and `types.ts`. Existing exports from social.ts remain compatible. Parser security options, federation marker recognition and media URL validation are unchanged. Existing social tests plus three new focused parser tests validate the extraction. CI pending before merge; source discovery, cache and persistence remain in social.ts.
