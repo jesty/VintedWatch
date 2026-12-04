@@ -1,3 +1,5 @@
+import {sendPersonalMessage,receivePersonalMessage} from './personal-messages.js';
+import type {PersonalEnvelope} from './personal-enforcement.js';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import type {Identity} from './auth.js';
 import {correctOrigin} from './auth.js';
@@ -17,9 +19,13 @@ export async function federationMessages(req:IncomingMessage,res:ServerResponse,
  if(url.pathname!=='/api/federation/messages')return false;
  if(req.method!=='POST'){json(res,405,{error:'Method not allowed'});return true}
  const ip=req.socket.remoteAddress||'unknown';if(!limits.allow('ip:'+ip,120,60000)){json(res,429,{error:'Too many requests'});return true}
- try{const env=await body(req) as SignedMessage;const issuer=env?.intent?.issuer;if(typeof issuer!=='string'||issuer.length>512||!limits.allow('issuer:'+issuer,60,60000))throw Error('Invalid issuer');
+ try{const env=await body(req) as SignedMessage & {personalProof?:PersonalEnvelope};const issuer=env?.intent?.issuer;if(typeof issuer!=='string'||issuer.length>512||!limits.allow('issuer:'+issuer,60,60000))throw Error('Invalid issuer');
  const p=await gate.run(()=>verifyMessage(env)),owner=profileId(p.recipient,origin());if(!limits.allow('recipient:'+owner,120,60000)){json(res,429,{error:'Too many requests'});return true}
- receiveMessage(owner,p,issuer,env.intent.nonce,env.intent.issued);json(res,200,signAck(p))
+ const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1';
+ if(env.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+ if(experimental)await receivePersonalMessage(owner,p,issuer,env.intent.nonce,env.intent.issued,env.personalProof);
+ else receiveMessage(owner,p,issuer,env.intent.nonce,env.intent.issued);
+ json(res,200,signAck(p))
  }catch{json(res,403,{error:'Message not accepted'})}return true
 }
 let streams=0;const perProfile=new Map<string,number>();
@@ -46,7 +52,7 @@ export async function handleMessaging(req:IncomingMessage,res:ServerResponse,url
   if(path==='/history'&&method==='GET'){const peer=canonicalPeer(url.searchParams.get('peer')),raw=url.searchParams.get('before'),before=raw?Number(raw):undefined;assertFamilyPeer(owner,peer);json(res,200,{thread:thread(owner,peer)||null,messages:history(owner,peer,Number.isSafeInteger(before)?before:undefined,(url.searchParams.get('beforeId')||'').slice(0,36))});return true}
   if(method==='POST'){
    const v=await body(req);
-   if(path==='/send'){if(!limits.allow('send:'+owner,30,60000)){json(res,429,{error:'Too many messages'});return true}json(res,200,sendMessage(owner,v.peer,v.text,identity.name,v.id));return true}
+   if(path==='/send'){if(!limits.allow('send:'+owner,30,60000)){json(res,429,{error:'Too many messages'});return true}const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1';if(v.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');json(res,200,experimental?await sendPersonalMessage(owner,v.peer,v.text,identity.name,v.id,v.personalProof):sendMessage(owner,v.peer,v.text,identity.name,v.id));return true}
    if(path==='/action'){json(res,200,threadAction(owner,canonicalPeer(v.peer),v.action));return true}
    if(path==='/read'){json(res,200,markThreadRead(owner,canonicalPeer(v.peer),v.ids));return true}
    if(path==='/settings'){json(res,200,setMessageSettings(owner,v.push));return true}
