@@ -1,0 +1,76 @@
+import {useEffect,useState,type RefObject} from 'react';
+import type {AgeRating} from '../../model/types';
+import {defaultStoryDesign,MAX_POST_IMAGES,type StoryDesign} from '../../../src/shared/publication-design';
+import {preparePhoto} from '../media/prepare-photo';
+import {t} from '../../shared/i18n';
+
+export function usePublicationDraft(page:string,messageInput:RefObject<HTMLTextAreaElement|null>,setError:(message:string)=>void){
+ const [kind,setKind]=useState<'post'|'story'>('post');
+ const [title,setTitle]=useState(''),[content,setContent]=useState(''),[link,setLink]=useState('');
+ const [file,setPrimaryFile]=useState<File|null>(null);
+ const [extraPhotos,setExtraPhotos]=useState<File[]>([]);
+ const [storyDesign,setStoryDesign]=useState<StoryDesign>(defaultStoryDesign);
+ const [adv,setAdv]=useState(false);
+ const [aiGenerated,setAiGenerated]=useState(false);
+ const [ageRating,setAgeRating]=useState<AgeRating|undefined>(undefined);
+ const [adProviderId,setAdProviderId]=useState('');
+ const setFile=(value:File|null)=>{setPrimaryFile(value);setExtraPhotos([]);setStoryDesign(defaultStoryDesign())};
+ const galleryFiles=file?.type.startsWith('image/')?[file,...extraPhotos]:[];
+ const setGalleryFiles=(files:File[])=>{setPrimaryFile(files[0]||null);setExtraPhotos(files.slice(1));};
+ const chooseFiles=(files:File[])=>{
+  if(!files.length)return;
+  if(kind==='story'){if(!/^(image|video)\//.test(files[0].type)){setError(t('A story supports one image or video'));return}setPrimaryFile(files[0]);setExtraPhotos([]);setStoryDesign(old=>({...old,imageTransform:undefined}));return}
+  if(files.every(f=>f.type.startsWith('image/'))&&(!file||file.type.startsWith('image/'))){const all=[...galleryFiles,...files];if(all.length>MAX_POST_IMAGES)setError(t('Up to 10 photos per post'));setGalleryFiles(all.slice(0,MAX_POST_IMAGES));}
+  else {if(files.length>1){setError(t('Choose photos or one attachment'));return}setPrimaryFile(files[0]);setExtraPhotos([])}
+ };
+ const changeKind=(next:'post'|'story')=>{if(next==='story'&&(extraPhotos.length>0||(file&&!/^(image|video)\//.test(file.type)))){setError(t('A story supports one image or video'));return}setKind(next);};
+ const [preparedFile,setPreparedFile]=useState<File|null>(null);
+ const [mediaPreview,setMediaPreview]=useState<string|null>(null);
+ const [previewBusy,setPreviewBusy]=useState(false);
+ useEffect(()=>{
+  if(page==='/social/create'&&file?.type.startsWith('image/')){
+   const frame=requestAnimationFrame(()=>messageInput.current?.focus());
+   return ()=>cancelAnimationFrame(frame);
+  }
+ },[page,file]);
+ useEffect(()=>{
+  let cancelled=false;
+  let objectUrl:string|null=null;
+  setMediaPreview(null);
+  setPreparedFile(null);
+  if(!file){setPreviewBusy(false);return}
+  setPreviewBusy(true);
+  // Preview exactly the photo that will be uploaded. Direct previews of some
+  // full-resolution Android camera files fail even when the server can process them.
+  void (async()=>{
+   try{
+    const prepared=await preparePhoto(file);
+    if(cancelled)return;
+    let preview:string;
+    if(prepared.type.startsWith('image/')){
+     // Compact JPEG as data URL avoids Android WebView/PWA blob URL rendering issues.
+     preview=await new Promise<string>((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(Error('Preview could not be read'));
+      reader.onerror=()=>reject(reader.error||Error('Preview could not be read'));
+      reader.readAsDataURL(prepared);
+     });
+    }else{
+     objectUrl=URL.createObjectURL(prepared);
+     preview=objectUrl;
+    }
+    if(cancelled)return;
+    setPreparedFile(prepared);
+    setMediaPreview(preview);
+    setPreviewBusy(false);
+   }catch{
+    if(cancelled)return;
+    setError(t('The photo could not be processed. Please choose another one.'));
+    setPreviewBusy(false);
+    setFile(null);
+   }
+  })();
+  return ()=>{cancelled=true;if(objectUrl)URL.revokeObjectURL(objectUrl)};
+ },[file]);
+ return {kind,setKind,title,setTitle,content,setContent,link,setLink,file,setFile,extraPhotos,galleryFiles,setGalleryFiles,chooseFiles,changeKind,storyDesign,setStoryDesign,adv,setAdv,aiGenerated,setAiGenerated,ageRating,setAgeRating,adProviderId,setAdProviderId,preparedFile,mediaPreview,previewBusy,setPrimaryFile,setPreparedFile,setMediaPreview};
+}
