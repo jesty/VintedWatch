@@ -22,8 +22,10 @@ export async function federationMessages(req:IncomingMessage,res:ServerResponse,
  try{const env=await body(req) as SignedMessage & {personalProof?:PersonalEnvelope};const issuer=env?.intent?.issuer;if(typeof issuer!=='string'||issuer.length>512||!limits.allow('issuer:'+issuer,60,60000))throw Error('Invalid issuer');
  const p=await gate.run(()=>verifyMessage(env)),owner=profileId(p.recipient,origin());if(!limits.allow('recipient:'+owner,120,60000)){json(res,429,{error:'Too many requests'});return true}
  const experimental=process.env.PERSONAL_SIGNATURES_EXPERIMENTAL==='1';
- if(env.personalProof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
- if(experimental)await receivePersonalMessage(owner,p,issuer,env.intent.nonce,env.intent.issued,env.personalProof);
+ const proof=p.personalProof??env.personalProof;
+ if(env.personalProof!==undefined&&p.personalProof!==undefined)throw Error('Ambiguous personal proof');
+ if(proof!==undefined&&!experimental)throw Error('Personal signatures unavailable');
+ if(experimental)await receivePersonalMessage(owner,p,issuer,env.intent.nonce,env.intent.issued,proof);
  else receiveMessage(owner,p,issuer,env.intent.nonce,env.intent.issued);
  json(res,200,signAck(p))
  }catch{json(res,403,{error:'Message not accepted'})}return true
