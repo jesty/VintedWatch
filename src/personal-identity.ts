@@ -11,7 +11,7 @@ export type IdentityChange=
  |{type:'recover';credential:IdentityCredential}
  |{type:'policy';policy:PersonalSignaturePolicy};
 export type IdentityEvent={version:1;actor:string;sequence:number;previous:string|null;authorizer:string;change:IdentityChange};
-export type SignedIdentityEvent={event:IdentityEvent;assertion:AuthenticationResponseJSON};
+export type SignedIdentityEvent={event:IdentityEvent;assertion:AuthenticationResponseJSON;newCredentialAssertion?:AuthenticationResponseJSON};
 export type IdentityState={actor:string;sequence:number;head:string;genesis:string;credentials:IdentityCredential[];retired:string[];policy:PersonalSignaturePolicy};
 const digest=(bytes:Uint8Array)=>createHash('sha256').update(bytes).digest('hex');
 const hex=/^[a-f0-9]{64}$/;
@@ -71,6 +71,12 @@ export async function verifyIdentityEvent(current:IdentityState|undefined,signed
  if(assertion.id!==signer.id)throw Error('Wrong identity authorizer');
  const result=await verifyAuthenticationResponse({response:assertion,expectedChallenge:identityChallenge(event),expectedOrigin:origin,expectedRPID:new URL(origin).hostname,credential:{id:signer.id,publicKey:binary(signer.publicKey,4096),counter:0},requireUserVerification:true});
  if(!result.verified)throw Error('Invalid identity assertion');
+ if(event.change.type==='add'||event.change.type==='recover'){
+  const added=event.change.credential,proof=signed.newCredentialAssertion;
+  if(!proof||proof.id!==added.id)throw Error('New credential proof of possession required');
+  const possession=await verifyAuthenticationResponse({response:proof,expectedChallenge:identityChallenge(event),expectedOrigin:origin,expectedRPID:new URL(origin).hostname,credential:{id:added.id,publicKey:binary(added.publicKey,4096),counter:0},requireUserVerification:true});
+  if(!possession.verified)throw Error('Invalid new credential proof of possession');
+ }
  return next;
 }
 // Identity events are replay-protected by the pinned sequence/head; counter zero intentionally
