@@ -387,3 +387,7 @@ Extract the creation choice dialog and photo editing overlay into `social/app/cr
 ## Sharing and publication overlays
 
 Extract sharing/chat dialogs and story/comment overlays into focused application components. Keep state, read tracking, navigation, comment counts and mutation ownership in App. Preserve dialog ordering, messaging availability and family restrictions. Add regression tests for overlay visibility.
+
+## Bookmarks and PWA share lifecycle
+
+Extract the bookmarks screen and PWA startup/shared composer effects into dedicated page and hooks. Preserve URLs, legacy storage keys, delegated profile headers, share token validation and draft initialization. Remove obsolete imports from App. Add regression tests for bookmarks, navigation and incoming PWA shares.
