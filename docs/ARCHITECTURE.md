@@ -136,3 +136,7 @@ Move preferences navigation and timeline algorithm controls into `social/pages/p
 ## Composer and follow pages
 
 Extract publication composer and follow-source forms into `social/pages/composer.tsx` and `social/pages/follow.tsx`. Keep shared draft state and navigation in the existing application hooks, with typed page props. Preserve form validation, file controls, disclosures, ambiguous follow decisions and candidate actions. Add interactive regression tests.
+
+## Personal profile page
+
+Extract the personal profile screen into `social/pages/profile.tsx` with typed props and reuse of the profile draft hook. Preserve editing, interaction preferences, avatar and QR actions, publication tabs, media, permalinks, comments, sharing and confirmed deletion. Add interactive regression tests.
