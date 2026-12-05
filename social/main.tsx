@@ -1,3 +1,4 @@
+import {publicationCreationActions} from './features/publications/creation-actions';
 import {useAvatar} from './features/profiles/use-avatar';
 import {usePublicationInteractions} from './features/publications/use-publication-interactions';
 import {BookmarksPage} from './pages/bookmarks';
@@ -35,7 +36,7 @@ import {useTheme} from './hooks/use-theme';
 import {useDemoSession} from './hooks/use-demo-session';
 import {useMenuViewport} from './hooks/use-menu-viewport';
 import {useNetworkStatus} from './hooks/use-network-status';
-import type {Entry,Feed,Post,Profile,SocialState} from './model/types';
+import type {Entry,Feed,SocialState} from './model/types';
 import {t} from './shared/i18n';
 import {route,feedFromPath,publicationDetailPath} from './shared/navigation';
 import {api} from './api/client';
@@ -48,8 +49,8 @@ import {ProfileQr,QrScanner} from './qr-tools';
 import Devices from './devices';
 import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
-import Blacklist,{blacklistRequest} from './blacklist';
-import {shareUrl,type SharePost} from '../src/shared/post-share';
+import Blacklist from './blacklist';
+import type {SharePost} from '../src/shared/post-share';
 import {normalizeAlgorithm,type FeedAlgorithm,type Priority} from '../src/shared/feed-algorithm';
 
 function App(){
@@ -111,13 +112,7 @@ function App(){
  const blacklistEditable=useBlacklistEditable(page);
  const algorithm=useMemo(()=>normalizeAlgorithm(state?.algorithm),[state?.algorithm]);
  const nav=useNavigation({setPage,setActiveFeed,setViewer,setMenu,setCreatePicker,setCameraPicker});
- const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
-  const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
-  const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image&&!entry.image.startsWith('/api/images/')?shareUrl(entry.image,location.origin):null};
-  setSharePost(post);
- };
- const shareOnSecondWatch=(post:SharePost,kind:'post'|'story')=>{setSharePost(null);setKind(kind);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle((/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}$/.test(new URL(post.url).pathname)?'':post.title.slice(0,120)));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);setError('');nav('/social/create')};
- const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
+ const {openShare,shareOnSecondWatch,startPost,captureMedia,createFromChoice}=publicationCreationActions({draft:{setKind,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile},nav,setSharePost,setError,setAlreadyFollowingNotice,clearFollowChoice:()=>{setSharedChoice(null);setCandidates([])}});
 
  const {reload,sessionSeen,clearPrivateCache}=useSocialSession({activeFeed,filter,baseline,scrollingPages,setNewPosts,setState,setNotificationUnread,setNick,setBio,setHomepage,setOffline,setError,setLoading,setPushSettings,page,working});
  usePwaStartup(setError);
@@ -141,7 +136,7 @@ function App(){
  const openMessages=(peer?:string)=>{setMessagePeer(peer);nav('/social/messages')};
  if(section==='messages')return messageStatus?.available?<Messages key={messagePeer||'inbox'} api={api} t={t} profile={new URL('/social/u/'+(window.__VW_ACCOUNT_ID__||'').slice(2)+'/',location.origin).href} revision={messageStatus.revision} initialPeer={messagePeer} close={()=>nav('/social')}/>:<main className="sw-social-main"><button className="sw-secondary" onClick={()=>nav('/social')}>{t('Back')}</button><p>{t(window.__VW_DEMO__||window.__VW_GUEST_MODE__||messageStatus&&!messageStatus.available?'Messaging unavailable':'Loading…')}</p></main>;
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>
-  <AppHeader section={section} activeFeed={activeFeed} filter={filter} setFilter={setFilter} nav={nav} menu={menu} setMenu={setMenu} cameraPicker={cameraPicker} setCameraPicker={setCameraPicker} createPicker={createPicker} setCreatePicker={setCreatePicker} remaining={remaining} cameraTrigger={cameraTrigger} createTrigger={createTrigger} messageStatus={messageStatus} openMessages={openMessages} unreadNotifications={(messageStatus?.interactions??notificationUnread??state?.notificationUnread??0)+(messageStatus?.unread||0)} openNotifications={()=>{setNotificationUnread(null);nav('/social/notifications')}} quickCameraInput={quickCameraInput} quickVideoInput={quickVideoInput} captureMedia={(type,media)=>{setKind(type);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(media);nav('/social/create')}} cameraMenu={cameraMenu} menuTrigger={menuTrigger} globalMenuRef={globalMenuRef} ownProfiles={ownProfiles} openBookmarks={()=>{nav('/social/bookmarks');void loadBookmarks().catch(e=>setBookmarkError(e.message))}} darkMode={darkMode} setDarkMode={setDarkMode} signOut={async()=>{if(window.confirm(t('Sign out?'))){const response=await fetch('/api/logout',{method:'POST'});if(!response.ok){setError(t('Sign out failed'));return}clearPrivateCache();window.location.href='/'}}}/>
+  <AppHeader section={section} activeFeed={activeFeed} filter={filter} setFilter={setFilter} nav={nav} menu={menu} setMenu={setMenu} cameraPicker={cameraPicker} setCameraPicker={setCameraPicker} createPicker={createPicker} setCreatePicker={setCreatePicker} remaining={remaining} cameraTrigger={cameraTrigger} createTrigger={createTrigger} messageStatus={messageStatus} openMessages={openMessages} unreadNotifications={(messageStatus?.interactions??notificationUnread??state?.notificationUnread??0)+(messageStatus?.unread||0)} openNotifications={()=>{setNotificationUnread(null);nav('/social/notifications')}} quickCameraInput={quickCameraInput} quickVideoInput={quickVideoInput} captureMedia={captureMedia} cameraMenu={cameraMenu} menuTrigger={menuTrigger} globalMenuRef={globalMenuRef} ownProfiles={ownProfiles} openBookmarks={()=>{nav('/social/bookmarks');void loadBookmarks().catch(e=>setBookmarkError(e.message))}} darkMode={darkMode} setDarkMode={setDarkMode} signOut={async()=>{if(window.confirm(t('Sign out?'))){const response=await fetch('/api/logout',{method:'POST'});if(!response.ok){setError(t('Sign out failed'));return}clearPrivateCache();window.location.href='/'}}}/>
   <main className={"sw-social-main"+(section==='post'?' sw-post-detail-page':'')}>
   {section==='notifications'&&messageStatus?.available&&<button className="sw-card sw-dm-notice" onClick={()=>openMessages()}><MessageIcon/><span>{t('Messages')}</span><strong>{messageStatus.unread}</strong></button>}
   {section==='notifications'&&<Notifications api={api} t={t} onUnread={setNotificationUnread} openPost={post=>{const path=publicationDetailPath(post);if(path)nav(path)}}/>}
@@ -155,7 +150,7 @@ function App(){
    {state&&section==='timeline'&&<TimelinePage state={state} activeFeed={activeFeed} feeds={feeds} stories={stories} timeline={timeline} filter={filter} algorithm={algorithm} working={working} pushBusy={pushBusy} pushSettings={pushSettings} setPriority={setPriority} changePush={changePush} messagingAvailable={!!messageStatus?.available} openMessages={openMessages} nav={nav} setViewer={setViewer} switchFeed={switchFeed} newPosts={newPosts} refreshTimeline={()=>{scopeVersion.current++;pageRequest.current=false;setPageBusy(false);setVisibleCount(40);window.scrollTo(0,0);void reload()}} visibleCount={visibleCount} hasMore={hasMore} timelineEnd={timelineEnd} pageBusy={pageBusy} loadMore={()=>{if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}} readingPaused={!!viewer||!!sharePost||menu||!!commentTarget||publicationMenuOpen} autoMarkRead={autoMarkRead} ownMenu={ownMenu} setPublicationMenuOpen={setPublicationMenuOpen} openShare={openShare} postBookmark={postBookmark} reactionButton={reactionButton} commentButton={commentButton}/>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
    {state&&section==='create'&&<ComposerPage draft={{kind,changeKind,file,galleryFiles,ageRating,aiGenerated,adv,adProviderId,storyDesign,setStoryDesign,mediaPreview,setPrimaryFile,setGalleryFiles,previewBusy,preparedFile,setMediaPreview,setPreparedFile,setFile,content,setContent,link,setLink,title,setTitle,setAdv,setAiGenerated,setAgeRating,setAdProviderId,chooseFiles}} adProviders={state.adProviders||[]} working={working} submitPost={submitPost} messageInput={messageInput} cameraInput={cameraInput} videoCameraInput={videoCameraInput} libraryInput={libraryInput} documentInput={documentInput} setPhotoToEdit={setPhotoToEdit} setError={setError}/>}
-   {state&&section==='follow'&&<FollowPage url={url} setUrl={setUrl} sourceName={sourceName} setSourceName={setSourceName} candidates={candidates} setCandidates={setCandidates} sharedChoice={sharedChoice} setSharedChoice={setSharedChoice} working={working} followLink={followLink} doAction={doAction} nav={nav} createPost={choice=>{setKind('post');setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent(choice.note);setFile(null);setLink(choice.url);setSharedChoice(null);setCandidates([]);nav('/social/create')}}/>}
+   {state&&section==='follow'&&<FollowPage url={url} setUrl={setUrl} sourceName={sourceName} setSourceName={setSourceName} candidates={candidates} setCandidates={setCandidates} sharedChoice={sharedChoice} setSharedChoice={setSharedChoice} working={working} followLink={followLink} doAction={doAction} nav={nav} createPost={createFromChoice}/>}
    {state&&section==='me'&&<ProfilePage state={state} draft={{nick,setNick,bio,setBio,homepage,setHomepage,editingProfile,setEditingProfile,profileCommentDraft,setProfileCommentDraft,publicationTab,setPublicationTab,myPublications}} avatarInput={avatarInput} setShowProfileQr={setShowProfileQr} reload={reload} doAction={doAction} working={working} setCreatePicker={setCreatePicker} nav={nav} commentCounts={commentCounts} setCommentTarget={setCommentTarget} openShare={openShare}/>}
    {section==='preferences'&&<PreferencesPage nav={nav}/>}
    {section==='health'&&((window as Window & {__VW_INSTANCE_ADMIN__?:boolean}).__VW_INSTANCE_ADMIN__?<><SystemHealth t={t}/><FederationKeySettings admin/></>:<p role="alert">{t('Instance administrator required')}</p>)}

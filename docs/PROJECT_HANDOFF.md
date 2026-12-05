@@ -395,3 +395,7 @@ Extract the bookmarks screen and PWA startup/shared composer effects into dedica
 ## Avatar and publication interaction controllers
 
 Extract avatar validation/upload and publication comment/reaction/menu actions into domain hooks. Keep account-scoped headers, upload validation, permission checks, publication mutation endpoints, reload and local state semantics unchanged. Add regression tests for upload, selection and publication interactions.
+
+## Publication creation actions
+
+Extract creation, quick camera capture and share-to-composer actions into a typed publication action factory. Preserve draft reset order, private image protection, native permalink title handling, ambiguous follow choices and navigation. Add regression tests for all entry points.
