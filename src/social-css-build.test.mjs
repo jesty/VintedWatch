@@ -10,6 +10,6 @@ test('assembled shared CSS matches the checked-in public asset byte for byte',as
 });
 test('generated public profile and private app retain the shared stylesheet URL',async()=>{
  for(const path of ['../src/modules/publications/render.ts','../web/social.html']){
- const source=await readFile(new URL(path,import.meta.url),'utf8');assert.match(source,/href=["']\/social\.css["']/);
+ const source=await readFile(new URL(path,import.meta.url),'utf8');assert.match(source,/href=["']\/social\.css(?:\?[^"']*)?["']/);
  }
 });
