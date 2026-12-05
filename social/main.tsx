@@ -1,3 +1,11 @@
+import {useSocialSession} from './features/session/use-social-session';
+import {useTimeline} from './features/feed/use-timeline';
+import {useNavigation,sectionForPage,messagePeerFromSearch} from './hooks/use-navigation';
+import {useOverlayDismissal} from './hooks/use-overlay-dismissal';
+import {usePushPreferences} from './features/notifications/use-push-preferences';
+import {useFollowedWatches} from './features/sources/use-followed-watches';
+import {useBlacklistEditable} from './features/sources/use-blacklist-editable';
+import {useProfileDraft} from './features/profiles/use-profile-draft';
 import {usePublicationDraft} from './features/publications/use-publication-draft';
 import {PeerTubePlayer} from './components/peertube-player';
 import {AuctionCarousel} from './features/feed/auction-carousel';
@@ -56,7 +64,7 @@ function App(){
 
  const [loading,setLoading]=useState(true),[error,setError]=useState(''),[offline,setOffline]=useState(false);
  const [page,setPage]=useState(route());
- const [messagePeer,setMessagePeer]=useState<string|undefined>(()=>{try{const u=new URL(new URLSearchParams(location.search).get('peer')||'');return /^\/social\/u\/[a-f0-9]{40}\/$/.test(u.pathname)&&['https:','http:'].includes(u.protocol)&&!u.username&&!u.password&&!u.search&&!u.hash?u.href:undefined}catch{return undefined}});
+ const [messagePeer,setMessagePeer]=useState<string|undefined>(()=>messagePeerFromSearch(location.search));
  const messageStatus=useMessageStatus(api,window.__VW_ACCOUNT_ID__||'',!window.__VW_GUEST_MODE__&&!window.__VW_DEMO__);
  const [menu,setMenu]=useState(false);
  const globalMenuRef=useRef<HTMLElement>(null);
@@ -64,10 +72,7 @@ function App(){
  const [commentTarget,setCommentTarget]=useState<CommentTarget|null>(null);
  const remaining=useDemoSession();
  const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
- const [pushSettings,setPushSettings]=useState<PushSettings|null>(null);
- useEffect(()=>{if(!window.__VW_GUEST_MODE__)void api<PushSettings>('push').then(setPushSettings).catch(()=>{})},[]);
- const [pushBusy,setPushBusy]=useState(false);
- const changePush=(key:string,enabled:boolean)=>{if(pushBusy)return;setPushBusy(true);void api<PushSettings>('push/preferences','PUT',{key,enabled}).then(setPushSettings).catch(e=>setError((e as Error).message)).finally(()=>setPushBusy(false))};
+ const {pushSettings,setPushSettings,pushBusy,changePush}=usePushPreferences(setError);
  const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
  const [publicationMenuOpen,setPublicationMenuOpen]=useState(false);
  const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
@@ -95,19 +100,7 @@ function App(){
  const videoCameraInput=useRef<HTMLInputElement|null>(null);
  const [cameraPicker,setCameraPicker]=useState(false);
  const menuTrigger=useRef<HTMLButtonElement>(null),cameraTrigger=useRef<HTMLButtonElement>(null),cameraMenu=useRef<HTMLDivElement>(null),createTrigger=useRef<HTMLButtonElement>(null),createDialog=useRef<HTMLDivElement>(null);
- useEffect(()=>{
-  if(!menu&&!cameraPicker&&!createPicker)return;
-  const contains=(el:HTMLElement|null,target:EventTarget|null)=>!!el&&target instanceof Node&&el.contains(target);
-  const dismissOutside=(e:Event)=>{
-   if(menu&&!contains(globalMenuRef.current,e.target)&&!contains(menuTrigger.current,e.target))setMenu(false);
-   if(cameraPicker&&!contains(cameraMenu.current,e.target)&&!contains(cameraTrigger.current,e.target))setCameraPicker(false);
-   if(createPicker&&!contains(createDialog.current,e.target)&&!contains(createTrigger.current,e.target))setCreatePicker(false);
-  };
-  const key=(e:KeyboardEvent)=>{if(e.key!=='Escape')return;if(createPicker){setCreatePicker(false);createTrigger.current?.focus()}else if(cameraPicker){setCameraPicker(false);cameraTrigger.current?.focus()}else if(menu){setMenu(false);menuTrigger.current?.focus()}};
-  document.addEventListener('focusin',dismissOutside,true);
-  document.addEventListener('keydown',key);
-  return()=>{document.removeEventListener('focusin',dismissOutside,true);document.removeEventListener('keydown',key)};
- },[menu,cameraPicker,createPicker]);
+ useOverlayDismissal({menu,cameraPicker,createPicker,globalMenuRef,menuTrigger,cameraMenu,cameraTrigger,createDialog,createTrigger,setMenu,setCameraPicker,setCreatePicker});
  const avatarInput=useRef<HTMLInputElement|null>(null);
  const messageInput=useRef<HTMLTextAreaElement|null>(null);
  const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'|'gallery';index?:number}|null>(null);
@@ -116,24 +109,17 @@ function App(){
  const libraryInput=useRef<HTMLInputElement|null>(null);
  const documentInput=useRef<HTMLInputElement|null>(null);
  const {kind,setKind,title,setTitle,content,setContent,link,setLink,file,setFile,extraPhotos,galleryFiles,setGalleryFiles,chooseFiles,changeKind,storyDesign,setStoryDesign,adv,setAdv,aiGenerated,setAiGenerated,ageRating,setAgeRating,adProviderId,setAdProviderId,preparedFile,mediaPreview,previewBusy,setPrimaryFile,setPreparedFile,setMediaPreview}=usePublicationDraft(page,messageInput,setError);
- const [nick,setNick]=useState(''),[bio,setBio]=useState(''),[homepage,setHomepage]=useState('');
- const [editingProfile,setEditingProfile]=useState(false);
- const [profileCommentDraft,setProfileCommentDraft]=useState<CommentPolicy>(()=>commentPolicy(undefined));
- const [publicationTab,setPublicationTab]=useState<'post'|'story'>('post');
- const myPublications=profilePublications(state?.posts||[],publicationTab);
- const [followedWatches,setFollowedWatches]=useState<FollowedWatch[]>([]);
- const reloadWatches=useCallback(async()=>{const result=await watchApi<{watches:FollowedWatch[]}>('state');setFollowedWatches(result.watches)},[]);
- useEffect(()=>{if(!page.startsWith('/social/settings'))return;let stopped=false;const refresh=()=>void reloadWatches().catch(e=>{if(!stopped)setError((e as Error).message)});refresh();const timer=setInterval(refresh,15000);return ()=>{stopped=true;clearInterval(timer)}},[page,reloadWatches]);
+ const {nick,setNick,bio,setBio,homepage,setHomepage,editingProfile,setEditingProfile,profileCommentDraft,setProfileCommentDraft,publicationTab,setPublicationTab,myPublications}=useProfileDraft(state);
+ const {followedWatches,reloadWatches}=useFollowedWatches(page,setError);
  const [url,setUrl]=useState(''),[sourceName,setSourceName]=useState('');
  const [candidates,setCandidates]=useState<{url:string;name:string}[]>([]);
  const [sharedChoice,setSharedChoice]=useState<{url:string;note:string;reason:'multiple'|'uncertain'}|null>(null);
  const [alreadyFollowingNotice,setAlreadyFollowingNotice]=useState(false);
  const [working,setWorking]=useState(false);
- const [blacklistEditable,setBlacklistEditable]=useState(false);
- useEffect(()=>{setBlacklistEditable(false);if(page!=='/social/settings')return;let active=true;void blacklistRequest('/api/blacklist').then(d=>{if(active)setBlacklistEditable(Boolean(d.editable))}).catch(()=>{});return()=>{active=false}},[page]);
+ const blacklistEditable=useBlacklistEditable(page);
  const algorithm=useMemo(()=>normalizeAlgorithm(state?.algorithm),[state?.algorithm]);
  const sharedComposerHandled=useRef<string|null>(null);
- const nav=useCallback((path:string)=>{const next=new URL(path,location.origin);if(window.__VW_ACCOUNT_ID__!==window.__VW_PRINCIPAL_ID__)next.searchParams.set('profile',window.__VW_ACCOUNT_ID__||'');window.history.pushState({swInternalBack:true},'',next.pathname+next.search);setPage(path);setActiveFeed(feedFromPath(path));setViewer(null);setMenu(false);setCreatePicker(false);setCameraPicker(false);window.scrollTo(0,0)},[]);
+ const nav=useNavigation({setPage,setActiveFeed,setViewer,setMenu,setCreatePicker,setCameraPicker});
  const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
   const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
   const post:SharePost={title:entry.title.trim()||t('Post'),url,image:entry.image&&!entry.image.startsWith('/api/images/')?shareUrl(entry.image,location.origin):null};
@@ -141,45 +127,8 @@ function App(){
  };
  const shareOnSecondWatch=(post:SharePost,kind:'post'|'story')=>{setSharePost(null);setKind(kind);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle((/^\/social\/u\/[a-f0-9]{40}\/post\/[a-f0-9-]{36}$/.test(new URL(post.url).pathname)?'':post.title.slice(0,120)));setContent('');setFile(null);setLink(post.url);setAlreadyFollowingNotice(false);setError('');nav('/social/create')};
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
- useEffect(()=>{const pop=()=>{setPage(route());setActiveFeed(feedFromPath(route()));setViewer(null);setMenu(false);setCameraPicker(false);setCreatePicker(false)};window.addEventListener('popstate',pop);return ()=>window.removeEventListener('popstate',pop)},[]);
- const clearPrivateCache=()=>{try{for(const key of Object.keys(localStorage))if(key.startsWith('secondwatch-social-preview-'))localStorage.removeItem(key)}catch{}};
- const cacheKey='secondwatch-social-preview-'+(window.__VW_ACCOUNT_ID__||'anonymous');
- useEffect(()=>{clearPrivateCache()},[]);
- const refreshVersion=useRef(0);const sessionSeen=useRef(new Set<string>());
- const reload=useCallback(async(background=false)=>{
-  if(!background)scrollingPages.current=false;
-  const version=++refreshVersion.current;
-  try{
-   const params=new URLSearchParams({paged:'1',feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});
-   if(background&&baseline.current)params.set('updates','1');
-   const next=await api<SocialState>('state?'+params);if(!background&&!window.__VW_GUEST_MODE__)void api<PushSettings>('push').then(value=>{if(version===refreshVersion.current)setPushSettings(value)}).catch(()=>{});next.seen=[...new Set([...next.seen,...sessionSeen.current])];
-   if(version!==refreshVersion.current)return;
-   const keys=(next.updateKeys||next.timeline.map(({feedSlug,item})=>({key:feedSlug+':'+item.id,at:item.publishedAt}))).map(v=>v.key);
-   const checking=background&&params.has('updates')&&!!baseline.current;
-   if(checking){setNewPosts(keys.filter(k=>!baseline.current!.has(k)).length);setState(old=>old?{...next,timeline:old.timeline,timelinePage:old.timelinePage,read:[...new Set([...(next.read||[]),...(old.read||[])])]}:next)}
-   else {baseline.current=new Set(keys);setNewPosts(0);setState(next)}
-   setNotificationUnread(null);if(!background){setNick(next.profile.nick);setBio(next.profile.bio);setHomepage(next.profile.link)}
-   // Authenticated feed data is retained in React memory only.
-   setOffline(false);if(!background)setError('');
-  }catch(e){
-   if(version!==refreshVersion.current)return;
-   setOffline(true);if(background)return;
-   try{
-    const cached=null as SocialState|null;
-    if(cached?.feeds&&cached?.profile){setState({...cached,seen:[...new Set([...(cached.seen||[]),...sessionSeen.current])]});setNick(cached.profile.nick);setBio(cached.profile.bio);setHomepage(cached.profile.link)}
-    else setError((e as Error).message);
-   }catch{setError((e as Error).message)}
-  }finally{if(version===refreshVersion.current)setLoading(false)}
- },[cacheKey,activeFeed,filter.feed,filter.auction]);
- useEffect(()=>{void reload()},[reload]);
- useEffect(()=>{
-  if(!['/social','/social/','/social/settings','/social/settings/algorithm'].includes(page)&&!page.startsWith('/social/f/'))return;
-  if(working)return;
-  let busy=false;const refresh=async()=>{if(busy||document.hidden)return;busy=true;try{await reload(true)}finally{busy=false}};
-  const timer=setInterval(()=>void refresh(),30000);
-  const onVisible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',onVisible);
-  return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)};
- },[page,working,reload]);
+
+ const {reload,sessionSeen,clearPrivateCache}=useSocialSession({activeFeed,filter,baseline,scrollingPages,setNewPosts,setState,setNotificationUnread,setNick,setBio,setHomepage,setOffline,setError,setLoading,setPushSettings,page,working});
  useEffect(()=>{
   if('serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
   const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',profilePath(location.pathname))}
@@ -259,25 +208,10 @@ function App(){
  const deletePublication=async(id:string)=>{await api('posts/'+id,'DELETE');setViewer(null);await reload()};
  const ownMenu=(id:string,onOpen?:(v:boolean)=>void)=><PublicationMenu key={id} policy={state?.posts.find(p=>p.id===id)?.commentPolicy} onPolicy={p=>updatePublicationPolicy(id,p)} onDelete={()=>deletePublication(id)} onOpen={onOpen} t={t}/>;
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
- const feeds=state?.feeds||[];
- const visible=(feed:Feed)=>(!activeFeed||feed.slug===activeFeed)&&(feed.type==='auction'?filter.auction:filter.feed);
- const stories=feeds.filter(visible).map(feed=>({...feed,items:(feed.type==='auction'?feed.items.flatMap(batch=>(batch.slides||[batch]).map(slide=>({...slide,id:batch.id+'-'+slide.id}))):storyItems(feed.type,feed.items)).filter(item=>!state?.seen.includes(feed.slug+':'+item.id))})).filter(f=>f.items.length);
- const personal=feeds.find(f=>f.slug==='me');
- const [autoRead,setAutoRead]=useState<string[]>([]);
- // Defer ranking changes caused by this session's automatic reads until leaving/reopening the timeline.
- useEffect(()=>{setAutoRead([])},[page,activeFeed,filter,algorithm]);
- const deferredRead=new Set(autoRead);
- const timeline=useMemo(()=>state?.timelinePage?state.timeline.flatMap(({feedSlug,item})=>{const feed=state.feeds.find(f=>f.slug===feedSlug);return feed&&visible(feed)?[{feed,item}]:[]}):rankFeed(feeds.filter(visible).flatMap(feed=>timelineItems(feed.type,feed.items).map(item=>({feed,item}))),algorithm,(state?.read||[]).filter(key=>!deferredRead.has(key))),[state,activeFeed,filter,algorithm,autoRead]);
- const hasMore=!!state?.timelinePage?.cursor;
- const loadNext=async()=>{const current=state?.timelinePage;if(!current?.cursor||pageRequest.current)return;pageRequest.current=true;scrollingPages.current=true;setPageBusy(true);const version=scopeVersion.current;try{const params=new URLSearchParams({cursor:current.cursor,feed:activeFeed||'',feeds:filter.feed?'1':'0',auctions:filter.auction?'1':'0'});const next=await api<TimelinePage&{items:SocialState['timeline']}>('timeline?'+params);if(version!==scopeVersion.current)return;setState(old=>old?.timelinePage?.token===current.token?{...old,timeline:[...old.timeline,...next.items],timelinePage:{cursor:next.cursor,token:next.token,total:next.total}}:old);setVisibleCount(n=>n+40)}catch(e){if(version!==scopeVersion.current)return;if((e as Error).message==='Timeline expired'){setVisibleCount(40);await reload()}else setError((e as Error).message)}finally{if(version===scopeVersion.current){pageRequest.current=false;setPageBusy(false)}}};
+ const {feeds,stories,personal,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
- const pendingReads=useRef(new Set<string>()),readTimer=useRef<ReturnType<typeof setTimeout>|null>(null),readBusy=useRef(false);
- const flushReads=useCallback(async()=>{if(readBusy.current||!pendingReads.current.size)return;readBusy.current=true;const ids=[...pendingReads.current].slice(0,100);try{await api('read','POST',{ids,read:true});ids.forEach(id=>pendingReads.current.delete(id))}catch{}finally{readBusy.current=false;if(pendingReads.current.size)readTimer.current=setTimeout(()=>void flushReads(),3000)}},[]);
- const autoMarkRead=useCallback(async(id:string)=>{pendingReads.current.add(id);setAutoRead(old=>old.includes(id)?old:[...old,id]);setState(old=>old?{...old,read:[...new Set([...(old.read||[]),id])]}:old);if(readTimer.current)clearTimeout(readTimer.current);readTimer.current=setTimeout(()=>void flushReads(),2000)},[flushReads]);
- useEffect(()=>{const flush=()=>{if(document.hidden)void flushReads()};document.addEventListener('visibilitychange',flush);return()=>{document.removeEventListener('visibilitychange',flush);if(readTimer.current)clearTimeout(readTimer.current);void flushReads()}},[flushReads]);
- useEffect(()=>{const node=timelineEnd.current;if(!node||pageBusy||(visibleCount>=timeline.length&&!hasMore)||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}},{rootMargin:'400px'});observer.observe(node);return ()=>observer.disconnect()},[visibleCount,timeline.length,page,hasMore,pageBusy,state?.timelinePage?.cursor]);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((ids:string[])=>{const keys=[...new Set(ids)];if(!keys.length)return;keys.forEach(key=>sessionSeen.current.add(key));setState(old=>old?{...old,seen:[...new Set([...old.seen,...keys])]}:old);void (async()=>{try{for(let n=0;n<keys.length;n+=1000)await api('seen','POST',{ids:keys.slice(n,n+1000)})}catch(e){setError((e as Error).message)}})()},[]);
  const saveAvatar=async(photo:File)=>{
@@ -319,7 +253,7 @@ function App(){
   await api('posts','POST',{adv:adv||!!adProviderId,aiGenerated,ageRating:ageRating??null,adProviderId:adProviderId||null,type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
   setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
  })};
- const section=page==='/social/messages'?'messages':page==='/social/preferences'?'preferences':page==='/social/notifications'?'notifications':page==='/social/bookmarks'?'bookmarks':page==='/social/settings/notifications'?'push-settings':page==='/social/settings/federation'?'federation':page==='/social/settings/blacklist'?'blacklist':['/social/settings/health','/social/settings/system'].includes(page)?'health':page.startsWith('/social/post/')?'post':page==='/social/settings/advertising'?'advertising':page==='/social/family'?'family':page.startsWith('/social/create')?'create':page.startsWith('/social/follow')?'follow':page.startsWith('/social/me')?'me':page.startsWith('/social/devices')?'devices':page==='/social/settings/algorithm'?'algorithm':page.startsWith('/social/settings')?'settings':'timeline';
+ const section=sectionForPage(page);
  const openMessages=(peer?:string)=>{setMessagePeer(peer);nav('/social/messages')};
  if(section==='messages')return messageStatus?.available?<Messages key={messagePeer||'inbox'} api={api} t={t} profile={new URL('/social/u/'+(window.__VW_ACCOUNT_ID__||'').slice(2)+'/',location.origin).href} revision={messageStatus.revision} initialPeer={messagePeer} close={()=>nav('/social')}/>:<main className="sw-social-main"><button className="sw-secondary" onClick={()=>nav('/social')}>{t('Back')}</button><p>{t(window.__VW_DEMO__||window.__VW_GUEST_MODE__||messageStatus&&!messageStatus.available?'Messaging unavailable':'Loading…')}</p></main>;
  return <div className={'sw-social-shell'+(section==='create'&&kind==='post'?' sw-post-editor-page':'')}>

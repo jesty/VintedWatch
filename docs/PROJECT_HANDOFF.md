@@ -347,3 +347,7 @@ Extracted PeerTube player, auction carousel, social counters and publication det
 ## Publication draft hook
 
 Extracted composer draft state, attachment selection, gallery limits and asynchronous media preview lifecycle from App into `social/features/publications/use-publication-draft.ts`. Preserve upload preparation, cancellation and object URL cleanup. Interactive tests cover attachment restrictions, gallery limits, focus and preview failures. Require 80% changed-line coverage.
+
+## App decomposition
+
+Separate navigation, overlay dismissal, push preferences, followed watches, blacklist access and profile drafts into focused hooks. Preserve existing route and account scope, request contracts and effect cleanup. Continue all App decomposition on this single PR, with changed-line coverage of at least 80%.
