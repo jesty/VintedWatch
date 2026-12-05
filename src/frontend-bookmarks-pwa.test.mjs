@@ -16,7 +16,7 @@ async function fixture(fn){
  try{await fn({mount,events,requests,callbacks,loc,storage})}finally{for(const r of roots)await act(async()=>r.unmount());for(const [k,d] of old){if(d)Object.defineProperty(globalThis,k,d);else Reflect.deleteProperty(globalThis,k)}}
 }
 test('bookmarks preserve empty state, local post and search navigation, removal',async()=>fixture(async({mount,events,callbacks})=>{
- const props={bookmarks:[],feeds:[{slug:'search'}],bookmarkBusy:false,...callbacks('nav','changeBookmark')};
+ const props={bookmarks:[],feeds:[{slug:'search'}],bookmarkBusy:false,...callbacks('nav,changeBookmark')};
  const r=await mount(h(BookmarksPage,props));assert.match(JSON.stringify(r.toJSON()),/No bookmarks yet/);
  const post={id:'p',kind:'post',title:'Saved post',sourceName:'Author',url:'https://instance.example/social/u/'+'a'.repeat(40)+'/post/12345678-1234-1234-1234-123456789012',savedAt:'2026-01-01',description:'Text'};
  const search={...post,id:'s',kind:'search',url:'https://example.org/search',feedSlug:'search',title:'Saved search'};
