@@ -383,3 +383,7 @@ Extract `FollowedPage` into `social/pages/followed.tsx` and reusable row project
 ## Creation and photo editing overlays
 
 Extract the creation choice dialog and photo editing overlay into `social/app/create-picker.tsx` and `social/features/media/photo-editing-overlays.tsx`. Keep draft updates, upload actions, QR routing and focus orchestration in App. Preserve backdrop and Escape behavior, file input clearing and avatar saving feedback. Add interactive regression tests.
+
+## Sharing and publication overlays
+
+Extract sharing/chat dialogs and story/comment overlays into focused application components. Keep state, read tracking, navigation, comment counts and mutation ownership in App. Preserve dialog ordering, messaging availability and family restrictions. Add regression tests for overlay visibility.

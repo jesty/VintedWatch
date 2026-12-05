@@ -1,3 +1,5 @@
+import {SharingOverlays} from './app/sharing-overlays';
+import {PublicationOverlays} from './app/publication-overlays';
 import {CreatePicker} from './app/create-picker';
 import {PhotoEditingOverlays,type PhotoEditTarget} from './features/media/photo-editing-overlays';
 import {FollowedPage} from './pages/followed';
@@ -246,10 +248,8 @@ function App(){
   {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}
   {showScanner&&<QrScanner onClose={()=>setShowScanner(false)} onFollow={link=>{setShowScanner(false);nav('/social/follow?add='+encodeURIComponent(link))}} t={t}/>}
   {createPicker&&<CreatePicker dialogRef={createDialog} close={()=>setCreatePicker(false)} startPost={startPost} follow={()=>nav('/social/follow')} scan={()=>{setCreatePicker(false);setShowScanner(true)}}/>}
-  {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onCreate={kind=>shareOnSecondWatch(sharePost,kind)} onChat={messageStatus?.available?()=>{setChatShare(sharePost);setSharePost(null)}:undefined}/>}
-  {chatShare&&<ShareToChat post={chatShare} api={api} t={t} familyOnly={!!messageStatus?.familyOnly} close={()=>setChatShare(null)} onSent={peer=>{setChatShare(null);openMessages(peer)}}/>}
-  {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={(feed,item,onOpen)=><>{reactionButton(feed,item,onOpen)}{commentButton(feed,item)}</>} renderMenu={ownMenu}/>}
-  {commentTarget&&state&&<CommentsPanel key={commentTarget.post||commentTarget.feed+':'+commentTarget.item} target={commentTarget} api={api} profile={state.publicUrl} close={()=>setCommentTarget(null)} t={t} onCount={count=>setCommentCounts(old=>({...old,[commentTarget.post||commentTarget.feed+':'+commentTarget.item]:count}))}/>}
+  <SharingOverlays sharePost={sharePost} chatShare={chatShare} messagingAvailable={!!messageStatus?.available} familyOnly={!!messageStatus?.familyOnly} closeShare={()=>setSharePost(null)} closeChat={()=>setChatShare(null)} create={shareOnSecondWatch} shareToChat={post=>{setChatShare(post);setSharePost(null)}} onSent={peer=>{setChatShare(null);openMessages(peer)}}/>
+  <PublicationOverlays viewer={viewer} commentTarget={commentTarget} publicUrl={state?.publicUrl} closeViewer={()=>setViewer(null)} markSeen={markSeen} switchFeed={switchFeed} nav={nav} reactionButton={reactionButton} commentButton={commentButton} ownMenu={ownMenu} closeComments={()=>setCommentTarget(null)} onCount={(key,count)=>setCommentCounts(old=>({...old,[key]:count}))}/>
   <footer className="sw-footer">{t('ownsfera is an independent service. Social content belongs to its authors. Not affiliated with third-party brands or websites')}</footer>
  </div>;
 }
