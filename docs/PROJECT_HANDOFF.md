@@ -391,3 +391,7 @@ Extract sharing/chat dialogs and story/comment overlays into focused application
 ## Bookmarks and PWA share lifecycle
 
 Extract the bookmarks screen and PWA startup/shared composer effects into dedicated page and hooks. Preserve URLs, legacy storage keys, delegated profile headers, share token validation and draft initialization. Remove obsolete imports from App. Add regression tests for bookmarks, navigation and incoming PWA shares.
+
+## Avatar and publication interaction controllers
+
+Extract avatar validation/upload and publication comment/reaction/menu actions into domain hooks. Keep account-scoped headers, upload validation, permission checks, publication mutation endpoints, reload and local state semantics unchanged. Add regression tests for upload, selection and publication interactions.
