@@ -42,5 +42,5 @@ export function useSocialSession({activeFeed,filter,baseline,scrollingPages,setN
   const onVisible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',onVisible);
   return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)};
  },[page,working,reload]);
- return {reload,sessionSeen};
+ return {reload,sessionSeen,clearPrivateCache};
 }
