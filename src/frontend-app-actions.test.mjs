@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import {act,create} from 'react-test-renderer';
+import {useSubmitPublication} from '../social/features/publications/use-submit-publication.ts';
+import {useFollowLink} from '../social/features/sources/use-follow-link.ts';
+async function fixture(fn){
+ const old=new Map(),requests=[],events=[],roots=[];
+ const loc={origin:'https://example.com',pathname:'/social',search:''};
+ let respond=()=>({});
+ const window={__VW_ACCOUNT_ID__:'profile',location:loc,history:{replaceState(){}}};
+ for(const [k,v] of Object.entries({window,location:loc,IS_REACT_ACT_ENVIRONMENT:true,fetch:async(url,init)=>{requests.push([url,init]);try{return new Response(JSON.stringify(respond(url,init)),{status:200})}catch(e){return new Response(JSON.stringify({error:e.message}),{status:400})}}})){old.set(k,Object.getOwnPropertyDescriptor(globalThis,k));Object.defineProperty(globalThis,k,{configurable:true,value:v})}
+ const setters=Object.fromEntries(['setKind','setAdv','setAiGenerated','setAgeRating','setAdProviderId','setTitle','setContent','setFile','setLink','setAlreadyFollowingNotice','setPublicationTab','setCandidates','setSharedChoice','setError','setUrl','setWorking','setSourceName','nav'].map(k=>[k,v=>events.push([k,v])]));
+ const mount=async(Probe)=>{let r;await act(async()=>{r=create(React.createElement(Probe))});roots.push(r);return r};
+ try{await fn({requests,events,setters,mount,respond:f=>{respond=f}})}
+ finally{for(const r of roots)await act(async()=>r.unmount());for(const [k,d] of old){if(d)Object.defineProperty(globalThis,k,d);else Reflect.deleteProperty(globalThis,k)}}
+}
+test('publication submission preserves payload, resets composer and opens profile',async()=>fixture(async({requests,events,setters})=>{
+ const submit=useSubmitPublication({...setters,kind:'post',extraPhotos:[],file:null,preparedFile:null,previewBusy:false,storyDesign:{},adv:false,aiGenerated:true,adProviderId:'',title:'Title',content:'Text',link:'',doAction:async f=>{await f()}});
+ await submit({preventDefault(){}});
+ const [url,init]=requests[0];assert.match(url,/posts$/);assert.equal(JSON.parse(init.body).aiGenerated,true);assert.equal(JSON.parse(init.body).text,'Text');assert.deepEqual(events.at(-1),['nav','/social/me']);
+}));
+test('publication submission rejects unprepared attachments and uploads prepared media',async()=>fixture(async({requests,setters,respond})=>{
+ const photo=new File(['a'],'photo.jpg',{type:'image/jpeg'});
+ const args={...setters,kind:'post',extraPhotos:[],file:photo,preparedFile:null,previewBusy:false,storyDesign:{},adv:false,aiGenerated:false,adProviderId:'',title:'',content:'Text',link:'',doAction:async f=>{await f()}};
+ await assert.rejects(useSubmitPublication(args)({preventDefault(){}}),/being prepared/);
+ respond(url=>url.includes('/media')?{url:'/api/images/a',kind:'image'}:{});
+ await useSubmitPublication({...args,preparedFile:photo})({preventDefault(){}});
+ assert.equal(requests[0][1].body,photo);assert.equal(JSON.parse(requests[1][1].body).image,'/api/images/a');
+}));
+test('follow controller handles invalid URLs, discovered feeds, and ambiguous sites',async()=>fixture(async({mount,respond,requests,events,setters})=>{
+ let follow;await mount(()=>{follow=useFollowLink({...setters,page:'/social',reload:async()=>{}});return null});
+ await act(async()=>follow('not a url'));assert.ok(events.some(e=>e[0]==='setError'&&e[1]));
+ respond(url=>url.endsWith('/discover')?{candidates:[{url:'https://example.org/rss',name:'Feed'}]}:url.endsWith('/state')?{sources:[]}:{});
+ await act(async()=>follow('https://example.org/'));assert.ok(requests.some(([url,init])=>url.endsWith('/sources')&&init.method==='POST'));
+ respond(()=>{throw Error('Not found')});await act(async()=>follow('https://example.org/'));assert.ok(events.some(e=>e[0]==='setSharedChoice'&&e[1]?.reason==='uncertain'));
+}));
