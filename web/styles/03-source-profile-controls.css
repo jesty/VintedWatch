@@ -1,0 +1,26 @@
+/* Universal follow: show supported services above the one URL form. */
+.sw-supported-intro{font-size:14px;color:#625276;margin:0}
+.sw-supported-types{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.sw-supported-types strong{font-size:12px;color:#695c79;margin-right:3px}
+.sw-supported-types span{border-radius:100px;border:1px solid #d5c5ee;background:#f3ecff;color:#6236b8;padding:5px 9px;font-size:12px;font-weight:700}
+.sw-candidates button{display:flex;align-items:center;justify-content:space-between;gap:13px}
+.sw-candidates button>span:last-child{flex:none;padding:6px 9px;background:#eee5ff;border-radius:8px;font-size:12px}
+
+/* Profile editing lives in My profile, linked beside the public profile URL. */
+.sw-profile-details{flex:1;min-width:0}
+.sw-profile-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sw-profile-links{display:flex;align-items:center;flex-wrap:wrap;gap:14px}
+.sw-profile-edit-link{border:0;background:transparent;padding:4px 0;color:var(--purple-deep);font:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sw-profile-edit-link:hover,.sw-profile-edit-link:focus-visible{color:#7446d9}
+.sw-profile-editor{margin-top:12px}
+.sw-profile-editor-actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
+
+/* Followed: instant client-side source search. */
+.sw-followed-search{display:block;margin:16px 0 12px}
+.sw-followed-search-label{display:block;font-size:13px;font-weight:650;margin-bottom:7px;color:var(--purple-deep)}
+.sw-followed-search-field{display:flex;align-items:center;gap:9px;border:1px solid var(--stroke);border-radius:11px;padding:0 12px;background:#fff;color:#746187}
+.sw-followed-search-field:focus-within{outline:2px solid #a481e3;outline-offset:1px}
+.sw-followed-search-field input{width:100%;min-width:0;border:0;outline:0;background:transparent;padding:12px 0;font:inherit;color:inherit}
+.sw-followed-search-field input:focus{outline:0}
+.sw-followed-empty{padding:10px 0;color:#78658c;font-size:14px}
+

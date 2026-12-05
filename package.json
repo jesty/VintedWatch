@@ -11,11 +11,12 @@
     "dev": "tsx watch src/supervisor.ts",
     "test": "node --import tsx --test src/*.test.ts src/*.test.mjs",
     "typecheck": "tsc --noEmit",
-    "build:social": "esbuild social/main.tsx --bundle --minify --format=iife --target=es2022 --jsx=automatic --outfile=web/social-app.js",
+    "build:social": "npm run build:css && esbuild social/main.tsx --bundle --minify --format=iife --target=es2022 --jsx=automatic --outfile=web/social-app.js",
     "check:social": "tsc --noEmit --jsx react-jsx --module esnext --moduleResolution bundler --target es2022 --lib es2022,dom --allowSyntheticDefaultImports --skipLibCheck social/main.tsx",
     "prestart": "npm run build:social",
     "test:worker": "node --import tsx --test src/worker-isolation.test.ts",
-    "test:coverage": "c8 npm test"
+    "test:coverage": "c8 npm test",
+    "build:css": "node scripts/build-social-css.mjs"
   },
   "dependencies": {
     "open": "^10.1.0",

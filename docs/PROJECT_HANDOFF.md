@@ -407,3 +407,7 @@ Extract timeline scope and pagination reset lifecycle, algorithm mutation action
 ## Application orchestration cleanup
 
 Extract common page status presentation, mutation execution, menu profile discovery and photo apply actions. Preserve loading/error states, guest restrictions, mutation reload and busy semantics, gallery edits and composer focus. Add focused regression tests.
+
+## Shared social stylesheet
+
+The authenticated React app and generated public profile pages use the same `/social.css` URL. Maintain ordered source modules in `web/styles/` and regenerate the checked-in `web/social.css` with `npm run build:css`. `npm run build:social` assembles CSS before bundling JavaScript; Docker copies the assembler. Keep the existing cascade, public profile/story rules and static URL/cache contract. Never introduce a second incompatible public stylesheet. Generated per-publication inline CSS remains unchanged. The regression test compares assembled CSS to the checked-in asset byte for byte; update both in future style changes.

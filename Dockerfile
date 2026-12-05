@@ -13,6 +13,7 @@ RUN npm install --include=dev --no-audit --no-fund
 COPY src ./src
 COPY social ./social
 COPY web ./web
+COPY scripts/build-social-css.mjs ./scripts/build-social-css.mjs
 COPY tsconfig.json ./
 RUN npm run build:social
 COPY deploy/container-entrypoint.sh /usr/local/bin/secondwatch-entrypoint

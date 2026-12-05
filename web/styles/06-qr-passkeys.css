@@ -1,0 +1,26 @@
+/* Profile QR and camera scanner: readable, touch-first, independent of RSS provider. */
+.sw-qr-overlay{position:fixed;inset:0;z-index:145;padding:16px;background:rgba(22,12,32,.74);display:grid;place-items:center}
+.sw-qr-dialog{width:min(100%,440px);max-height:min(90dvh,780px);overflow-y:auto;padding:21px!important;margin:0!important;display:grid;gap:12px}
+.sw-qr-dialog .sw-row-between{margin:0;align-items:flex-start}
+.sw-qr-dialog .sw-row-between h2{margin:0}
+.sw-qr-dialog p{margin:0;line-height:1.55}
+.sw-qr-code{display:block;width:min(100%,320px);height:auto;max-height:42dvh;object-fit:contain;align-self:center;justify-self:center;border-radius:12px;background:#fff;padding:6px}
+.sw-qr-url{font-size:13px;font-weight:600;overflow-wrap:anywhere;word-break:break-word}
+.sw-qr-actions{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:10px;margin-top:3px}
+.sw-qr-camera{position:relative;width:100%;aspect-ratio:4/3;max-height:48dvh;display:grid;place-items:center;overflow:hidden;border-radius:13px;background:#140e20;color:#fff}
+.sw-qr-camera video{display:block;width:100%;height:100%;object-fit:cover}
+.sw-qr-camera p{position:absolute;inset:auto 10px 12px;text-align:center;background:rgba(0,0,0,.7);border-radius:8px;padding:8px;color:#fff}
+.sw-qr-hidden{display:none}
+.sw-qr-result{background:#efe8ff;border:1px solid #d5c3f6;color:#3b2552;border-radius:11px;padding:12px;display:grid;gap:5px}
+.sw-qr-result p{overflow-wrap:anywhere;word-break:break-word}
+.sw-qr-result small{font-size:12px;line-height:1.5}
+:root[data-secondwatch-theme="dark"] .sw-qr-dialog{background:#241c31;border-color:#574568;color:var(--ink)}
+:root[data-secondwatch-theme="dark"] .sw-qr-result{background:#382a50;border-color:#69518b;color:#f0e5ff}
+
+/* Passkey controls share the existing account; match the compact Feed menu. */
+.sw-globalmenu .sw-passkey-list{display:grid;gap:5px;padding:0 10px 6px;font-size:12px;color:var(--sub)}
+.sw-globalmenu .sw-passkey-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.sw-globalmenu .sw-passkey-row span{min-width:0;overflow-wrap:anywhere}
+.sw-globalmenu .sw-passkey-row button{width:auto;min-width:0;flex:none;min-height:32px;padding:5px 9px;border:1px solid var(--stroke);border-radius:8px;background:var(--paper);color:var(--purple-deep);font-size:12px;text-align:center}
+:root[data-secondwatch-theme="dark"] .sw-globalmenu .sw-passkey-row button{background:#31263e;color:#e3d2ff;border-color:#615077}
+
