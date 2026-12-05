@@ -1,0 +1,29 @@
+/* Primary + action chooser, camera-first publishing. */
+.sw-create-overlay{position:fixed;inset:0;background:#27153f99;display:grid;place-items:center;z-index:60;padding:18px}
+.sw-create-dialog{width:min(410px,100%);background:#fff;border:1px solid #e6dcf0;border-radius:20px;box-shadow:0 25px 70px #281c4150;padding:16px;max-height:90vh;overflow-y:auto}
+.sw-create-dialog .sw-row-between{margin:0 0 12px}.sw-create-dialog h2{margin:0;font-size:19px;letter-spacing:-.02em;color:#392b4a}
+.sw-create-close{border:0;background:#f0e9fb;color:#6236b8;width:33px;height:33px;border-radius:50%;font-weight:750}
+.sw-create-option{display:flex;align-items:center;text-align:left;gap:14px;background:#fff;border:1px solid #e6dcf0;color:#392b4a;width:100%;border-radius:13px;padding:14px 12px;margin:9px 0}
+.sw-create-option:hover,.sw-create-option:focus-visible{background:#f4efff;border-color:#ad8ae1}
+.sw-create-option-icon{width:42px;height:42px;display:grid;place-items:center;flex:none;border-radius:11px;color:#7446d9;background:#eee5ff;font-size:24px}
+.sw-create-option strong,.sw-create-option small{display:block}.sw-create-option strong{font-size:15px}.sw-create-option small{color:#7d708b;font-size:12px;margin-top:3px}
+.sw-camera-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sw-camera-controls button{flex:1;min-width:145px}.sw-secondary{background:#fff;border:1px solid #c9b3e8;border-radius:10px;color:#6236b8;padding:11px 15px;font-weight:780}.sw-secondary:hover{background:#f4efff}
+.sw-file-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;overflow:hidden!important;pointer-events:none!important;padding:0!important;border:0!important}
+.sw-selected-media{background:#f1eafb;color:#513485;border:1px solid #d6c3ef;border-radius:10px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:9px;overflow-wrap:anywhere;font-size:13px}
+.sw-selected-media button{border:0;background:transparent;color:#6236b8;font-weight:800;font-size:17px}
+
+/* Native gallery icon: consistent size and alignment with the camera action. */
+.sw-camera-controls button{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.3}
+.sw-camera-controls svg{flex:none;display:inline-block}
+.sw-selected-media small{font-size:11px;opacity:.85}
+
+/* Camera/gallery preview: no colored mat; compact readable controls overlay the photo. */
+.sw-editor-preview{position:relative;width:100%;border-radius:14px;overflow:hidden;background:transparent;line-height:0}
+.sw-editor-preview>img,.sw-editor-preview>video{display:block;width:100%;height:auto;max-height:65dvh;object-fit:contain;background:transparent}
+.sw-editor-preview>button{position:absolute;z-index:1;display:inline-flex;align-items:center;justify-content:center;min-height:40px;border:1px solid rgba(255,255,255,.35);border-radius:10px;background:rgba(20,15,28,.62);color:#fff;font:inherit;font-size:14px;font-weight:700;line-height:1.2;cursor:pointer;backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.sw-editor-preview>button:hover,.sw-editor-preview>button:focus-visible{background:rgba(20,15,28,.82);outline-offset:2px}
+.sw-editor-preview>.sw-preview-remove{top:12px;right:12px;width:42px;height:42px;font-size:24px}
+.sw-editor-preview>.sw-preview-edit{left:12px;bottom:12px;padding:8px 13px;text-decoration:none}
+.sw-preview-loading{min-height:180px;display:grid;place-items:center;text-align:center;padding:20px;background:#f5f2f8;color:#6236b8;font-weight:650;font-size:14px;line-height:1.4}
+
