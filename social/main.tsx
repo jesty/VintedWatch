@@ -36,7 +36,7 @@ import {useMenuViewport} from './hooks/use-menu-viewport';
 import {useNetworkStatus} from './hooks/use-network-status';
 import {preparePhoto} from './features/media/prepare-photo';
 import {uploadError} from './features/media/upload-error';
-import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,TimelinePage,SocialState,Stats,SocialPerson} from './model/types';
+import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,SocialState,Stats,SocialPerson} from './model/types';
 import {t,date} from './shared/i18n';
 import {route,profilePath,privateImage,feedFromPath,localPublicProfile,publicationDetailPath} from './shared/navigation';
 import {sourceInitials} from './shared/source-initials';
