@@ -13,10 +13,10 @@ const watches=[{id:'watch',name:'Search',url:'https://example.org/search',estima
 async function fixture(fn){
  const old=new Map(),roots=[],events=[],requests=[];
  const loc={origin:'https://example.org',pathname:'/social/settings'};
- const win={location:loc,__VW_ACCOUNT_ID__:'profile',confirm:()=>true};
+ const win={location:loc,__VW_ACCOUNT_ID__:'profile',confirm:()=>true,SW_confirmSensitive:async()=>events.push(['passkey'])};
  for(const [k,v] of Object.entries({window:win,location:loc,IS_REACT_ACT_ENVIRONMENT:true,fetch:async(url,init)=>{requests.push([url,init]);return new Response('{}',{status:200})}})){old.set(k,Object.getOwnPropertyDescriptor(globalThis,k));Object.defineProperty(globalThis,k,{configurable:true,value:v})}
  const mount=async(element)=>{let r;await act(async()=>{r=create(element)});roots.push(r);return r};
- try{await fn({mount,events,requests})}finally{for(const r of roots)await act(async()=>r.unmount());for(const [k,d] of old){if(d)Object.defineProperty(globalThis,k,d);else Reflect.deleteProperty(globalThis,k)}}
+ try{await fn({mount,events,requests,win})}finally{for(const r of roots)await act(async()=>r.unmount());for(const [k,d] of old){if(d)Object.defineProperty(globalThis,k,d);else Reflect.deleteProperty(globalThis,k)}}
 }
 test('followed row projections preserve groups, schedules, errors and priority',async()=>fixture(async()=>{
  const r=sourceRows(sources,feeds,{local:'high'},['source:local'],now);
@@ -32,6 +32,6 @@ test('followed page dispatches source and search actions with correct identifier
  assert.deepEqual(events,[['push','source:local',true],['push','watch:watch',false],['priority','search','high'],['priority','local','high']]);
  await act(async()=>own.onEdit('local','Renamed'));await act(async()=>other.onRemove('rss'));await act(async()=>search.onEdit('watch','Renamed search'));await act(async()=>search.onRemove('watch'));await act(async()=>own.onBlacklist('https://example.org/local'));
  assert.deepEqual(requests.map(([u,i])=>[u,i.method]),[['/api/social/sources/local','PATCH'],['/api/social/sources/rss','DELETE'],['/api/watches/watch','PATCH'],['/api/watches/watch','DELETE'],['/api/blacklist','POST']]);
- assert.equal(events.filter(e=>e[0]==='reload').length,2);
+ assert.equal(events.filter(e=>e[0]==='reload').length,2);assert.equal(events.filter(e=>e[0]==='passkey').length,1);
  await act(async()=>r.update(React.createElement(FollowedPage,{...props,pushSettings:null,blacklistEditable:false,pushBusy:true})));for(const n of r.root.findAllByType(FollowedList)){assert.equal(n.props.onNotify,undefined);assert.equal(n.props.onBlacklist,undefined);assert.equal(n.props.working,true)}
 }));
