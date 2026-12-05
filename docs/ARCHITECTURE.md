@@ -140,3 +140,7 @@ Extract publication composer and follow-source forms into `social/pages/composer
 ## Personal profile page
 
 Extract the personal profile screen into `social/pages/profile.tsx` with typed props and reuse of the profile draft hook. Preserve editing, interaction preferences, avatar and QR actions, publication tabs, media, permalinks, comments, sharing and confirmed deletion. Add interactive regression tests.
+
+## Timeline presentation
+
+Extract `TimelinePage`, `FeedProfileHeader` and `TimelineEntry` from App. Keep session, pagination and read tracking in existing controllers; page receives explicit refresh and load-more actions. Preserve feed priorities, notifications, profile links, media, interactions and reading pause semantics. Add interactive regression tests.
