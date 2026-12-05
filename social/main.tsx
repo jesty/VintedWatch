@@ -1,3 +1,5 @@
+import {BookmarksPage} from './pages/bookmarks';
+import {usePwaStartup,useSharedComposer} from './hooks/use-pwa-sharing';
 import {SharingOverlays} from './app/sharing-overlays';
 import {PublicationOverlays} from './app/publication-overlays';
 import {CreatePicker} from './app/create-picker';
@@ -21,19 +23,10 @@ import {useFollowedWatches} from './features/sources/use-followed-watches';
 import {useBlacklistEditable} from './features/sources/use-blacklist-editable';
 import {useProfileDraft} from './features/profiles/use-profile-draft';
 import {usePublicationDraft} from './features/publications/use-publication-draft';
-import {PeerTubePlayer} from './components/peertube-player';
-import {AuctionCarousel} from './features/feed/auction-carousel';
-import {SocialCounters} from './features/profiles/social-counters';
 import {PublicationDetail} from './features/publications/publication-detail';
 import {AdSensePlatformSettings,AdvertisingSettings} from './features/advertising/settings';
 import {FederationKeySettings} from './features/federation/key-settings';
-import {FollowedList} from './features/sources/followed-list';
-import {InterestPicker} from './features/sources/interest-picker';
-import {NotificationBell} from './features/sources/notification-bell';
-import {Img} from './components/image';
-import {AdvBadge,AiBadge,AgeBadge,AdvMedia} from './components/disclosure-badges';
-import {ShareButton,ShareDialog} from './features/sharing/share-dialog';
-import {StoryScreen,StoryStrip,PublicStories} from './features/stories/story-viewer';
+import {PublicStories} from './features/stories/story-viewer';
 import {useBookmarks} from './features/bookmarks/use-bookmarks';
 import {BookmarkButton} from './features/bookmarks/bookmark-button';
 import {useTheme} from './hooks/use-theme';
@@ -42,34 +35,24 @@ import {useMenuViewport} from './hooks/use-menu-viewport';
 import {useNetworkStatus} from './hooks/use-network-status';
 import {preparePhoto} from './features/media/prepare-photo';
 import {uploadError} from './features/media/upload-error';
-import type {AdProvider,AgeRating,Entry,Feed,Post,Profile,Source,FollowedWatch,AdSenseSettings,SocialState,Stats,SocialPerson} from './model/types';
-import {t,date} from './shared/i18n';
-import {route,profilePath,privateImage,feedFromPath,localPublicProfile,publicationDetailPath} from './shared/navigation';
-import {sourceInitials} from './shared/source-initials';
-import {api,watchApi} from './api/client';
-import {Messages,MessageIcon,useMessageStatus,ShareToChat} from './messages';
-import StoryPlayer from './story-player';
-import {storyEmbed} from '../src/shared/story-embed';
-import {PushControls,type PushSettings} from './push-settings';
+import type {Entry,Feed,Post,Profile,SocialState} from './model/types';
+import {t} from './shared/i18n';
+import {route,feedFromPath,publicationDetailPath} from './shared/navigation';
+import {api} from './api/client';
+import {Messages,MessageIcon,useMessageStatus} from './messages';
+import {PushControls} from './push-settings';
 import {ReactionButton,Notifications} from './interactions';
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import PhotoEditor from './photo-editor';
-import {ReadArticle} from './auto-read';
-import {CommentsPanel,CommentButton,PublicationMenu,type CommentTarget} from './comments';
+import {CommentButton,PublicationMenu,type CommentTarget} from './comments';
 import {commentPolicy,type CommentPolicy} from '../src/shared/comment-policy';
-import {storyItems,timelineItems,profilePublications} from '../src/shared/publication-placement';
-import {Gallery,GalleryDraft,StoryArt,StoryComposer,storyVideoDuration} from './publication-editor';
-import {defaultStoryDesign,MAX_POST_IMAGES,storyVideoProgress,type StoryDesign} from '../src/shared/publication-design';
 import {ProfileQr,QrScanner} from './qr-tools';
-import LinkPreview from './link-preview';
 import Devices from './devices';
 import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
 import Blacklist,{blacklistRequest} from './blacklist';
-import {classifyFollowLink,isExplicitFeedLink} from '../src/shared/share';
-import {shareUrl,shareText,shareDestinations,type SharePost} from '../src/shared/post-share';
-import {defaultAlgorithm,normalizeAlgorithm,rankFeed,readKey,type FeedAlgorithm,type Priority} from '../src/shared/feed-algorithm';
+import {shareUrl,type SharePost} from '../src/shared/post-share';
+import {normalizeAlgorithm,type FeedAlgorithm,type Priority} from '../src/shared/feed-algorithm';
 
 function App(){
  const [state,setState]=useState<SocialState|null>(null);
@@ -132,7 +115,6 @@ function App(){
  const [working,setWorking]=useState(false);
  const blacklistEditable=useBlacklistEditable(page);
  const algorithm=useMemo(()=>normalizeAlgorithm(state?.algorithm),[state?.algorithm]);
- const sharedComposerHandled=useRef<string|null>(null);
  const nav=useNavigation({setPage,setActiveFeed,setViewer,setMenu,setCreatePicker,setCameraPicker});
  const openShare=async(entry:{title:string;link:string;image?:string|null})=>{
   const url=shareUrl(entry.link,location.origin);if(!url){setError(t('No shareable link'));return}
@@ -143,36 +125,11 @@ function App(){
  const startPost=(type:'post'|'story')=>{setFile(null);setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setKind(type);nav('/social/create')};
 
  const {reload,sessionSeen,clearPrivateCache}=useSocialSession({activeFeed,filter,baseline,scrollingPages,setNewPosts,setState,setNotificationUnread,setNick,setBio,setHomepage,setOffline,setError,setLoading,setPushSettings,page,working});
- useEffect(()=>{
-  if('serviceWorker' in navigator&&window.isSecureContext)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
-  const params=new URLSearchParams(location.search);const error=params.get('shareError');if(error){setError(t(error));window.history.replaceState(null,'',profilePath(location.pathname))}
-  try{const pending=sessionStorage.getItem('secondwatch-pending-feed-share')||sessionStorage.getItem('vinted-watch-pending-share');if(pending){sessionStorage.removeItem('secondwatch-pending-feed-share');sessionStorage.removeItem('vinted-watch-pending-share');if(!params.has('add'))location.replace('/social/follow?'+new URLSearchParams({add:pending}).toString())}}catch{}
- },[]);
+ usePwaStartup(setError);
 
  const followLink=useFollowLink({page,nav,reload,setCandidates,setSharedChoice,setError,setAlreadyFollowingNotice,setUrl,setWorking,setKind,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setFile,setLink,setSourceName});
 
- // Handle file, plain text, or URL sent through the Android PWA share sheet.
- useEffect(()=>{
-  if(!page.startsWith('/social/create'))return;
-  const query=window.location.search;
-  if(!query||query===sharedComposerHandled.current)return;
-  const params=new URLSearchParams(query);
-  if(!params.has('upload')&&!params.has('text')&&!params.has('url'))return;
-  sharedComposerHandled.current=query;
-  window.history.replaceState(null,'',profilePath('/social/create'));
-  setKind('post');setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent((params.get('text')||'').slice(0,5000));
-  setLink(params.get('url')||'');setError('');setFile(null);
-  const token=params.get('upload');
-  if(token&&/^[a-f0-9-]{36}$/.test(token)){
-   void fetch('/api/social/shared-file/'+token,{headers:{'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''}}).then(async response=>{
-    if(!response.ok)throw Error('Shared file expired. Share it again.');
-    const type=response.headers.get('content-type')||'application/octet-stream';
-    const name=decodeURIComponent(response.headers.get('x-shared-filename')||'shared-file');
-    const blob=await response.blob();
-    setFile(new File([blob],name,{type}));
-   }).catch(error=>setError((error as Error).message));
-  }
- },[page]);
+ useSharedComposer(page,{setKind,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile},setError);
 
  useNetworkStatus(reload,setOffline);
  const openComments=(feed:Feed,item:Entry)=>{setCommentTarget({post:item.commentsUrl||feed.type==='user'?item.link:undefined,feed:feed.slug,item:item.id,count:item.commentCount,readOnly:!(item.commentsUrl||feed.type==='user'),title:item.title})};
@@ -182,7 +139,7 @@ function App(){
  const deletePublication=async(id:string)=>{await api('posts/'+id,'DELETE');setViewer(null);await reload()};
  const ownMenu=(id:string,onOpen?:(v:boolean)=>void)=><PublicationMenu key={id} policy={state?.posts.find(p=>p.id===id)?.commentPolicy} onPolicy={p=>updatePublicationPolicy(id,p)} onDelete={()=>deletePublication(id)} onOpen={onOpen} t={t}/>;
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
- const {feeds,stories,personal,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
+ const {feeds,stories,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
  const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
@@ -222,7 +179,7 @@ function App(){
    {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
    {state&&section==='post'&&<PublicationDetail page={page} renderBookmark={postBookmark} profile={state.publicUrl} onCount={(post,count)=>setCommentCounts(old=>({...old,[post]:count}))}/>}
    {bookmarkError&&<p role="alert" className="sw-error">{bookmarkError}<button onClick={()=>setBookmarkError('')}>×</button></p>}
-   {section==='bookmarks'&&<div className="sw-timeline">{!bookmarks.length&&<p className="sw-empty">{t('No bookmarks yet')}</p>}{bookmarks.map(b=><article className="sw-card" key={b.id}><div className="sw-entry-head"><div className="sw-entry-identity"><strong>{b.sourceName}</strong><small>{t('Saved')}: {date(b.savedAt)}</small></div><span className="sw-tag">{t(b.kind==='search'?'Search':'Post')}</span><BookmarkButton saved busy={bookmarkBusy} onClick={()=>void changeBookmark(b.kind,b.url,{})}/></div><h2>{b.title}</h2>{b.image&&<Img src={b.image} alt={b.title} wide/>}{b.description&&<p>{b.description}</p>}<a href={b.kind==='post'?(publicationDetailPath(b.url)||b.url):b.url} target={b.kind==='post'&&publicationDetailPath(b.url)?undefined:'_blank'} rel="noopener noreferrer" onClick={e=>{const path=b.kind==='post'?publicationDetailPath(b.url):undefined;if(path&&!e.metaKey&&!e.ctrlKey){e.preventDefault();nav(path)}else if(b.kind==='search'&&b.feedSlug&&state?.feeds.some(f=>f.slug===b.feedSlug)){e.preventDefault();nav('/social/f/'+b.feedSlug)}}}>{t('Open')} ↗</a></article>)}</div>}
+   {section==='bookmarks'&&<BookmarksPage bookmarks={bookmarks} bookmarkBusy={bookmarkBusy} changeBookmark={changeBookmark} feeds={state?.feeds||[]} nav={nav}/>}
    {state&&section==='timeline'&&<TimelinePage state={state} activeFeed={activeFeed} feeds={feeds} stories={stories} timeline={timeline} filter={filter} algorithm={algorithm} working={working} pushBusy={pushBusy} pushSettings={pushSettings} setPriority={setPriority} changePush={changePush} messagingAvailable={!!messageStatus?.available} openMessages={openMessages} nav={nav} setViewer={setViewer} switchFeed={switchFeed} newPosts={newPosts} refreshTimeline={()=>{scopeVersion.current++;pageRequest.current=false;setPageBusy(false);setVisibleCount(40);window.scrollTo(0,0);void reload()}} visibleCount={visibleCount} hasMore={hasMore} timelineEnd={timelineEnd} pageBusy={pageBusy} loadMore={()=>{if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}} readingPaused={!!viewer||!!sharePost||menu||!!commentTarget||publicationMenuOpen} autoMarkRead={autoMarkRead} ownMenu={ownMenu} setPublicationMenuOpen={setPublicationMenuOpen} openShare={openShare} postBookmark={postBookmark} reactionButton={reactionButton} commentButton={commentButton}/>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
    {state&&section==='create'&&<ComposerPage draft={{kind,changeKind,file,galleryFiles,ageRating,aiGenerated,adv,adProviderId,storyDesign,setStoryDesign,mediaPreview,setPrimaryFile,setGalleryFiles,previewBusy,preparedFile,setMediaPreview,setPreparedFile,setFile,content,setContent,link,setLink,title,setTitle,setAdv,setAiGenerated,setAgeRating,setAdProviderId,chooseFiles}} adProviders={state.adProviders||[]} working={working} submitPost={submitPost} messageInput={messageInput} cameraInput={cameraInput} videoCameraInput={videoCameraInput} libraryInput={libraryInput} documentInput={documentInput} setPhotoToEdit={setPhotoToEdit} setError={setError}/>}
