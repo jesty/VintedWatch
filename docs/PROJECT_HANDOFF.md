@@ -399,3 +399,7 @@ Extract avatar validation/upload and publication comment/reaction/menu actions i
 ## Publication creation actions
 
 Extract creation, quick camera capture and share-to-composer actions into a typed publication action factory. Preserve draft reset order, private image protection, native permalink title handling, ambiguous follow choices and navigation. Add regression tests for all entry points.
+
+## Feed scope and story read actions
+
+Extract timeline scope and pagination reset lifecycle, algorithm mutation actions and story seen batching into focused modules. Preserve shared scope refs, pagination size, reload behavior, priority normalization, session deduplication and 1000-key request batches. Add regression tests.
