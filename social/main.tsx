@@ -1,3 +1,7 @@
+import {PageStatus} from './app/page-status';
+import {useOwnProfiles} from './features/profiles/use-own-profiles';
+import {mutationAction} from './app/mutation-action';
+import {photoApplyAction} from './features/media/photo-apply-action';
 import {useTimelineScope} from './features/feed/use-timeline-scope';
 import {algorithmActions} from './features/feed/algorithm-actions';
 import {useMarkSeen} from './features/stories/use-mark-seen';
@@ -46,7 +50,7 @@ import {api} from './api/client';
 import {Messages,MessageIcon,useMessageStatus} from './messages';
 import {PushControls} from './push-settings';
 import {Notifications} from './interactions';
-import React,{useEffect,useState,useMemo,useRef} from 'react';
+import React,{useState,useMemo,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ProfileQr,QrScanner} from './qr-tools';
 import Devices from './devices';
@@ -72,8 +76,7 @@ function App(){
  const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
  const {pushSettings,setPushSettings,pushBusy,changePush}=usePushPreferences(setError);
  const [publicationMenuOpen,setPublicationMenuOpen]=useState(false);
- const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
- useEffect(()=>{if(menu&&!window.__VW_GUEST_MODE__)void fetch('/api/family',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>setOwnProfiles(v?.profiles||[])).catch(()=>{})},[menu]);
+ const ownProfiles=useOwnProfiles(menu);
  const [darkMode,setDarkMode]=useTheme();
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
@@ -118,7 +121,7 @@ function App(){
 
  useNetworkStatus(reload,setOffline);
  const {commentTarget,setCommentTarget,commentCounts,setCommentCounts,reactionButton,commentButton,ownMenu}=usePublicationInteractions({state,setState,setViewer,reload});
- const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
+ const doAction=mutationAction({working,setWorking,setError,reload});
  const {feeds,stories,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
  const {saveAlgorithm,updateAlgorithm,setPriority}=algorithmActions(algorithm,doAction);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
@@ -133,10 +136,7 @@ function App(){
   <main className={"sw-social-main"+(section==='post'?' sw-post-detail-page':'')}>
   {section==='notifications'&&messageStatus?.available&&<button className="sw-card sw-dm-notice" onClick={()=>openMessages()}><MessageIcon/><span>{t('Messages')}</span><strong>{messageStatus.unread}</strong></button>}
   {section==='notifications'&&<Notifications api={api} t={t} onUnread={setNotificationUnread} openPost={post=>{const path=publicationDetailPath(post);if(path)nav(path)}}/>}
-   {section!=='timeline'&&section!=='me'&&section!=='devices'&&section!=='post'&&section!=='notifications'&&<div className="sw-section-heading"><h1>{section==='create'?(kind==='post'?t('New post'):t('New story')):section==='follow'?t('Follow a new feed or search'):section==='advertising'?t('Advertising'):section==='algorithm'?t('My algorithm'):section==='family'?t('Family and profiles'):section==='health'?t('System'):section==='push-settings'?t('Notifications'):section==='federation'?t('Federation security'):section==='blacklist'?t('Blacklist'):section==='bookmarks'?t('Bookmarks'):section==='preferences'?t('Settings'):t('Followed')}</h1></div>}
-   {error&&<div className="sw-error" role="alert">{error}<button onClick={()=>setError('')}>✕</button></div>}
-   {offline&&<div className="sw-offline" role="status">{t('Offline or unreachable: showing your latest saved timeline.')}</div>}
-   {loading&&<p className="sw-loading">{t('Loading timeline…')}</p>}
+   <PageStatus section={section} kind={kind} error={error} offline={offline} loading={loading} setError={setError}/>
    {state&&section==='post'&&<PublicationDetail page={page} renderBookmark={postBookmark} profile={state.publicUrl} onCount={(post,count)=>setCommentCounts(old=>({...old,[post]:count}))}/>}
    {bookmarkError&&<p role="alert" className="sw-error">{bookmarkError}<button onClick={()=>setBookmarkError('')}>×</button></p>}
    {section==='bookmarks'&&<BookmarksPage bookmarks={bookmarks} bookmarkBusy={bookmarkBusy} changeBookmark={changeBookmark} feeds={state?.feeds||[]} nav={nav}/>}
@@ -156,12 +156,7 @@ function App(){
    {state&&section==='algorithm'&&<AlgorithmPage algorithm={algorithm} working={working} nav={nav} updateAlgorithm={updateAlgorithm} saveAlgorithm={saveAlgorithm}/>}
    {state&&section==='settings'&&<FollowedPage state={state} followedWatches={followedWatches} algorithm={algorithm} pushSettings={pushSettings} working={working} pushBusy={pushBusy} blacklistEditable={blacklistEditable} changePush={changePush} setPriority={setPriority} doAction={doAction} reloadWatches={reloadWatches}/>}
   </main>
-  <PhotoEditingOverlays avatarInput={avatarInput} selectAvatar={selectAvatar} photoToEdit={photoToEdit} avatarSaving={avatarSaving} cancel={()=>setPhotoToEdit(null)} apply={edited=>{
-   if(!photoToEdit)return;
-   if(photoToEdit.target==='avatar'){void saveAvatar(edited)}
-   else if(photoToEdit.target==='gallery'){setGalleryFiles(galleryFiles.map((f,i)=>i===photoToEdit.index?edited:f));setPhotoToEdit(null)}
-   else{setPrimaryFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
-  }}/>
+  <PhotoEditingOverlays avatarInput={avatarInput} selectAvatar={selectAvatar} photoToEdit={photoToEdit} avatarSaving={avatarSaving} cancel={()=>setPhotoToEdit(null)} apply={photoApplyAction({photoToEdit,saveAvatar,galleryFiles,setGalleryFiles,setPhotoToEdit,setPrimaryFile,messageInput})}/>
   {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}
   {showScanner&&<QrScanner onClose={()=>setShowScanner(false)} onFollow={link=>{setShowScanner(false);nav('/social/follow?add='+encodeURIComponent(link))}} t={t}/>}
   {createPicker&&<CreatePicker dialogRef={createDialog} close={()=>setCreatePicker(false)} startPost={startPost} follow={()=>nav('/social/follow')} scan={()=>{setCreatePicker(false);setShowScanner(true)}}/>}

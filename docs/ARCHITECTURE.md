@@ -176,3 +176,7 @@ Extract creation, quick camera capture and share-to-composer actions into a type
 ## Feed scope and story read actions
 
 Extract timeline scope and pagination reset lifecycle, algorithm mutation actions and story seen batching into focused modules. Preserve shared scope refs, pagination size, reload behavior, priority normalization, session deduplication and 1000-key request batches. Add regression tests.
+
+## Application orchestration cleanup
+
+Extract common page status presentation, mutation execution, menu profile discovery and photo apply actions. Preserve loading/error states, guest restrictions, mutation reload and busy semantics, gallery edits and composer focus. Add focused regression tests.
