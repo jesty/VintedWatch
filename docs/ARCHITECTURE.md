@@ -132,3 +132,7 @@ Extract publication submission and follow-link orchestration into domain modules
 ## Settings pages
 
 Move preferences navigation and timeline algorithm controls into `social/pages/preferences.tsx` and `social/pages/algorithm.tsx`. Keep role visibility and API mutation ownership in existing controllers. Test navigation, access visibility, settings patches, reset confirmation and busy controls.
+
+## Composer and follow pages
+
+Extract publication composer and follow-source forms into `social/pages/composer.tsx` and `social/pages/follow.tsx`. Keep shared draft state and navigation in the existing application hooks, with typed page props. Preserve form validation, file controls, disclosures, ambiguous follow decisions and candidate actions. Add interactive regression tests.
