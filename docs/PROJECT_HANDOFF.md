@@ -371,3 +371,7 @@ Extract the personal profile screen into `social/pages/profile.tsx` with typed p
 ## Timeline presentation
 
 Extract `TimelinePage`, `FeedProfileHeader` and `TimelineEntry` from App. Keep session, pagination and read tracking in existing controllers; page receives explicit refresh and load-more actions. Preserve feed priorities, notifications, profile links, media, interactions and reading pause semantics. Add interactive regression tests.
+
+## Global application header
+
+Extract `AppHeader` and `GlobalMenu` into `social/app/`. Keep navigation, overlay state, draft reset and sign-out orchestration in App through typed callbacks. Preserve account selection, filters, camera shortcuts, language, theme, notification badges and role visibility. Add interactive regression tests.
