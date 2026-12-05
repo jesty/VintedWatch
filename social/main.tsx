@@ -1,3 +1,5 @@
+import {useAvatar} from './features/profiles/use-avatar';
+import {usePublicationInteractions} from './features/publications/use-publication-interactions';
 import {BookmarksPage} from './pages/bookmarks';
 import {usePwaStartup,useSharedComposer} from './hooks/use-pwa-sharing';
 import {SharingOverlays} from './app/sharing-overlays';
@@ -33,19 +35,15 @@ import {useTheme} from './hooks/use-theme';
 import {useDemoSession} from './hooks/use-demo-session';
 import {useMenuViewport} from './hooks/use-menu-viewport';
 import {useNetworkStatus} from './hooks/use-network-status';
-import {preparePhoto} from './features/media/prepare-photo';
-import {uploadError} from './features/media/upload-error';
 import type {Entry,Feed,Post,Profile,SocialState} from './model/types';
 import {t} from './shared/i18n';
 import {route,feedFromPath,publicationDetailPath} from './shared/navigation';
 import {api} from './api/client';
 import {Messages,MessageIcon,useMessageStatus} from './messages';
 import {PushControls} from './push-settings';
-import {ReactionButton,Notifications} from './interactions';
+import {Notifications} from './interactions';
 import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
-import {CommentButton,PublicationMenu,type CommentTarget} from './comments';
-import {commentPolicy,type CommentPolicy} from '../src/shared/comment-policy';
 import {ProfileQr,QrScanner} from './qr-tools';
 import Devices from './devices';
 import SystemHealth from './system-health';
@@ -66,11 +64,9 @@ function App(){
  const [menu,setMenu]=useState(false);
  const globalMenuRef=useRef<HTMLElement>(null);
  useMenuViewport(menu,globalMenuRef);
- const [commentTarget,setCommentTarget]=useState<CommentTarget|null>(null);
  const remaining=useDemoSession();
  const [notificationUnread,setNotificationUnread]=useState<number|null>(null);
  const {pushSettings,setPushSettings,pushBusy,changePush}=usePushPreferences(setError);
- const [commentCounts,setCommentCounts]=useState<Record<string,number>>({});
  const [publicationMenuOpen,setPublicationMenuOpen]=useState(false);
  const [ownProfiles,setOwnProfiles]=useState<{id:string;name:string}[]>([]);
  useEffect(()=>{if(menu&&!window.__VW_GUEST_MODE__)void fetch('/api/family',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(v=>setOwnProfiles(v?.profiles||[])).catch(()=>{})},[menu]);
@@ -101,7 +97,6 @@ function App(){
  const avatarInput=useRef<HTMLInputElement|null>(null);
  const messageInput=useRef<HTMLTextAreaElement|null>(null);
  const [photoToEdit,setPhotoToEdit]=useState<PhotoEditTarget|null>(null);
- const [avatarSaving,setAvatarSaving]=useState(false);
  const cameraInput=useRef<HTMLInputElement|null>(null);
  const libraryInput=useRef<HTMLInputElement|null>(null);
  const documentInput=useRef<HTMLInputElement|null>(null);
@@ -132,12 +127,7 @@ function App(){
  useSharedComposer(page,{setKind,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile},setError);
 
  useNetworkStatus(reload,setOffline);
- const openComments=(feed:Feed,item:Entry)=>{setCommentTarget({post:item.commentsUrl||feed.type==='user'?item.link:undefined,feed:feed.slug,item:item.id,count:item.commentCount,readOnly:!(item.commentsUrl||feed.type==='user'),title:item.title})};
- const reactionButton=(feed:Feed,item:Entry,onOpen?:(v:boolean)=>void)=>!window.__VW_GUEST_MODE__&&(item.reactionsUrl||publicationDetailPath(item.link))?<ReactionButton key={item.link} post={item.link} api={api} t={t} onOpen={onOpen}/>:null;
- const commentButton=(feed:Feed,item:Entry)=>{const writable=!!item.commentsUrl||feed.type==='user';if(!writable&&!item.commentFeed&&item.commentCount===undefined)return null;return <CommentButton t={t} count={commentCounts[item.link||feed.slug+':'+item.id]??item.commentCount} onClick={()=>openComments(feed,item)}/>};
- const updatePublicationPolicy=async(id:string,policy:CommentPolicy)=>{await api('posts/'+id+'/comment-policy','PUT',policy);setState(old=>old?{...old,posts:old.posts.map(p=>p.id===id?{...p,commentPolicy:policy}:p)}:old)};
- const deletePublication=async(id:string)=>{await api('posts/'+id,'DELETE');setViewer(null);await reload()};
- const ownMenu=(id:string,onOpen?:(v:boolean)=>void)=><PublicationMenu key={id} policy={state?.posts.find(p=>p.id===id)?.commentPolicy} onPolicy={p=>updatePublicationPolicy(id,p)} onDelete={()=>deletePublication(id)} onOpen={onOpen} t={t}/>;
+ const {commentTarget,setCommentTarget,commentCounts,setCommentCounts,reactionButton,commentButton,ownMenu}=usePublicationInteractions({state,setState,setViewer,reload});
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const {feeds,stories,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
  const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
@@ -145,25 +135,7 @@ function App(){
  const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
  const markSeen=useCallback((ids:string[])=>{const keys=[...new Set(ids)];if(!keys.length)return;keys.forEach(key=>sessionSeen.current.add(key));setState(old=>old?{...old,seen:[...new Set([...old.seen,...keys])]}:old);void (async()=>{try{for(let n=0;n<keys.length;n+=1000)await api('seen','POST',{ids:keys.slice(n,n+1000)})}catch(e){setError((e as Error).message)}})()},[]);
- const saveAvatar=async(photo:File)=>{
-  if(avatarSaving)return;
-  setAvatarSaving(true);setError('');
-  try{
-   const prepared=await preparePhoto(photo);
-   const response=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared});
-   const data=await response.json();
-   if(!response.ok||data.kind!=='image')throw Error(uploadError(data.error||'Profile photo upload failed'));
-   await api('profile','PUT',{nick:state?.profile.nick||nick,bio:state?.profile.bio||'',link:state?.profile.link||'',displayName:state?.profile.displayName||nick,avatar:data.url});
-   setPhotoToEdit(null);
-   await reload();
-  }catch(e){setError((e as Error).message)}
-  finally{setAvatarSaving(false)}
- };
- const selectAvatar=(photo:File|null)=>{
-  if(!photo)return;
-  if(!photo.type.startsWith('image/')){setError(t('Choose an image'));return}
-  setPhotoToEdit({file:photo,target:'avatar'});
- };
+ const {avatarSaving,saveAvatar,selectAvatar}=useAvatar({profile:state?.profile,nick,setPhotoToEdit,reload,setError});
  const submitPost=useSubmitPublication({kind,extraPhotos,file,storyDesign,previewBusy,preparedFile,adv,aiGenerated,ageRating,adProviderId,title,content,link,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile,setAlreadyFollowingNotice,setPublicationTab,nav,doAction});
  const section=sectionForPage(page);
  const openMessages=(peer?:string)=>{setMessagePeer(peer);nav('/social/messages')};
