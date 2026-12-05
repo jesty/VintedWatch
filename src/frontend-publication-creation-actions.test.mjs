@@ -15,6 +15,7 @@ test('creation actions preserve draft resets, capture and ambiguous follow choic
  events.length=0;actions.createFromChoice({note:'Shared note',url:'https://example.org/rss'});assert.ok(events.some(e=>e[0]==='setContent'&&e[1]==='Shared note'));assert.deepEqual(events.slice(-3),[['setLink','https://example.org/rss'],['clearChoice'],['nav','/social/create']]);
 });
 test('sharing actions preserve URL checks, private media protection and native publication title handling',async()=>{
+ const previousWindow=Object.getOwnPropertyDescriptor(globalThis,'window');Object.defineProperty(globalThis,'window',{configurable:true,value:{}});
  const previous=Object.getOwnPropertyDescriptor(globalThis,'location');Object.defineProperty(globalThis,'location',{configurable:true,value:{origin:'https://instance.example'}});
  try{
  const {events,actions}=fixture();await actions.openShare({title:'Invalid',link:'javascript:alert(1)'});assert.deepEqual(events,[['error','No shareable link']]);
@@ -22,5 +23,5 @@ test('sharing actions preserve URL checks, private media protection and native p
  events.length=0;await actions.openShare({title:'Example',link:'https://example.org/post',image:'https://example.org/photo.jpg'});assert.equal(events[0][1].image,'https://example.org/photo.jpg');
  events.length=0;const url='https://instance.example/social/u/'+'a'.repeat(40)+'/post/12345678-1234-1234-1234-123456789012';actions.shareOnSecondWatch({title:'Native',url},'story');assert.ok(events.some(e=>e[0]==='setTitle'&&e[1]===''));assert.deepEqual(events.slice(-3),[['notice',false],['error',''],['nav','/social/create']]);
  events.length=0;actions.shareOnSecondWatch({title:'x'.repeat(150),url:'https://example.org/post'},'post');assert.equal(events.find(e=>e[0]==='setTitle')[1].length,120);
- }finally{if(previous)Object.defineProperty(globalThis,'location',previous);else Reflect.deleteProperty(globalThis,'location')}
+ }finally{if(previousWindow)Object.defineProperty(globalThis,'window',previousWindow);else Reflect.deleteProperty(globalThis,'window');if(previous)Object.defineProperty(globalThis,'location',previous);else Reflect.deleteProperty(globalThis,'location')}
 });
