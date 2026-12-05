@@ -152,3 +152,7 @@ Extract `AppHeader` and `GlobalMenu` into `social/app/`. Keep navigation, overla
 ## Followed sources and searches page
 
 Extract `FollowedPage` into `social/pages/followed.tsx` and reusable row projections into `social/features/sources/followed-rows.ts`. Preserve source grouping, local-server badges, fetch estimates, errors, priorities, notification keys, blacklist permissions and source/search mutation endpoints. Remove duplicated source projection and action callbacks. Add regression tests.
+
+## Creation and photo editing overlays
+
+Extract the creation choice dialog and photo editing overlay into `social/app/create-picker.tsx` and `social/features/media/photo-editing-overlays.tsx`. Keep draft updates, upload actions, QR routing and focus orchestration in App. Preserve backdrop and Escape behavior, file input clearing and avatar saving feedback. Add interactive regression tests.

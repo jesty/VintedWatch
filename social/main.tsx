@@ -1,3 +1,5 @@
+import {CreatePicker} from './app/create-picker';
+import {PhotoEditingOverlays,type PhotoEditTarget} from './features/media/photo-editing-overlays';
 import {FollowedPage} from './pages/followed';
 import {AppHeader} from './app/header';
 import {TimelinePage} from './pages/timeline';
@@ -113,7 +115,7 @@ function App(){
  useOverlayDismissal({menu,cameraPicker,createPicker,globalMenuRef,menuTrigger,cameraMenu,cameraTrigger,createDialog,createTrigger,setMenu,setCameraPicker,setCreatePicker});
  const avatarInput=useRef<HTMLInputElement|null>(null);
  const messageInput=useRef<HTMLTextAreaElement|null>(null);
- const [photoToEdit,setPhotoToEdit]=useState<{file:File;target:'post'|'avatar'|'gallery';index?:number}|null>(null);
+ const [photoToEdit,setPhotoToEdit]=useState<PhotoEditTarget|null>(null);
  const [avatarSaving,setAvatarSaving]=useState(false);
  const cameraInput=useRef<HTMLInputElement|null>(null);
  const libraryInput=useRef<HTMLInputElement|null>(null);
@@ -235,24 +237,15 @@ function App(){
    {state&&section==='algorithm'&&<AlgorithmPage algorithm={algorithm} working={working} nav={nav} updateAlgorithm={updateAlgorithm} saveAlgorithm={saveAlgorithm}/>}
    {state&&section==='settings'&&<FollowedPage state={state} followedWatches={followedWatches} algorithm={algorithm} pushSettings={pushSettings} working={working} pushBusy={pushBusy} blacklistEditable={blacklistEditable} changePush={changePush} setPriority={setPriority} doAction={doAction} reloadWatches={reloadWatches}/>}
   </main>
-  <input ref={avatarInput} className="sw-file-hidden" type="file" accept="image/*" aria-label={t('Choose profile photo')} onChange={e=>{selectAvatar(e.target.files?.[0]||null);e.target.value=''}}/>
-  {photoToEdit&&<PhotoEditor key={photoToEdit.target+photoToEdit.file.name+photoToEdit.file.lastModified} file={photoToEdit.file} avatar={photoToEdit.target==='avatar'} onCancel={()=>setPhotoToEdit(null)} onApply={edited=>{
+  <PhotoEditingOverlays avatarInput={avatarInput} selectAvatar={selectAvatar} photoToEdit={photoToEdit} avatarSaving={avatarSaving} cancel={()=>setPhotoToEdit(null)} apply={edited=>{
+   if(!photoToEdit)return;
    if(photoToEdit.target==='avatar'){void saveAvatar(edited)}
    else if(photoToEdit.target==='gallery'){setGalleryFiles(galleryFiles.map((f,i)=>i===photoToEdit.index?edited:f));setPhotoToEdit(null)}
    else{setPrimaryFile(edited);setPhotoToEdit(null);requestAnimationFrame(()=>messageInput.current?.focus())}
-  }}/>}
-  {avatarSaving&&<p className="sw-avatar-saving" role="status">{t('Saving profile photo…')}</p>}
+  }}/>
   {showProfileQr&&state&&<ProfileQr url={state.publicUrl} onClose={()=>setShowProfileQr(false)} t={t}/>}
   {showScanner&&<QrScanner onClose={()=>setShowScanner(false)} onFollow={link=>{setShowScanner(false);nav('/social/follow?add='+encodeURIComponent(link))}} t={t}/>}
-  {createPicker&&<div className="sw-create-overlay" role="presentation" onPointerDown={e=>{if(e.target===e.currentTarget)e.preventDefault()}} onClick={e=>{if(e.target===e.currentTarget){e.preventDefault();e.stopPropagation();setCreatePicker(false)}}}>
-    <div ref={createDialog} className="sw-create-dialog" role="dialog" aria-modal="true" aria-labelledby="sw-create-title" onKeyDown={e=>{if(e.key==='Escape')setCreatePicker(false)}}>
-     <div className="sw-row-between"><h2 id="sw-create-title">{t('What would you like to do?')}</h2><button className="sw-create-close" onClick={()=>setCreatePicker(false)} aria-label={t('Close')}>✕</button></div>
-     <button className="sw-create-option" onClick={()=>startPost('post')}><span className="sw-create-option-icon"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-5-5L4 14z"/></svg></span><span><strong>{t('New post')}</strong><small>{t('Write a message for your feed')}</small></span></button>
-     <button className="sw-create-option" onClick={()=>startPost('story')}><span className="sw-create-option-icon"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M8 5h8M8 19h8"/><circle cx="12" cy="11" r="2"/></svg></span><span><strong>{t('New story')}</strong><small>{t('Share a moment with your followers')}</small></span></button>
-     <button className="sw-create-option" onClick={()=>nav('/social/follow')}><span className="sw-create-option-icon"><svg className="sw-ui-icon" viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="5" cy="19" r="1.5" fill="currentColor" stroke="none"/><path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/></svg></span><span><strong>{t('Follow a new feed or search')}</strong><small>{t('Enter a feed or Vinted search URL')}</small></span></button>
-     <button className="sw-create-option" onClick={()=>{setCreatePicker(false);setShowScanner(true)}}><span className="sw-create-option-icon"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M8 11h3v3H8zM15 11h2v2h-2zM15 16h2"/></svg></span><span><strong>{t('Scan QR code')}</strong><small>{t('Follow a link using your camera')}</small></span></button>
-    </div>
-   </div>}
+  {createPicker&&<CreatePicker dialogRef={createDialog} close={()=>setCreatePicker(false)} startPost={startPost} follow={()=>nav('/social/follow')} scan={()=>{setCreatePicker(false);setShowScanner(true)}}/>}
   {sharePost&&<ShareDialog post={sharePost} close={()=>setSharePost(null)} onCreate={kind=>shareOnSecondWatch(sharePost,kind)} onChat={messageStatus?.available?()=>{setChatShare(sharePost);setSharePost(null)}:undefined}/>}
   {chatShare&&<ShareToChat post={chatShare} api={api} t={t} familyOnly={!!messageStatus?.familyOnly} close={()=>setChatShare(null)} onSent={peer=>{setChatShare(null);openMessages(peer)}}/>}
   {viewer!==null&&<StoryScreen feeds={viewer.feeds} feedStart={viewer.start} close={()=>setViewer(null)} markSeen={markSeen} openFeed={switchFeed} openPublication={nav} commentsOpen={!!commentTarget} renderComments={(feed,item,onOpen)=><>{reactionButton(feed,item,onOpen)}{commentButton(feed,item)}</>} renderMenu={ownMenu}/>}
