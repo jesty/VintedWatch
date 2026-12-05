@@ -1,3 +1,5 @@
+import {useSubmitPublication} from './features/publications/use-submit-publication';
+import {useFollowLink} from './features/sources/use-follow-link';
 import {useSocialSession} from './features/session/use-social-session';
 import {useTimeline} from './features/feed/use-timeline';
 import {useNavigation,sectionForPage,messagePeerFromSearch} from './hooks/use-navigation';
@@ -135,47 +137,7 @@ function App(){
   try{const pending=sessionStorage.getItem('secondwatch-pending-feed-share')||sessionStorage.getItem('vinted-watch-pending-share');if(pending){sessionStorage.removeItem('secondwatch-pending-feed-share');sessionStorage.removeItem('vinted-watch-pending-share');if(!params.has('add'))location.replace('/social/follow?'+new URLSearchParams({add:pending}).toString())}}catch{}
  },[]);
 
- // The form, QR scanner and PWA share all enter this same decision flow.
- const followLink=useCallback(async(raw:string,note='',displayName='')=>{
-  const classified=classifyFollowLink(new URLSearchParams({url:raw}));
-  setCandidates([]);setSharedChoice(null);setError('');setAlreadyFollowingNotice(false);
-  if(!classified){setError(t('Enter a valid URL'));return}
-  const link=classified.url;
-  setUrl(link);setWorking(true);
-  const draft=(duplicate=false)=>{setAlreadyFollowingNotice(duplicate);setKind('post');setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent(note);setFile(null);setLink(link);nav('/social/create')};
-  const done=async()=>{setUrl('');setSourceName('');setCandidates([]);await reload();nav('/social')};
-  try{
-   if(classified.kind==='unsupported-vinted'){setError(t('Share a Vinted catalog or brand search, not an item page'));return}
-   if(classified.kind==='search'){
-    try{await watchApi('watches','POST',{url:link});await done()}catch(e){setError((e as Error).message)}
-    return;
-   }
-   const homepage=['','/','/index.html'].includes(new URL(link).pathname);
-   try{
-    const found=await api<{candidates:{url:string;name:string}[]}>('discover','POST',{url:link});
-    const current=await api<SocialState>('state');
-    if(found.candidates.some(candidate=>current.sources.some(source=>source.url===candidate.url))){draft(true);return}
-    if(found.candidates.length===1&&(homepage||isExplicitFeedLink(link))){
-     await api('sources','POST',{url:found.candidates[0].url,name:displayName||found.candidates[0].name});await done();
-    }else if(found.candidates.length){setCandidates(found.candidates);setSharedChoice({url:link,note,reason:'multiple'})}
-    else throw Error('No followable feed found at this URL');
-   }catch(e){
-    if(/Already following this feed|Already following this user/i.test((e as Error).message)){draft(true);return}
-    if(homepage&&!isExplicitFeedLink(link)){setSharedChoice({url:link,note,reason:'uncertain'})}
-    else if(!isExplicitFeedLink(link))draft();
-    else setError((e as Error).message);
-   }
-  }finally{setWorking(false)}
- },[nav,reload]);
- // Consume the URL before starting work, so rerenders cannot repeat a follow.
- useEffect(()=>{
-  if(!page.startsWith('/social/follow'))return;
-  const params=new URLSearchParams(window.location.search);
-  const shared=params.get('add');
-  if(!shared)return;
-  window.history.replaceState(null,'',profilePath('/social/follow'));
-  void followLink(shared,(params.get('note')||'').slice(0,5000));
- },[page,followLink]);
+ const followLink=useFollowLink({page,nav,reload,setCandidates,setSharedChoice,setError,setAlreadyFollowingNotice,setUrl,setWorking,setKind,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setFile,setLink,setSourceName});
 
  // Handle file, plain text, or URL sent through the Android PWA share sheet.
  useEffect(()=>{
@@ -233,26 +195,7 @@ function App(){
   if(!photo.type.startsWith('image/')){setError(t('Choose an image'));return}
   setPhotoToEdit({file:photo,target:'avatar'});
  };
- const submitPost=async(e:React.FormEvent)=>{e.preventDefault();await doAction(async()=>{
-  let media:string|null=null;let mediaKind:'image'|'video'|'file'='image';const images:string[]=[];let design=storyDesign;
-  if(kind==='story'){if(extraPhotos.length||file&&!/^(image|video)\//.test(file.type))throw Error(t('A story supports one image or video'));if(file?.type.startsWith('video/'))design={...design,duration:await storyVideoDuration(file)};else design={...design,duration:undefined};}
-  if(file){
-   // Reuse the already-decoded and previewed media; never upload the raw camera file.
-   if(previewBusy||!preparedFile)throw Error(t('Photo is being prepared. Please try again.'));
-   const prepared=preparedFile;
-   if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));
-   let res:Response;
-   try{res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared})}
-   catch{throw Error(t('Upload failed. Check your connection and try again.'))}
-   const data=await res.json().catch(()=>({error:t('Upload failed. Check your connection and try again.')}));
-   if(!res.ok)throw Error(uploadError(data.error||t('Upload failed. Check your connection and try again.')));
-   media=data.url;mediaKind=data.kind;
-   if(mediaKind==='image'&&media)images.push(media);
-  }
-  for(const photo of extraPhotos){const prepared=await preparePhoto(photo);if(prepared.size>15_000_000)throw Error(t('Photo or video exceeds 15 MB. Choose a smaller file.'));const res=await fetch('/api/social/media',{method:'POST',headers:{'Content-Type':prepared.type,'X-SecondWatch-Profile':window.__VW_ACCOUNT_ID__||''},body:prepared});const data=await res.json();if(!res.ok||data.kind!=='image')throw Error(uploadError(data.error||'Upload failed'));images.push(data.url)}
-  await api('posts','POST',{adv:adv||!!adProviderId,aiGenerated,ageRating:ageRating??null,adProviderId:adProviderId||null,type:kind,title,text:content,image:media,mediaKind,link:link||null,...(images.length>1?{images}:{}),...(kind==='story'?{storyDesign:design}:{})});
-  setAdv(false);setAiGenerated(false);setAgeRating(undefined);setAdProviderId('');setTitle('');setContent('');setLink('');setFile(null);setAlreadyFollowingNotice(false);setPublicationTab(kind);nav('/social/me');
- })};
+ const submitPost=useSubmitPublication({kind,extraPhotos,file,storyDesign,previewBusy,preparedFile,adv,aiGenerated,ageRating,adProviderId,title,content,link,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile,setAlreadyFollowingNotice,setPublicationTab,nav,doAction});
  const section=sectionForPage(page);
  const openMessages=(peer?:string)=>{setMessagePeer(peer);nav('/social/messages')};
  if(section==='messages')return messageStatus?.available?<Messages key={messagePeer||'inbox'} api={api} t={t} profile={new URL('/social/u/'+(window.__VW_ACCOUNT_ID__||'').slice(2)+'/',location.origin).href} revision={messageStatus.revision} initialPeer={messagePeer} close={()=>nav('/social')}/>:<main className="sw-social-main"><button className="sw-secondary" onClick={()=>nav('/social')}>{t('Back')}</button><p>{t(window.__VW_DEMO__||window.__VW_GUEST_MODE__||messageStatus&&!messageStatus.available?'Messaging unavailable':'Loading…')}</p></main>;

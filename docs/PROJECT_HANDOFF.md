@@ -351,3 +351,7 @@ Extracted composer draft state, attachment selection, gallery limits and asynchr
 ## App decomposition
 
 Separate navigation, overlay dismissal, push preferences, followed watches, blacklist access and profile drafts into focused hooks. Preserve existing route and account scope, request contracts and effect cleanup. Continue all App decomposition on this single PR, with changed-line coverage of at least 80%.
+
+## App action controllers
+
+Extract publication submission and follow-link orchestration into domain modules. Preserve attachment preparation, API payloads, duplicate detection and account-aware navigation. Regression tests cover submission, validation, upload and follow decisions.
