@@ -148,3 +148,7 @@ Extract `TimelinePage`, `FeedProfileHeader` and `TimelineEntry` from App. Keep s
 ## Global application header
 
 Extract `AppHeader` and `GlobalMenu` into `social/app/`. Keep navigation, overlay state, draft reset and sign-out orchestration in App through typed callbacks. Preserve account selection, filters, camera shortcuts, language, theme, notification badges and role visibility. Add interactive regression tests.
+
+## Followed sources and searches page
+
+Extract `FollowedPage` into `social/pages/followed.tsx` and reusable row projections into `social/features/sources/followed-rows.ts`. Preserve source grouping, local-server badges, fetch estimates, errors, priorities, notification keys, blacklist permissions and source/search mutation endpoints. Remove duplicated source projection and action callbacks. Add regression tests.
