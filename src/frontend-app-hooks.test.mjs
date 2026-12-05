@@ -19,7 +19,9 @@ async function fixture(fn){
  const old=new Map(),roots=[],requests=[],history=[];
  const win=Object.assign(new EventTarget(),{__VW_ACCOUNT_ID__:'profile',__VW_PRINCIPAL_ID__:'owner',history:{pushState:(...v)=>history.push(v)},scrollTo(){}});
  const doc=new EventTarget();
+ win.document=doc;
  const loc={origin:'https://example.com',pathname:'/social',search:''};
+ win.location=loc;
  let response=(url)=>url.includes('blacklist')?{editable:true}:url.includes('push')?{enabled:true}:{watches:[]};
  for(const [k,v] of Object.entries({window:win,document:doc,location:loc,IS_REACT_ACT_ENVIRONMENT:true,fetch:async(url,init)=>{requests.push([url,init]);return new Response(JSON.stringify(response(url)),{status:200})}})){old.set(k,Object.getOwnPropertyDescriptor(globalThis,k));Object.defineProperty(globalThis,k,{configurable:true,value:v})}
  const mount=async(Probe)=>{let r;await act(async()=>{r=create(React.createElement(Probe))});roots.push(r);return r};
