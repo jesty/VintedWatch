@@ -355,3 +355,7 @@ Separate navigation, overlay dismissal, push preferences, followed watches, blac
 ## App action controllers
 
 Extract publication submission and follow-link orchestration into domain modules. Preserve attachment preparation, API payloads, duplicate detection and account-aware navigation. Regression tests cover submission, validation, upload and follow decisions.
+
+## Settings pages
+
+Move preferences navigation and timeline algorithm controls into `social/pages/preferences.tsx` and `social/pages/algorithm.tsx`. Keep role visibility and API mutation ownership in existing controllers. Test navigation, access visibility, settings patches, reset confirmation and busy controls.
