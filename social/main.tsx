@@ -1,3 +1,6 @@
+import {useTimelineScope} from './features/feed/use-timeline-scope';
+import {algorithmActions} from './features/feed/algorithm-actions';
+import {useMarkSeen} from './features/stories/use-mark-seen';
 import {publicationCreationActions} from './features/publications/creation-actions';
 import {useAvatar} from './features/profiles/use-avatar';
 import {usePublicationInteractions} from './features/publications/use-publication-interactions';
@@ -43,7 +46,7 @@ import {api} from './api/client';
 import {Messages,MessageIcon,useMessageStatus} from './messages';
 import {PushControls} from './push-settings';
 import {Notifications} from './interactions';
-import React,{useEffect,useState,useMemo,useCallback,useRef} from 'react';
+import React,{useEffect,useState,useMemo,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {ProfileQr,QrScanner} from './qr-tools';
 import Devices from './devices';
@@ -51,7 +54,7 @@ import SystemHealth from './system-health';
 import FamilySettings from './family-settings';
 import Blacklist from './blacklist';
 import type {SharePost} from '../src/shared/post-share';
-import {normalizeAlgorithm,type FeedAlgorithm,type Priority} from '../src/shared/feed-algorithm';
+import {normalizeAlgorithm} from '../src/shared/feed-algorithm';
 
 function App(){
  const [state,setState]=useState<SocialState|null>(null);
@@ -75,15 +78,7 @@ function App(){
  const [activeFeed,setActiveFeed]=useState<string|null>(feedFromPath(route()));
  const [viewer,setViewer]=useState<{feeds:Feed[];start:number}|null>(null);
  const [filter,setFilter]=useState<{feed:boolean;auction:boolean}>({feed:true,auction:true});
- const [visibleCount,setVisibleCount]=useState(40);
- const [newPosts,setNewPosts]=useState(0);
- const baseline=useRef<Set<string>|null>(null);
- const [pageBusy,setPageBusy]=useState(false);
- const pageRequest=useRef(false);
- const scrollingPages=useRef(false);
- const scopeVersion=useRef(0);
- const timelineEnd=useRef<HTMLDivElement>(null);
- useEffect(()=>{setVisibleCount(40);scopeVersion.current++;pageRequest.current=false;scrollingPages.current=false;baseline.current=null;setNewPosts(0);setPageBusy(false)},[activeFeed,filter,page]);
+ const {visibleCount,setVisibleCount,newPosts,setNewPosts,baseline,pageBusy,setPageBusy,pageRequest,scrollingPages,scopeVersion,timelineEnd,refreshTimeline,loadMore}=useTimelineScope(activeFeed,filter,page);
  const [createPicker,setCreatePicker]=useState(false);
  const [sharePost,setSharePost]=useState<SharePost|null>(null);
  const [chatShare,setChatShare]=useState<SharePost|null>(null);
@@ -125,11 +120,9 @@ function App(){
  const {commentTarget,setCommentTarget,commentCounts,setCommentCounts,reactionButton,commentButton,ownMenu}=usePublicationInteractions({state,setState,setViewer,reload});
  const doAction=async(fn:()=>Promise<unknown>)=>{if(working)return;setWorking(true);setError('');try{await fn();await reload()}catch(e){setError((e as Error).message)}finally{setWorking(false)}};
  const {feeds,stories,timeline,hasMore,loadNext,autoMarkRead}=useTimeline({state,setState,activeFeed,filter,algorithm,page,pageRequest,scrollingPages,scopeVersion,setPageBusy,setVisibleCount,visibleCount,pageBusy,timelineEnd,reload,setError});
- const saveAlgorithm=(next:FeedAlgorithm)=>void doAction(()=>api('algorithm','PUT',next));
- const updateAlgorithm=(patch:Partial<FeedAlgorithm>)=>saveAlgorithm({...algorithm,...patch});
- const setPriority=(slug:string,value:Priority)=>{const priorities={...algorithm.priorities};if(value==='normal')delete priorities[slug];else priorities[slug]=value;updateAlgorithm({priorities})};
+ const {saveAlgorithm,updateAlgorithm,setPriority}=algorithmActions(algorithm,doAction);
  const switchFeed=(slug:string)=>{nav('/social/f/'+encodeURIComponent(slug))};
- const markSeen=useCallback((ids:string[])=>{const keys=[...new Set(ids)];if(!keys.length)return;keys.forEach(key=>sessionSeen.current.add(key));setState(old=>old?{...old,seen:[...new Set([...old.seen,...keys])]}:old);void (async()=>{try{for(let n=0;n<keys.length;n+=1000)await api('seen','POST',{ids:keys.slice(n,n+1000)})}catch(e){setError((e as Error).message)}})()},[]);
+ const markSeen=useMarkSeen(sessionSeen,setState,setError);
  const {avatarSaving,saveAvatar,selectAvatar}=useAvatar({profile:state?.profile,nick,setPhotoToEdit,reload,setError});
  const submitPost=useSubmitPublication({kind,extraPhotos,file,storyDesign,previewBusy,preparedFile,adv,aiGenerated,ageRating,adProviderId,title,content,link,setAdv,setAiGenerated,setAgeRating,setAdProviderId,setTitle,setContent,setLink,setFile,setAlreadyFollowingNotice,setPublicationTab,nav,doAction});
  const section=sectionForPage(page);
@@ -147,7 +140,7 @@ function App(){
    {state&&section==='post'&&<PublicationDetail page={page} renderBookmark={postBookmark} profile={state.publicUrl} onCount={(post,count)=>setCommentCounts(old=>({...old,[post]:count}))}/>}
    {bookmarkError&&<p role="alert" className="sw-error">{bookmarkError}<button onClick={()=>setBookmarkError('')}>×</button></p>}
    {section==='bookmarks'&&<BookmarksPage bookmarks={bookmarks} bookmarkBusy={bookmarkBusy} changeBookmark={changeBookmark} feeds={state?.feeds||[]} nav={nav}/>}
-   {state&&section==='timeline'&&<TimelinePage state={state} activeFeed={activeFeed} feeds={feeds} stories={stories} timeline={timeline} filter={filter} algorithm={algorithm} working={working} pushBusy={pushBusy} pushSettings={pushSettings} setPriority={setPriority} changePush={changePush} messagingAvailable={!!messageStatus?.available} openMessages={openMessages} nav={nav} setViewer={setViewer} switchFeed={switchFeed} newPosts={newPosts} refreshTimeline={()=>{scopeVersion.current++;pageRequest.current=false;setPageBusy(false);setVisibleCount(40);window.scrollTo(0,0);void reload()}} visibleCount={visibleCount} hasMore={hasMore} timelineEnd={timelineEnd} pageBusy={pageBusy} loadMore={()=>{if(visibleCount<timeline.length)setVisibleCount(n=>n+40);else void loadNext()}} readingPaused={!!viewer||!!sharePost||menu||!!commentTarget||publicationMenuOpen} autoMarkRead={autoMarkRead} ownMenu={ownMenu} setPublicationMenuOpen={setPublicationMenuOpen} openShare={openShare} postBookmark={postBookmark} reactionButton={reactionButton} commentButton={commentButton}/>}
+   {state&&section==='timeline'&&<TimelinePage state={state} activeFeed={activeFeed} feeds={feeds} stories={stories} timeline={timeline} filter={filter} algorithm={algorithm} working={working} pushBusy={pushBusy} pushSettings={pushSettings} setPriority={setPriority} changePush={changePush} messagingAvailable={!!messageStatus?.available} openMessages={openMessages} nav={nav} setViewer={setViewer} switchFeed={switchFeed} newPosts={newPosts} refreshTimeline={()=>refreshTimeline(reload)} visibleCount={visibleCount} hasMore={hasMore} timelineEnd={timelineEnd} pageBusy={pageBusy} loadMore={()=>loadMore(timeline.length,loadNext)} readingPaused={!!viewer||!!sharePost||menu||!!commentTarget||publicationMenuOpen} autoMarkRead={autoMarkRead} ownMenu={ownMenu} setPublicationMenuOpen={setPublicationMenuOpen} openShare={openShare} postBookmark={postBookmark} reactionButton={reactionButton} commentButton={commentButton}/>}
    {section==='create'&&alreadyFollowingNotice&&<div className="sw-info-note" role="status"><span>ℹ️</span><p>{t('You already follow this feed. To avoid a duplicate, we opened a new post with the shared link instead.')}</p><button type="button" onClick={()=>setAlreadyFollowingNotice(false)} aria-label={t('Dismiss')}>✕</button></div>}
    {state&&section==='create'&&<ComposerPage draft={{kind,changeKind,file,galleryFiles,ageRating,aiGenerated,adv,adProviderId,storyDesign,setStoryDesign,mediaPreview,setPrimaryFile,setGalleryFiles,previewBusy,preparedFile,setMediaPreview,setPreparedFile,setFile,content,setContent,link,setLink,title,setTitle,setAdv,setAiGenerated,setAgeRating,setAdProviderId,chooseFiles}} adProviders={state.adProviders||[]} working={working} submitPost={submitPost} messageInput={messageInput} cameraInput={cameraInput} videoCameraInput={videoCameraInput} libraryInput={libraryInput} documentInput={documentInput} setPhotoToEdit={setPhotoToEdit} setError={setError}/>}
    {state&&section==='follow'&&<FollowPage url={url} setUrl={setUrl} sourceName={sourceName} setSourceName={setSourceName} candidates={candidates} setCandidates={setCandidates} sharedChoice={sharedChoice} setSharedChoice={setSharedChoice} working={working} followLink={followLink} doAction={doAction} nav={nav} createPost={createFromChoice}/>}
